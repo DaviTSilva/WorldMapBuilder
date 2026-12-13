@@ -1,0 +1,251 @@
+// world.json -> the two images the painter is conditioned on:
+//
+//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, hills, ranges,
+//               rivers, lakes and peaks, multiplied by a synthetic hillshade (render/relief.mjs)
+//   guide.png   white-on-black line art for ControlNet: coasts, peaks, rivers and lakes. It pins the
+//               geography, so the painting cannot move a coastline or invent a mountain range
+//
+// Everything is deterministic for a given world (seeded noise), so re-running never shifts the map.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { frameOf, normalize, seedOf, BIOMES, LAND_BASE } from '../core/schema.mjs';
+import {
+  roughen,
+  rng,
+  resample,
+  smoothPathD,
+  polyD,
+  pointInPoly,
+  polyArea,
+  bounds,
+} from '../core/geometry.mjs';
+import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
+import { heightField, applyHillshade } from './relief.mjs';
+
+const SEA = '#2d5b7e';
+const WATER = '#3b78b0';
+
+/**
+ * Roughened coastlines (midpoint displacement) and island discs. Shared with the final composer so the
+ * painted coast, the territory tint and the borders all clip to exactly the same outline.
+ */
+export function buildLand(world) {
+  const w = normalize(world),
+    frame = frameOf(w);
+  const seed = seedOf(w);
+  const polys = w.land.map((land, i) =>
+    roughen(land.polygon, {
+      levels: 4,
+      amp: land.roughness ?? 0.22,
+      seed: seed + i * 101,
+      W: frame.W,
+      H: frame.H,
+    }),
+  );
+  return { polys, islands: w.islands, F: frame };
+}
+
+/** SVG shapes of all land (used as fill, outline and clip path). */
+export function landClipInner(land) {
+  return (
+    land.polys.map(p => `<path d="${polyD(p)}"/>`).join('') +
+    land.islands.map(i => `<circle cx="${i.x}" cy="${i.y}" r="${i.r ?? 0.5}"/>`).join('')
+  );
+}
+
+/** Individual peaks scattered along each range (1-2 staggered rows), plus volcanoes; sorted back to front. */
+function peaksOf(w) {
+  const random = rng(seedOf(w) + 17);
+  const peaks = [];
+  for (const range of w.mountains) {
+    const width = range.width ?? 1.5,
+      old = range.kind === 'old';
+    const step = Math.max(0.8, width * 0.7);
+    const points = resample(range.path, step);
+    const rows = width > 1.1 ? 2 : 1;
+    points.forEach((p, i) => {
+      const a = points[Math.max(0, i - 1)],
+        b = points[Math.min(points.length - 1, i + 1)];
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        len = Math.hypot(dx, dy) || 1;
+      for (let row = 0; row < rows; row++) {
+        const offset = (row - (rows - 1) / 2) * width * 0.55 + (random() - 0.5) * width * 0.35;
+        const h = width * (old ? 0.5 : 0.85) * (0.75 + random() * 0.5);
+        peaks.push({
+          x: p[0] - (dy / len) * offset + (random() - 0.5) * step * 0.5,
+          y: p[1] + (dx / len) * offset,
+          h,
+          snow: !!range.snow && !old && random() > 0.25,
+        });
+      }
+    });
+  }
+  for (const v of w.volcanoes) peaks.push({ x: v.x, y: v.y, h: 0.8, snow: false, volcano: true });
+  return peaks.sort((a, b) => a.y - b.y);
+}
+
+/** Scales a #rrggbb colour's brightness by f. */
+const shade = (hex, f) =>
+  '#' +
+  [1, 3, 5]
+    .map(i =>
+      Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f)))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
+
+/**
+ * Small repeated marks (tree crowns in forests and wetlands, dots on tundra) give the painter a texture to
+ * interpret. Deliberately limited: wave and dune marks were tried and got painted as writing and ridges.
+ */
+function biomeTexture(w) {
+  const random = rng(seedOf(w) + 91);
+  const out = [];
+  for (const biome of w.biomes) {
+    const base = BIOMES[biome.type];
+    if (!base) continue;
+    const box = bounds(biome.polygon),
+      count = Math.min(900, Math.round(polyArea(biome.polygon) * 0.55));
+    const kind = /forest|wetland/.test(biome.type)
+      ? 'tree'
+      : /tundra/.test(biome.type)
+        ? 'dot'
+        : null;
+    if (!kind) continue;
+    let marks = '';
+    for (let placed = 0, tries = 0; placed < count && tries < count * 6; tries++) {
+      const x = box.x0 + random() * box.w,
+        y = box.y0 + random() * box.h;
+      if (!pointInPoly([x, y], biome.polygon)) continue;
+      placed++;
+      const r = 0.16 + random() * 0.14;
+      marks +=
+        kind === 'tree'
+          ? `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r * 1.5}" fill="${shade(base, 0.72)}" opacity="0.85"/>`
+          : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r * 0.7}" fill="${shade(base, 0.85)}"/>`;
+    }
+    out.push(marks);
+  }
+  return out.join('');
+}
+
+/** A peak as a two-tone triangle (lit west face, shaded east face) or, for the guide, its outline. */
+function peakSvg(peak, mode) {
+  const { x, y, h } = peak,
+    halfBase = h * 0.62;
+  if (mode === 'guide')
+    return `<polyline points="${x - halfBase},${y + h * 0.4} ${x},${y - h * 0.7} ${x + halfBase},${y + h * 0.4}"/>`;
+  const west = `${x - halfBase},${y + h * 0.4} ${x},${y - h * 0.7} ${x},${y + h * 0.4}`;
+  const east = `${x},${y - h * 0.7} ${x + halfBase},${y + h * 0.4} ${x},${y + h * 0.4}`;
+  let svg = `<polygon points="${west}" fill="#bfa577"/><polygon points="${east}" fill="#6b5236"/>`;
+  if (peak.snow)
+    svg += `<polygon points="${x - halfBase * 0.32},${y - h * 0.22} ${x},${y - h * 0.7} ${x + halfBase * 0.32},${y - h * 0.22}" fill="#f5f8fa"/>`;
+  if (peak.volcano) svg += `<circle cx="${x}" cy="${y - h * 0.7}" r="${h * 0.16}" fill="#c1432a"/>`;
+  return svg;
+}
+
+const svgOpen = F =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${F.PW}" height="${F.PH}" viewBox="0 0 ${F.W} ${F.H}">`;
+
+export function sketchSvg(world) {
+  const w = normalize(world),
+    land = buildLand(w),
+    { F } = land;
+  const landShapes = landClipInner(land);
+  const ranges = w.mountains
+    .map(
+      m =>
+        `<path d="${smoothPathD(m.path)}" fill="none" stroke="${m.kind === 'old' ? '#8f8460' : '#7d6a4a'}" stroke-width="${(m.width ?? 1.5) * 1.5}" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>`,
+    )
+    .join('');
+  const biomes = w.biomes
+    .map(b => `<path d="${polyD(b.polygon)}" fill="${BIOMES[b.type] || LAND_BASE}"/>`)
+    .join('');
+  const hills = w.hills
+    .map(
+      h =>
+        `<ellipse cx="${h.x}" cy="${h.y}" rx="${h.rx ?? 2}" ry="${h.ry ?? 2}" fill="#8a7a55" opacity="0.7"/>`,
+    )
+    .join('');
+  const rivers = w.rivers
+    .map(
+      r =>
+        `<path d="${smoothPathD(r.path)}" fill="none" stroke="${WATER}" stroke-width="${r.major ? 0.36 : 0.22}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    )
+    .join('');
+  const lakes = w.lakes
+    .map(
+      l =>
+        `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}" fill="${l.salt ? '#e9e5d8' : WATER}" stroke="#25496b" stroke-width="0.08"/>`,
+    )
+    .join('');
+  // Blurred coast halos suggest shallow water; everything on land is clipped to the roughened coast.
+  return `${svgOpen(F)}
+<defs><clipPath id="land">${landShapes}</clipPath>
+<filter id="b1" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.4"/></filter>
+<filter id="b2"><feGaussianBlur stdDeviation="0.5"/></filter>
+<filter id="b3"><feGaussianBlur stdDeviation="0.8"/></filter>
+</defs>
+<rect width="${F.W}" height="${F.H}" fill="${SEA}"/>
+<g filter="url(#b1)" fill="none" stroke="#3b6d90" stroke-width="4" stroke-linejoin="round">${landShapes}</g>
+<g filter="url(#b2)" fill="none" stroke="#4f86a8" stroke-width="1.2" stroke-linejoin="round">${landShapes}</g>
+<g fill="${LAND_BASE}">${landShapes}</g>
+<g clip-path="url(#land)">
+  <g filter="url(#b3)">${biomes}</g>
+  <g filter="url(#b2)">${hills}</g>
+  ${biomeTexture(w)}
+  ${ranges}
+  ${rivers}${lakes}
+  ${peaksOf(w)
+    .map(p => peakSvg(p, 'sketch'))
+    .join('')}
+</g>
+<g fill="none" stroke="#2b3a2a" stroke-width="0.12" stroke-linejoin="round">${landShapes}</g>
+</svg>`;
+}
+
+export function guideSvg(world, { lines = 0.17 } = {}) {
+  const w = normalize(world),
+    land = buildLand(w),
+    { F } = land;
+  const landShapes = landClipInner(land);
+  return `${svgOpen(F)}
+<defs><clipPath id="land">${landShapes}</clipPath></defs>
+<rect width="${F.W}" height="${F.H}" fill="#000"/>
+<g fill="none" stroke="#fff" stroke-width="${lines * 1.5}" stroke-linejoin="round">${landShapes}</g>
+<g clip-path="url(#land)" fill="none" stroke="#fff" stroke-width="${lines}" stroke-linejoin="round" stroke-linecap="round">
+  ${peaksOf(w)
+    .map(p => peakSvg(p, 'guide'))
+    .join('')}
+  ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * 0.8}"/>`).join('')}
+  ${w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('')}
+</g></svg>`;
+}
+
+/** White land on black: limits the hillshade to land. */
+function landMaskSvg(world) {
+  const land = buildLand(world);
+  const { F } = land;
+  return `${svgOpen(F)}<rect width="${F.W}" height="${F.H}" fill="#000"/><g fill="#fff">${landClipInner(land)}</g></svg>`;
+}
+
+/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false) and guide.png into `dir`. */
+export function buildSketch(world, dir, { relief = true } = {}) {
+  mkdirSync(dir, { recursive: true });
+  const sketch = sketchSvg(world);
+  writeFileSync(resolve(dir, 'sketch.svg'), sketch);
+  if (relief) {
+    const image = svgToPixels(sketch),
+      mask = svgToPixels(landMaskSvg(world));
+    applyHillshade(image.data, mask.data, heightField(world));
+    writeFileSync(resolve(dir, 'sketch.png'), encodePng(image.w, image.h, image.data));
+  } else svgToPng(sketch, resolve(dir, 'sketch.png'));
+  svgToPng(guideSvg(world), resolve(dir, 'guide.png'));
+  return {
+    sketch: resolve(dir, 'sketch.png'),
+    guide: resolve(dir, 'guide.png'),
+    svg: resolve(dir, 'sketch.svg'),
+  };
+}

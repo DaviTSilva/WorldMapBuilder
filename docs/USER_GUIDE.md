@@ -1,0 +1,139 @@
+# User guide
+
+This guide takes one story from text to a finished map, first in the browser (Studio) and then on the command line. It assumes that `node wmb.mjs doctor` reports everything as OK. If it does not, see [SETUP.md](SETUP.md).
+
+The screenshots use the bundled example [`examples/ember-reach`](../examples/ember-reach/). To follow along with the same world:
+
+```bash
+node wmb.mjs new ember-reach --story examples/ember-reach/story.md --aspect 3:2
+```
+
+---
+
+## 1. Start Studio and add a story
+
+```bash
+node wmb.mjs studio          # opens http://127.0.0.1:8787
+```
+
+The left column has everything you need to start a map:
+
+| Control | What it does |
+|---|---|
+| **Drop your story here** | Accepts `.md`, `.txt`, `.docx` or `.html`. A project named after the file is created. |
+| **Map name** | Optional. Overrides the project name. |
+| **Format** | Aspect ratio of the map: 16:9, 3:2, 4:3, 1:1 and others. It fixes the coordinate frame the model draws in. |
+| **Style** | Painting style. Each style is a prompt and sampler settings, defined in `styles/styles.json`. |
+| **Projects** | Every map in `projects/`, with its stage. |
+| **ComfyUI / LLM badges** | Green means ready. `LLM: manual` means that no model was found and the prompts will be written for you to paste. |
+
+The steps across the top (**1 Analyse → 5 Final SVG**) run one stage each. A ✓ marks a stage that has an output. **▶ Build everything** runs whatever is missing. The log of the current job streams under the steps.
+
+> **Tip:** each tab has its own address, such as `http://127.0.0.1:8787/#ember-reach/final`, so you can bookmark or share a view of a project.
+
+## 2. Check the analysis (tabs *Story*, *Geography*, *world.json*)
+
+**Analyse** runs three short model calls. Each one is saved to a file and reused the next time:
+
+1. **Digest** (`01-digest.json`): what the story *states*, meaning nations, places, hard constraints and contradictions.
+2. **Geography design** (`02-geography.md`): a readable plan of tectonics, climate, rivers, biomes, borders and cities. Every invention the story did not state is marked *(proposal)*.
+3. **Geometry** (`world.json`): the plan as coordinates.
+
+![Geography tab](images/studio-design.jpg)
+
+Read the **Geography** tab first. It is the cheapest place to catch a misunderstanding. If something is wrong, edit `projects/<name>/02-geography.md` and run `node wmb.mjs analyze <name> --redo world`. The model then redraws only the geometry.
+
+The **world.json** tab is an editor. **Save & validate** checks your edit at once and lists errors (which must be fixed) and warnings (which are advisory) under the text:
+
+![world.json tab with validator report](images/studio-world.jpg)
+
+The validator always checks these points:
+
+- cities are on land and inside their nation
+- nations tile the land and share exact vertices along their borders
+- rivers end at the sea or at a lake
+- polygons do not cross themselves
+- ids are unique and cities do not sit on top of each other
+
+Small mistakes, such as a city a few units offshore or two border vertices that almost meet, are fixed automatically. Larger errors go back to the model with a precise instruction, for up to three rounds.
+
+## 3. Check the sketch (tab *Sketch*)
+
+**Sketch** draws `world.json` without AI. It renders biome colours, synthetic hill-shading for mountains, and the rivers and lakes. It also draws a white-on-black **guide**, which ControlNet follows while painting.
+
+![Sketch tab](images/studio-sketch.jpg)
+
+If the geography is wrong here, it will be wrong in the painting. Fix it in `world.json` and run **2 Sketch** again, which takes about 1.5 s.
+
+## 4. Paint and choose a variant (tab *Variants*)
+
+**Paint variants** sends the sketch and guide to ComfyUI. SDXL repaints the sketch while ControlNet keeps the coastline, mountain chains and rivers in place. Each seed gives a different painting of the same geography. On an 8 GB GPU a variant takes about 40 s.
+
+![Variants tab](images/studio-art.jpg)
+
+Click **Use this one** on the variant you like best, then **4 Refine**. Refining upscales the chosen variant 1.5× and adds detail, which takes about 75 s.
+
+If ComfyUI is not running, WorldMapBuilder starts it and keeps it warm for the next run. You can stop it with `node wmb.mjs comfy stop`.
+
+## 5. The final map (tab *Final map*)
+
+**Final SVG** draws the vector layers over the painting:
+
+- territories and borders, with hatching for disputed zones and protectorates
+- city symbols and labels
+- river, range, lake, sea and region names
+- the legend, compass and title
+
+Labels are placed so that they avoid one another and the map symbols. The terminal prints how many could not find a free spot.
+
+![Final map tab](images/studio-final.jpg)
+
+| Download | Use it for |
+|---|---|
+| **SVG** | Editing. Layers are named groups, so you can open the file in Inkscape, Illustrator or Figma to move a label or recolour a nation. |
+| **PNG** | Sharing. It is 3840 px wide by default; use `compose --width` to change that. |
+| **Labels-only SVG** | Placing borders and labels over your own art. |
+
+![Full-resolution detail](images/detail-ember-reach.jpg)
+
+---
+
+## The same run on the command line
+
+```bash
+node wmb.mjs new ember-reach --story examples/ember-reach/story.md --aspect 3:2
+node wmb.mjs analyze ember-reach            # 1 · digest → design → world.json (+ validation)
+node wmb.mjs check   ember-reach            #   re-validate after hand edits
+node wmb.mjs sketch  ember-reach            # 2 · sketch.png + guide.png
+node wmb.mjs art     ember-reach --seeds 1,2,3 --style classic-atlas
+node wmb.mjs pick    ember-reach 1          # 3 · choose a variant
+node wmb.mjs refine  ember-reach            # 4 · upscale + detail
+node wmb.mjs compose ember-reach            # 5 · final/map.svg, map.png, map-overlay-only.svg
+```
+
+You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
+
+## Manual mode: no API key
+
+When no model is configured, `analyze` writes each prompt to `projects/<name>/manual/<stage>.prompt.md` and tells you which answer file it expects:
+
+1. Paste the prompt into any chat model.
+2. Save the reply to the file named in the message, for example `01-digest.json`.
+3. Run `analyze` again. It moves on to the next stage.
+
+After the third answer, the world is validated exactly as with an API. [`examples/ember-reach/`](../examples/ember-reach/) was produced this way, and every answer is kept there.
+
+From Claude Code, the bundled [skill](../skill/world-map-builder/SKILL.md) runs this loop for you.
+
+## Fixing things by hand
+
+| You want to… | Edit | Then run |
+|---|---|---|
+| rename a city or nation | `world.json` (`name`) | compose |
+| move a label to the other side of its city | `world.json` (`side` on the city) | compose |
+| move or add a city | `world.json` (`cities`) | check, then compose |
+| change a coastline or mountain range | `world.json` | check, sketch, art, refine, compose |
+| change the tone of the painting | `--style` or `styles/styles.json` | art, refine, compose |
+| translate the legend | `meta.language`, or `meta.legendLabels` for custom text | compose |
+
+The full format is in [WORLD_FORMAT.md](WORLD_FORMAT.md).

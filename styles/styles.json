@@ -1,0 +1,105 @@
+{
+  "_doc": "Painter presets. Geography always comes from the sketch + guide; a style only decides how it is painted. 'theme' tells the SVG composer which label colours read well on that art.",
+  "common": {
+    "negative": "text, letters, words, labels, numbers, writing, handwriting, calligraphy, annotations, inscriptions, captions, typography, scribbles, signs, symbols, runes, watermark, signature, logo, grid, graticule, frame, border, compass rose, legend, cartouche, scale bar, cities, buildings, towns, roads, people, ships, boats, sea monsters, dragons, cartoon, flat vector, childish, clipart, 3d render, photo, satellite image, hdr, oversaturated, neon, glow, bloom, blurry, jpeg artifacts, deformed coastline, random mountains in flat areas, mountains in the desert, mountains in the sea, contour lines, topographic lines, lime green, neon green, saturated green, solid flat color",
+    "sampler": "dpmpp_2m",
+    "scheduler": "karras"
+  },
+  "styles": {
+    "fantasy-parchment": {
+      "label": "Fantasy atlas (painted, parchment)",
+      "positive": "epic fantasy terrain painting of an imaginary continent seen from above, hand-painted illustration, empty open sea, no writing, painterly ink and gouache, hand-inked relief only where mountains are drawn, painted forests, fine ink coastlines with engraved ripple lines in the water, deep teal ocean, earthy muted colors, warm vignette, masterpiece, highly detailed",
+      "denoise": 0.6,
+      "strength": 0.8,
+      "endPercent": 0.9,
+      "steps": 30,
+      "cfg": 6.5,
+      "theme": {
+        "sea": "#DCEBF2",
+        "seaShadow": "#0B1E2E",
+        "land": "#2B2B2B",
+        "landHalo": "rgba(255,255,255,0.78)",
+        "relief": "#5A3D22",
+        "reliefHalo": "rgba(246,240,228,0.72)",
+        "river": "#1F4F7A",
+        "panel": "#F4F1EA"
+      }
+    },
+    "dark-fantasy": {
+      "label": "Dark fantasy (grim, oil on stained parchment)",
+      "positive": "dark epic fantasy terrain painting of an imaginary continent seen from above, grim and weathered, empty open sea, no writing, oil painting on old stained parchment, dramatic ink hatching and long shadows, dark forests, deep navy ocean with engraved wave lines, desaturated earthy palette, burnt sienna and umber, heavy vignette, masterpiece, highly detailed",
+      "denoise": 0.62,
+      "strength": 0.8,
+      "endPercent": 0.9,
+      "steps": 30,
+      "cfg": 6.5,
+      "theme": {
+        "sea": "#D5E2EA",
+        "seaShadow": "#050D14",
+        "land": "#1E1A16",
+        "landHalo": "rgba(240,230,210,0.8)",
+        "relief": "#4A2F1A",
+        "reliefHalo": "rgba(240,230,210,0.7)",
+        "river": "#1B4468",
+        "panel": "#E9E0CC"
+      }
+    },
+    "classic-atlas": {
+      "label": "Classic atlas (shaded relief, soft gouache)",
+      "positive": "classic hand-painted shaded relief terrain of an imaginary continent seen from above, swiss style, empty open sea, no writing, soft gouache and watercolor washes, painterly hill shading lit from the northwest, muted natural colors, subtle paper texture, fine ink coastlines, calm blue ocean, masterpiece, highly detailed",
+      "denoise": 0.58,
+      "strength": 0.85,
+      "endPercent": 0.95,
+      "steps": 30,
+      "cfg": 6.0,
+      "theme": {
+        "sea": "#E4F0F6",
+        "seaShadow": "#0B2236",
+        "land": "#2B2B2B",
+        "landHalo": "rgba(255,255,255,0.8)",
+        "relief": "#5A3D22",
+        "reliefHalo": "rgba(246,240,228,0.72)",
+        "river": "#1F4F7A",
+        "panel": "#F4F1EA"
+      }
+    },
+    "watercolor": {
+      "label": "Watercolor (light, storybook)",
+      "positive": "watercolor terrain painting of an imaginary continent seen from above, empty open sea, no writing, loose translucent watercolor washes, soft bleeding edges, pale blue sea with subtle wave lines, gentle greens and ochres, paper grain, light airy illustration, masterpiece",
+      "denoise": 0.66,
+      "strength": 0.8,
+      "endPercent": 0.9,
+      "steps": 30,
+      "cfg": 6.0,
+      "theme": {
+        "sea": "#27506E",
+        "seaShadow": "rgba(255,255,255,0.7)",
+        "land": "#2E2A26",
+        "landHalo": "rgba(255,255,255,0.8)",
+        "relief": "#5A3D22",
+        "reliefHalo": "rgba(255,250,240,0.75)",
+        "river": "#1F4F7A",
+        "panel": "#FBF8F0"
+      }
+    },
+    "ink-sepia": {
+      "label": "Ink & sepia (antique engraving)",
+      "positive": "antique engraving of an imaginary continent seen from above, monochrome sepia ink on cream paper, empty open sea, no writing, fine cross-hatching, stippled shading, engraved coastline with parallel water lines, highly detailed linework, masterpiece",
+      "denoise": 0.72,
+      "strength": 0.85,
+      "endPercent": 0.95,
+      "steps": 32,
+      "cfg": 7.0,
+      "theme": {
+        "sea": "#3A2E22",
+        "seaShadow": "rgba(255,248,230,0.8)",
+        "land": "#2A1F14",
+        "landHalo": "rgba(250,240,215,0.85)",
+        "relief": "#3A2A1A",
+        "reliefHalo": "rgba(250,240,215,0.8)",
+        "river": "#2A3B4A",
+        "panel": "#F2E8D0"
+      }
+    }
+  }
+}

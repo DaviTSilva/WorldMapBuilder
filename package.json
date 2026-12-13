@@ -1,0 +1,46 @@
+{
+  "name": "worldmapbuilder",
+  "version": "0.1.0",
+  "description": "Turn any story into a political, geographic and narrative world map: LLM analysis -> structural sketch -> AI-painted art (ComfyUI) -> labelled SVG.",
+  "type": "module",
+  "bin": {
+    "wmb": "./wmb.mjs"
+  },
+  "scripts": {
+    "setup": "node wmb.mjs setup",
+    "doctor": "node wmb.mjs doctor",
+    "studio": "node wmb.mjs studio",
+    "test": "node --test test/",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "eval": "node scripts/eval.mjs",
+    "check": "npm run lint && npm run format:check && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
+  },
+  "author": "Davi Thomazella e Silva",
+  "keywords": [
+    "worldbuilding",
+    "fantasy-map",
+    "map-generator",
+    "llm",
+    "stable-diffusion",
+    "sdxl",
+    "controlnet",
+    "comfyui",
+    "svg",
+    "procedural-generation"
+  ]
+}

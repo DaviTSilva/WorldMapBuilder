@@ -1,0 +1,375 @@
+{
+  "meta": {
+    "title": "The Ember Reach",
+    "subtitle": "A captain's chart of the continent and the southern isles",
+    "language": "en",
+    "aspect": "3:2",
+    "seed": 11,
+    "suggestedStyle": "classic-atlas",
+    "artDirection": "volcanic spine with dark rainforest east, golden dusty steppe west, snowy pine north, warm turquoise shallows south"
+  },
+  "frame": {
+    "latTop": 62,
+    "latBottom": 34,
+    "windNote": "Easterlies off the Pale Ocean; warm current north along the east coast; rain shadow west of the Cinder Teeth."
+  },
+  "land": [
+    {
+      "id": "reach",
+      "name": "The Reach",
+      "roughness": 0.2,
+      "polygon": [[10, 14], [14, 9], [21, 7], [28, 6.5], [33, 7.5], [34.8, 12], [36.5, 15], [38.2, 12], [39.5, 7], [46, 5.5], [54, 6], [61, 7.5], [68, 9], [74, 11], [78, 15], [79.5, 20], [80, 26], [79, 29], [76.5, 31.5], [78.5, 34.5], [81, 38], [80, 44], [76, 49], [70, 52], [62, 53.5], [54, 53], [47, 54], [44, 55.5], [40, 56], [36, 54.5], [30, 52], [24, 51], [18, 48], [13, 44], [10, 38], [8, 31], [9, 24], [8, 18]]
+    },
+    {
+      "id": "tessaly",
+      "name": "Tessaly",
+      "roughness": 0.2,
+      "polygon": [[54, 59.5], [58, 58], [63, 58.2], [66.5, 59.8], [66, 62.5], [61, 63.6], [56, 63.2], [53.5, 61.5]]
+    }
+  ],
+  "islands": [
+    {
+      "name": "Corrin's Rock",
+      "x": 72,
+      "y": 61,
+      "r": 0.8
+    }
+  ],
+  "biomes": [
+    {
+      "type": "grassland",
+      "polygon": [[0, 18], [50, 14], [66, 12], [68, 50], [60, 58], [0, 58]]
+    },
+    {
+      "type": "boreal_forest",
+      "polygon": [[0, 0], [70, 0], [66, 13], [54, 15.5], [40, 16], [30, 19], [16, 21], [0, 22]]
+    },
+    {
+      "type": "tundra",
+      "polygon": [[0, 0], [72, 0], [70, 9.5], [50, 8.5], [30, 9.5], [0, 12]]
+    },
+    {
+      "type": "semi_arid",
+      "polygon": [[47, 22], [66, 17], [68, 47], [52, 50], [46, 38]]
+    },
+    {
+      "type": "temperate_forest",
+      "polygon": [[68, 8], [95, 8], [95, 57], [63, 57], [66.5, 47], [70, 36], [70, 24], [68.5, 16]]
+    },
+    {
+      "type": "wetland",
+      "polygon": [[38, 49], [42, 47.5], [46, 49.5], [47.5, 53], [46, 57.5], [41, 58.5], [35, 57.5], [34.5, 53]]
+    },
+    {
+      "type": "mediterranean",
+      "polygon": [[50, 57.5], [78, 57.5], [78, 66], [50, 66]]
+    }
+  ],
+  "mountains": [
+    {
+      "name": "Cinder Teeth",
+      "path": [[66, 12], [69, 18], [70, 24], [69.5, 29], [70.5, 36], [69, 42], [66, 47]],
+      "width": 2.2,
+      "snow": true,
+      "kind": "volcanic"
+    },
+    {
+      "name": "Stone Hills",
+      "path": [[22, 20], [27, 19.5], [32, 20.5], [36, 20]],
+      "width": 1.3,
+      "snow": false,
+      "kind": "old"
+    },
+    {
+      "name": "Rime Fells",
+      "path": [[14, 11], [19, 13], [24, 12.5]],
+      "width": 1.2,
+      "snow": true,
+      "kind": "old"
+    }
+  ],
+  "volcanoes": [
+    {
+      "name": "Mount Kesh",
+      "x": 71,
+      "y": 25.4
+    },
+    {
+      "x": 67.7,
+      "y": 44.2
+    }
+  ],
+  "hills": [
+    {
+      "x": 45,
+      "y": 18,
+      "rx": 2.2,
+      "ry": 1.5
+    }
+  ],
+  "rivers": [
+    {
+      "name": "Ulm",
+      "major": true,
+      "path": [[45, 17.5], [44, 22], [42, 28], [40.5, 34], [41.5, 40], [42, 46], [41, 51], [41, 57]]
+    },
+    {
+      "name": "Senn",
+      "path": [[71.5, 29.5], [73.5, 30.5], [75.5, 31.3], [77.3, 31.6]]
+    },
+    {
+      "name": "Gull",
+      "path": [[70, 15], [74, 17.5], [77, 19], [79.8, 19.5]]
+    },
+    {
+      "name": "Kell",
+      "path": [[30, 14], [33, 15], [35.6, 14.6]]
+    },
+    {
+      "name": "Sallow",
+      "path": [[22, 22], [17, 26], [12, 29], [7.5, 30.5]]
+    }
+  ],
+  "lakes": [
+    {
+      "name": "Bitter Mere",
+      "x": 55,
+      "y": 33,
+      "rx": 2.2,
+      "ry": 1.2,
+      "salt": true
+    }
+  ],
+  "nations": [
+    {
+      "id": "hollin",
+      "name": "Margravate of Hollin",
+      "color": "#5b7f9a",
+      "status": "sovereign",
+      "polygon": [[4, 2], [67, 2], [66, 12], [62, 14], [54, 15], [47, 16], [40, 15.5], [34, 18.5], [30, 19.5], [24, 19], [16, 21.5], [4, 22]]
+    },
+    {
+      "id": "disputed-strip",
+      "name": "Disputed Strip",
+      "color": "#b08a3e",
+      "status": "disputed",
+      "polygon": [[34, 18.5], [40, 15.5], [47, 16], [50, 19.5], [47, 24], [40, 25], [35, 22.5]]
+    },
+    {
+      "id": "oruun",
+      "name": "Khaganate of Oruun",
+      "color": "#c9a25a",
+      "status": "sovereign",
+      "polygon": [[4, 22], [16, 21.5], [24, 19], [30, 19.5], [34, 18.5], [35, 22.5], [40, 25], [47, 24], [50, 19.5], [47, 16], [54, 15], [62, 14], [66, 12], [69, 18], [70, 24], [68, 24.5], [67.5, 27.5], [69.5, 29], [70.5, 36], [69, 42], [66, 47], [65, 57], [48, 57], [47, 50], [42, 48], [35, 49.5], [33, 57], [4, 57]]
+    },
+    {
+      "id": "brask",
+      "name": "Brask",
+      "color": "#3a3a3a",
+      "status": "sovereign",
+      "polygon": [[70, 24], [72.5, 24.5], [72, 29.5], [69.5, 29], [67.5, 27.5], [68, 24.5]]
+    },
+    {
+      "id": "vael",
+      "name": "Kingdom of Vael",
+      "color": "#3f7d4e",
+      "status": "sovereign",
+      "polygon": [[67, 2], [92, 2], [92, 56], [65, 57], [66, 47], [69, 42], [70.5, 36], [69.5, 29], [72, 29.5], [72.5, 24.5], [70, 24], [69, 18], [66, 12]]
+    },
+    {
+      "id": "tessaly",
+      "name": "Tessaly",
+      "color": "#8a4f7d",
+      "status": "protectorate",
+      "polygon": [[50, 57.5], [77, 57.5], [77, 66], [50, 66]]
+    }
+  ],
+  "cities": [
+    {
+      "id": "kellgrim",
+      "name": "Kellgrim",
+      "x": 36.5,
+      "y": 16.3,
+      "capital": true,
+      "nation": "hollin",
+      "side": "left",
+      "reason": "Head of the fjord: the most sheltered harbour of the north."
+    },
+    {
+      "id": "frostholm",
+      "name": "Frostholm",
+      "x": 17,
+      "y": 15.5,
+      "nation": "hollin",
+      "side": "below",
+      "reason": "Timber and fur market below the Rime Fells."
+    },
+    {
+      "id": "westwatch",
+      "name": "Westwatch",
+      "x": 11.5,
+      "y": 20,
+      "nation": "hollin",
+      "side": "right",
+      "reason": "West-coast port and border fort."
+    },
+    {
+      "id": "hollins-cairn",
+      "name": "Hollin's Cairn",
+      "x": 41,
+      "y": 20.5,
+      "nation": "disputed-strip",
+      "side": "right",
+      "reason": "Hollish fort asserting the claim to the strip."
+    },
+    {
+      "id": "qarakum-ford",
+      "name": "Qarakum Ford",
+      "x": 40.4,
+      "y": 34.3,
+      "capital": true,
+      "nation": "oruun",
+      "side": "right",
+      "reason": "The one ford of the Ulm: winter camp of the khagan."
+    },
+    {
+      "id": "ketra",
+      "name": "Ketra",
+      "x": 12.5,
+      "y": 36,
+      "nation": "oruun",
+      "side": "right",
+      "reason": "West-coast trading camp where the clans sell horses."
+    },
+    {
+      "id": "saltwell",
+      "name": "Saltwell",
+      "x": 52.6,
+      "y": 31.3,
+      "nation": "oruun",
+      "side": "left",
+      "reason": "Salt pans of Bitter Mere."
+    },
+    {
+      "id": "ashmarket",
+      "name": "Ashmarket",
+      "x": 64.5,
+      "y": 29,
+      "nation": "oruun",
+      "side": "left",
+      "reason": "Caravan terminus at the western foot of the Cinder Gate."
+    },
+    {
+      "id": "brask",
+      "name": "Brask",
+      "x": 70.4,
+      "y": 27.6,
+      "capital": true,
+      "nation": "brask",
+      "side": "right",
+      "sub": "Free City",
+      "reason": "Built into the Cinder Gate itself."
+    },
+    {
+      "id": "harrowmere",
+      "name": "Harrowmere",
+      "x": 75.4,
+      "y": 32.3,
+      "capital": true,
+      "nation": "vael",
+      "side": "below",
+      "reason": "Sheltered bay at the mouth of the Senn."
+    },
+    {
+      "id": "gullhaven",
+      "name": "Gullhaven",
+      "x": 77,
+      "y": 20.5,
+      "nation": "vael",
+      "side": "left",
+      "reason": "Cod banks and smuggling coves at the Gull mouth."
+    },
+    {
+      "id": "cedarfall",
+      "name": "Cedarfall",
+      "x": 74,
+      "y": 40,
+      "nation": "vael",
+      "side": "right",
+      "reason": "Logging town in the cedar forest."
+    },
+    {
+      "id": "southreach",
+      "name": "Southreach",
+      "x": 72,
+      "y": 49,
+      "nation": "vael",
+      "side": "right",
+      "reason": "Southern port facing the Amber Shallows."
+    },
+    {
+      "id": "port-lumen",
+      "name": "Port Lumen",
+      "x": 58.5,
+      "y": 59.6,
+      "capital": true,
+      "nation": "tessaly",
+      "side": "right",
+      "reason": "Tessaly's harbour, refuge of exiles."
+    }
+  ],
+  "passes": [
+    {
+      "name": "Cinder Gate",
+      "x": 69.6,
+      "y": 26.6
+    }
+  ],
+  "seas": [
+    {
+      "name": "Pale Ocean",
+      "x": 90,
+      "y": 32,
+      "size": "large",
+      "rotation": 90
+    },
+    {
+      "name": "Grey Expanse",
+      "x": 4,
+      "y": 40,
+      "size": "medium",
+      "rotation": -90
+    },
+    {
+      "name": "Rimewater",
+      "x": 85,
+      "y": 6,
+      "size": "medium"
+    },
+    {
+      "name": "Amber Shallows",
+      "x": 44,
+      "y": 61.5,
+      "size": "medium"
+    }
+  ],
+  "regions": [
+    {
+      "name": "Frostmark",
+      "x": 26,
+      "y": 10.5
+    },
+    {
+      "name": "Ashen Steppe",
+      "x": 27,
+      "y": 30
+    },
+    {
+      "name": "Reedmouth",
+      "x": 41,
+      "y": 52.6
+    }
+  ],
+  "rationale": "Easterlies from the Pale Ocean rise over the young volcanic Cinder Teeth (a subduction arc off the east coast), raining on Vael's cedar coast and leaving the Ashen Steppe in rain shadow. The Ulm is the steppe's only perennial river; its single ford is the khagan's seat, its delta the unclaimed Reedmouth. The Teeth crest is the Vael-Oruun border, broken only by the Cinder Gate, held by Brask. The Stone Hills mark Hollin's southern border; the strip between them and the Ulm headwaters is disputed.",
+  "borders": []
+}

@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WorldMapBuilder Studio</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      :root {
+        --bg: #14110f;
+        --panel: #1d1915;
+        --panel2: #26211b;
+        --line: #3a3128;
+        --ink: #efe6d6;
+        --mut: #a89a85;
+        --acc: #d9a441;
+        --ok: #6fb26f;
+        --bad: #d86a5a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.45 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 260px 1fr;
+        height: 100%;
+      }
+      aside {
+        background: var(--panel);
+        border-right: 1px solid var(--line);
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow: auto;
+      }
+      h1 {
+        font:
+          600 17px Georgia,
+          serif;
+        letter-spacing: 0.04em;
+        margin: 0 0 4px;
+        color: var(--acc);
+      }
+      .chip {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 99px;
+        font-size: 12px;
+        background: var(--panel2);
+        border: 1px solid var(--line);
+      }
+      .chip.ok {
+        color: var(--ok);
+      }
+      .chip.bad {
+        color: var(--bad);
+      }
+      .proj {
+        padding: 8px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .proj:hover {
+        background: var(--panel2);
+      }
+      .proj.sel {
+        background: var(--panel2);
+        border-color: var(--acc);
+      }
+      .drop {
+        border: 2px dashed var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        text-align: center;
+        color: var(--mut);
+        cursor: pointer;
+        transition: 0.15s;
+      }
+      .drop.over {
+        border-color: var(--acc);
+        color: var(--ink);
+        background: var(--panel2);
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        height: 100%;
+      }
+      .bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .steps {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        background: var(--panel2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 6px 11px;
+        cursor: pointer;
+        color: inherit;
+        text-decoration: none;
+        display: inline-block;
+      }
+      .btn:hover {
+        border-color: var(--acc);
+      }
+      .btn.pri {
+        background: var(--acc);
+        color: #241a07;
+        border-color: var(--acc);
+        font-weight: 600;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .btn.done::before {
+        content: '✔ ';
+        color: var(--ok);
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .tab {
+        padding: 8px 12px;
+        cursor: pointer;
+        color: var(--mut);
+        border-bottom: 2px solid transparent;
+      }
+      .tab.sel {
+        color: var(--ink);
+        border-color: var(--acc);
+      }
+      .view {
+        flex: 1;
+        overflow: auto;
+        padding: 14px;
+        min-height: 0;
+      }
+      .view img,
+      .view object {
+        max-width: 100%;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: #000;
+      }
+      pre,
+      textarea.code {
+        background: #0f0d0b;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font:
+          12px/1.4 Consolas,
+          monospace;
+        margin: 0;
+      }
+      textarea.code {
+        width: 100%;
+        height: 60vh;
+        resize: vertical;
+      }
+      #log {
+        height: 150px;
+        overflow: auto;
+        margin: 0;
+        border-radius: 0;
+        border-width: 1px 0 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 12px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px;
+      }
+      .card.sel {
+        border-color: var(--acc);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      label {
+        color: var(--mut);
+        font-size: 12px;
+      }
+      select,
+      input[type='text'] {
+        background: var(--panel2);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 8px;
+      }
+      .warn {
+        color: var(--bad);
+      }
+      .hint {
+        color: var(--mut);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside>
+        <h1>WorldMapBuilder</h1>
+        <div id="status" class="row"></div>
+        <div class="drop" id="drop">
+          <b>Drop your story here</b><br /><span class="hint">.md .txt .docx .html</span
+          ><input type="file" id="file" hidden accept=".md,.txt,.docx,.html,.htm,.markdown" />
+        </div>
+        <div class="row">
+          <label>Map name</label
+          ><input type="text" id="newname" placeholder="auto from file" style="width: 100%" />
+        </div>
+        <div class="row">
+          <label>Format</label
+          ><select id="aspect">
+            <option>16:9</option>
+            <option>3:2</option>
+            <option>4:3</option>
+            <option>1:1</option>
+            <option>2:3</option>
+            <option>9:16</option></select
+          ><label>Style</label
+          ><select id="style" style="width: 100%"></select>
+        </div>
+        <div class="hint">Projects</div>
+        <div id="projects"></div>
+      </aside>
+      <main>
+        <div class="bar">
+          <b id="ptitle">No project selected</b><span class="steps" id="steps"></span>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div class="view" id="view">
+          <p class="hint">
+            Drop a story file on the left to start. WorldMapBuilder reads it, designs a plausible
+            geography, draws a sketch, paints it with AI and adds labels, borders and cities as an
+            SVG.
+          </p>
+        </div>
+        <pre id="log"></pre>
+      </main>
+    </div>
+    <script>
+      const $ = s => document.querySelector(s);
+      let cur = null,
+        info = null,
+        tab = 'story',
+        busy = false,
+        status = {};
+      const api = async (u, o) => {
+        const r = await fetch(u, o);
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || r.status);
+        return j;
+      };
+      const log = t => {
+        const l = $('#log');
+        l.textContent += t + '\n';
+        l.scrollTop = l.scrollHeight;
+      };
+      async function refreshStatus() {
+        status = await api('/api/status');
+        $('#status').innerHTML =
+          `<span class="chip ${status.comfyUp || status.comfyAuto ? 'ok' : 'bad'}">ComfyUI: ${status.comfyUp ? 'running' : status.comfyAuto ? 'auto-start' : 'not set up'}</span><span class="chip ${status.provider !== 'manual' ? 'ok' : 'bad'}">LLM: ${status.provider}</span>`;
+        $('#style').innerHTML = status.styles
+          .map(s => `<option value="${s.id}">${s.label}</option>`)
+          .join('');
+      }
+      async function refreshProjects() {
+        const l = await api('/api/projects');
+        $('#projects').innerHTML =
+          l
+            .map(
+              p =>
+                `<div class="proj ${p.name === cur ? 'sel' : ''}" onclick="sel('${p.name}')">${p.name}<br><span class="hint">${p.hasFinal ? 'map ready' : p.hasSketch ? 'sketched' : p.hasWorld ? 'analysed' : 'new'}</span></div>`,
+            )
+            .join('') || '<span class="hint">none yet</span>';
+      }
+      async function sel(n) {
+        cur = n;
+        info = await api('/api/project/' + n);
+        $('#ptitle').textContent = n;
+        renderSteps();
+        renderTabs();
+        refreshProjects();
+        show();
+      }
+      const STEPS = [
+        ['analyze', '1 Analyse story', 'hasWorld'],
+        ['sketch', '2 Sketch', 'hasSketch'],
+        ['art', '3 Paint variants', 'hasDrafts'],
+        ['refine', '4 Refine', 'hasRefined'],
+        ['compose', '5 Final SVG', 'hasFinal'],
+      ];
+      function renderSteps() {
+        $('#steps').innerHTML =
+          STEPS.map(
+            ([k, l, f]) =>
+              `<button class="btn ${f && info[f] ? 'done' : ''}" ${busy ? 'disabled' : ''} onclick="run('${k}')">${l}</button>`,
+          ).join('') +
+          `<button class="btn pri" ${busy ? 'disabled' : ''} onclick="run('build')">▶ Build everything</button>`;
+      }
+      const TABS = [
+        ['story', 'Story'],
+        ['design', 'Geography'],
+        ['world', 'world.json'],
+        ['sketch', 'Sketch'],
+        ['art', 'Variants'],
+        ['final', 'Final map'],
+      ];
+      // deep links: #<project>/<tab> (bookmarkable, and used for documentation screenshots)
+      const syncHash = () => cur && history.replaceState(null, '', `#${cur}/${tab}`);
+      function renderTabs() {
+        syncHash();
+        $('#tabs').innerHTML = TABS.map(
+          ([k, l]) =>
+            `<div class="tab ${k === tab ? 'sel' : ''}" onclick="tab='${k}';renderTabs();show()">${l}</div>`,
+        ).join('');
+      }
+      const F = (p, q = '') => `/files/${cur}/${p}?t=${Date.now()}${q}`;
+      async function show() {
+        if (!cur) return;
+        const v = $('#view');
+        const txt = async p => {
+          const r = await fetch(F(p));
+          return r.ok ? await r.text() : null;
+        };
+        if (tab === 'story') v.innerHTML = `<pre>${esc((await txt('story.md')) || '')}</pre>`;
+        if (tab === 'design') {
+          const t = await txt('02-geography.md');
+          v.innerHTML = t
+            ? `<p class="hint">You can edit <code>projects/${cur}/02-geography.md</code> and press "1 Analyse" with “redo world” to rebuild the geometry from your changes.</p><pre>${esc(t)}</pre>`
+            : '<p class="hint">Run step 1 first.</p>';
+        }
+        if (tab === 'world') {
+          if (!info.hasWorld) {
+            v.innerHTML = '<p class="hint">Run step 1 first.</p>';
+            return;
+          }
+          const w = await txt('world.json');
+          v.innerHTML = `<div class="row"><button class="btn" onclick="saveWorld()">Save &amp; validate</button><span class="hint">Edit coordinates, names, colours... then run steps 2-5 again.</span></div><textarea class="code" id="wj">${esc(w)}</textarea><pre id="rep">${esc(info.validation || '')}</pre>`;
+        }
+        if (tab === 'sketch')
+          v.innerHTML = info.hasSketch
+            ? `<div class="row"><img src="${F('sketch/sketch.png')}" style="max-width:49%"><img src="${F('sketch/guide.png')}" style="max-width:49%"></div>`
+            : '<p class="hint">Run step 2.</p>';
+        if (tab === 'art') {
+          const d = info.drafts || [];
+          v.innerHTML = d.length
+            ? `<div class="grid">${d.map(s => `<div class="card ${info.chosen == s ? 'sel' : ''}"><img src="${F('art/draft-s' + s + '.png')}"><div class="row" style="margin-top:6px"><button class="btn" onclick="pick(${s})">${info.chosen == s ? '✔ chosen' : 'Use this one'}</button><span class="hint">seed ${s}</span></div></div>`).join('')}</div>` +
+              (info.hasRefined ? `<h3>Refined</h3><img src="${F('art/refined.png')}">` : '')
+            : '<p class="hint">Run step 3.</p>';
+        }
+        if (tab === 'final')
+          v.innerHTML = info.hasFinal
+            ? `<div class="row"><a class="btn" href="${F('final/map.svg', '&dl=1')}">Download SVG</a><a class="btn" href="${F('final/map.png', '&dl=1')}">Download PNG</a><a class="btn" href="${F('final/map-overlay-only.svg', '&dl=1')}">Labels-only SVG</a></div><br><img src="${F('final/map.png')}">`
+            : '<p class="hint">Run step 5 (or Build everything).</p>';
+      }
+      const esc = s =>
+        String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      async function saveWorld() {
+        try {
+          const r = await api('/api/project/' + cur + '/world', {
+            method: 'PUT',
+            body: $('#wj').value,
+          });
+          $('#rep').textContent =
+            [...r.errors.map(e => 'ERROR ' + e), ...r.warnings.map(e => 'warning ' + e)].join(
+              '\n',
+            ) || 'valid';
+        } catch (e) {
+          $('#rep').textContent = 'Invalid JSON: ' + e.message;
+        }
+      }
+      async function pick(s) {
+        info = await api('/api/project/' + cur + '/pick', {
+          method: 'POST',
+          body: JSON.stringify({ seed: s }),
+        });
+        show();
+      }
+      async function run(step) {
+        if (busy) return;
+        busy = true;
+        renderSteps();
+        $('#log').textContent = '';
+        const opts = {};
+        if (step === 'art' || step === 'build') {
+          opts.style = $('#style').value;
+        }
+        if (step === 'analyze') opts.redo = 'world';
+        const { job } = await api('/api/run', {
+          method: 'POST',
+          body: JSON.stringify({ project: cur, step, opts }),
+        });
+        const es = new EventSource('/api/jobs/' + job + '/events');
+        es.onmessage = async e => {
+          const m = JSON.parse(e.data);
+          if (m.startsWith('__done__')) {
+            es.close();
+            busy = false;
+            await sel(cur);
+            if (step === 'build' || step === 'compose') tab = 'final';
+            else if (step === 'art') tab = 'art';
+            else if (step === 'sketch') tab = 'sketch';
+            else if (step === 'analyze') tab = 'world';
+            renderTabs();
+            show();
+            log(m.endsWith(' 0') ? '— finished —' : '— ended with errors —');
+          } else log(m);
+        };
+      }
+      async function upload(f) {
+        const name = $('#newname').value || f.name.replace(/\.[^.]+$/, '');
+        try {
+          const p = await api('/api/new', {
+            method: 'POST',
+            headers: {
+              'x-name': name,
+              'x-filename': encodeURIComponent(f.name),
+              'x-aspect': $('#aspect').value,
+              'x-style': $('#style').value,
+            },
+            body: await f.arrayBuffer(),
+          });
+          await refreshProjects();
+          await sel(p.name);
+          tab = 'story';
+          renderTabs();
+          show();
+          log('Project created. Press "Build everything" or go step by step.');
+        } catch (e) {
+          alert(e.message);
+        }
+      }
+      const drop = $('#drop'),
+        file = $('#file');
+      drop.onclick = () => file.click();
+      file.onchange = () => file.files[0] && upload(file.files[0]);
+      drop.ondragover = e => {
+        e.preventDefault();
+        drop.classList.add('over');
+      };
+      drop.ondragleave = () => drop.classList.remove('over');
+      drop.ondrop = e => {
+        e.preventDefault();
+        drop.classList.remove('over');
+        e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]);
+      };
+      refreshStatus()
+        .then(refreshProjects)
+        .then(() => {
+          const [project, startTab] = decodeURIComponent(location.hash.slice(1)).split('/');
+          if (startTab && TABS.some(([k]) => k === startTab)) tab = startTab;
+          if (project) sel(project);
+        });
+      renderTabs();
+    </script>
+  </body>
+</html>

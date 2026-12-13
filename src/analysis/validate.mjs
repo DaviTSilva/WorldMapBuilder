@@ -1,0 +1,219 @@
+// Structural + geometric validation of world.json.
+//
+// The validator is the backbone of the analysis loop: it is the gate before anything is drawn, and its
+// messages are written for a language model to act on. Each one names the element, says what is wrong
+// in map units and hints at the fix, so the repair prompt can simply paste the report back.
+import {
+  pointInPoly,
+  distToPolyline,
+  selfIntersection,
+  polyArea,
+  dist,
+} from '../core/geometry.mjs';
+import { BIOMES, STATUS, isHex, frameOf, normalize } from '../core/schema.mjs';
+
+/** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
+export function makeLandTest(world) {
+  const w = normalize(world);
+  const polys = w.land.map(l => l.polygon).filter(p => Array.isArray(p) && p.length >= 3);
+  const isl = w.islands;
+  const lakes = w.lakes;
+  const inLand = p =>
+    polys.some(poly => pointInPoly(p, poly)) ||
+    isl.some(i => Math.hypot(p[0] - i.x, p[1] - i.y) <= (i.r || 0.5));
+  const inLake = p =>
+    lakes.some(l => ((p[0] - l.x) / (l.rx || 1)) ** 2 + ((p[1] - l.y) / (l.ry || 1)) ** 2 <= 1);
+  const coastDist = p =>
+    Math.min(
+      ...polys.map(poly => distToPolyline(p, poly, true)),
+      ...isl.map(i => Math.abs(Math.hypot(p[0] - i.x, p[1] - i.y) - (i.r || 0.5))),
+    );
+  return { inLand, inLake, coastDist, polys };
+}
+
+/** @returns {{ errors: string[], warnings: string[], stats: object }} */
+export function validateWorld(world) {
+  const errors = [],
+    warnings = [];
+  const error = m => errors.push(m),
+    warn = m => warnings.push(m);
+  if (!world || typeof world !== 'object')
+    return { errors: ['world is not an object'], warnings, stats: {} };
+  const w = normalize(world);
+  const F = frameOf(w);
+  const inFrame = ([x, y]) => x >= -2 && x <= F.W + 2 && y >= -2 && y <= F.H + 2;
+  const okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  const okPoly = (p, min = 3) => Array.isArray(p) && p.length >= min && p.every(okPt);
+  const ctx = `(map is ${F.W} wide x ${F.H} tall units)`;
+
+  if (!w.land.length) error('"land" is empty: at least one landmass polygon is required.');
+  w.land.forEach((l, i) => {
+    if (!okPoly(l.polygon))
+      return error(`land[${i}] "${l.name}": polygon must be >= 3 valid [x,y] points.`);
+    if (!l.polygon.every(inFrame))
+      error(`land[${i}] "${l.name}": has points outside the frame ${ctx}.`);
+    const x = selfIntersection(l.polygon);
+    if (x)
+      error(
+        `land[${i}] "${l.name}": polygon crosses itself between edges ${x[0]} and ${x[1]} (near ${l.polygon[x[0]]}).`,
+      );
+    if (polyArea(l.polygon) < 4)
+      warn(
+        `land[${i}] "${l.name}": very small area (${polyArea(l.polygon).toFixed(1)} sq units); use "islands" for tiny islands.`,
+      );
+  });
+  const T = makeLandTest(w); // T.inLand / T.inLake / T.coastDist
+
+  // nations
+  const nationIds = new Set();
+  for (const [i, n] of w.nations.entries()) {
+    if (!n.id || nationIds.has(n.id)) error(`nations[${i}]: missing or duplicate id "${n.id}".`);
+    nationIds.add(n.id);
+    if (!okPoly(n.polygon)) error(`nation "${n.id}": polygon invalid.`);
+    else {
+      const x = selfIntersection(n.polygon);
+      if (x)
+        error(
+          `nation "${n.id}": polygon crosses itself between edges ${x[0]} and ${x[1]} (near ${n.polygon[x[0]]}).`,
+        );
+    }
+    if (!isHex(n.color)) error(`nation "${n.id}": color must be "#RRGGBB".`);
+    if (n.status && !STATUS.includes(n.status))
+      warn(`nation "${n.id}": unknown status "${n.status}".`);
+  }
+  // coverage / overlap by sampling
+  if (w.nations.length && !errors.length) {
+    let land = 0,
+      none = 0,
+      multi = 0;
+    const lost = {},
+      clash = {};
+    for (let y = 0.5; y < F.H; y += 1)
+      for (let x = 0.5; x < F.W; x += 1) {
+        if (!T.inLand([x, y])) continue;
+        land++;
+        const hit = w.nations.filter(n => okPoly(n.polygon) && pointInPoly([x, y], n.polygon));
+        if (!hit.length) {
+          none++;
+          const k = `${Math.round(x / 10) * 10},${Math.round(y / 10) * 10}`;
+          lost[k] = (lost[k] || 0) + 1;
+        }
+        if (hit.length > 1) {
+          multi++;
+          const k = hit.map(h => h.id).join('+');
+          clash[k] = (clash[k] || 0) + 1;
+        }
+      }
+    if (land) {
+      const pn = (100 * none) / land,
+        pm = (100 * multi) / land;
+      if (pm > 2.5)
+        error(
+          `territories overlap on ${pm.toFixed(1)}% of the land (${Object.entries(clash)
+            .map(([k, v]) => `${k}: ~${v} sq units`)
+            .join(
+              '; ',
+            )}). Neighbouring nations must SHARE the exact same vertices along their common border and not overlap.`,
+        );
+      if (pn > 8)
+        error(
+          `${pn.toFixed(1)}% of the land belongs to no nation (gap clusters near x,y ≈ ${Object.keys(lost).slice(0, 6).join(' | ')}). Territories must tile the land with no gaps; extend polygons beyond the coast into the sea if needed.`,
+        );
+      else if (pn > 2) warn(`${pn.toFixed(1)}% of the land is unclaimed.`);
+    }
+  }
+
+  // cities
+  const cityIds = new Set(),
+    caps = {};
+  for (const [i, c] of w.cities.entries()) {
+    if (!c.name || !Number.isFinite(c.x) || !Number.isFinite(c.y)) {
+      error(`cities[${i}]: needs name, x, y.`);
+      continue;
+    }
+    if (cityIds.has(c.id)) error(`duplicate city id "${c.id}".`);
+    cityIds.add(c.id);
+    const p = [c.x, c.y];
+    if (!T.inLand(p) && T.coastDist(p) > 0.6)
+      error(
+        `city "${c.name}" at (${c.x},${c.y}) is in the sea (nearest coast ${T.coastDist(p).toFixed(1)} units away). Move it onto land or to the coast.`,
+      );
+    const n = w.nations.find(n => n.id === c.nation);
+    if (c.nation && !n) error(`city "${c.name}": nation "${c.nation}" does not exist.`);
+    else if (
+      n &&
+      okPoly(n.polygon) &&
+      !pointInPoly(p, n.polygon) &&
+      distToPolyline(p, n.polygon, true) > 0.8
+    )
+      error(
+        `city "${c.name}" (${c.x},${c.y}) is assigned to "${n.id}" but lies outside that nation's polygon.`,
+      );
+    if (c.capital && c.nation) caps[c.nation] = (caps[c.nation] || 0) + 1;
+    if (!c.reason) warn(`city "${c.name}" has no "reason" (why it is here).`);
+  }
+  for (let i = 0; i < w.cities.length; i++)
+    for (let j = i + 1; j < w.cities.length; j++)
+      if (dist([w.cities[i].x, w.cities[i].y], [w.cities[j].x, w.cities[j].y]) < 1.5)
+        warn(
+          `cities "${w.cities[i].name}" and "${w.cities[j].name}" are < 1.5 units apart: labels will collide.`,
+        );
+  for (const n of w.nations)
+    if (!['colony', 'disputed'].includes(n.status) && !caps[n.id])
+      warn(`nation "${n.id}" has no capital city.`);
+
+  // water
+  for (const [i, r] of w.rivers.entries()) {
+    if (!okPoly(r.path, 2)) {
+      error(`rivers[${i}] "${r.name}": path needs >= 2 points (source first, mouth last).`);
+      continue;
+    }
+    const first = r.path[0],
+      last = r.path.at(-1);
+    if (!T.inLand(first) && !T.inLake(first))
+      error(`river "${r.name}": source (${first}) is not on land.`);
+    const endOk = !T.inLand(last) || T.inLake(last) || T.coastDist(last) < 1.2;
+    if (!endOk)
+      error(
+        `river "${r.name}": mouth (${last}) is inland, not at the sea or a lake. Rivers must end at the sea, a lake, or be declared as vanishing in a desert by ending in a salt lake.`,
+      );
+    const out = r.path.filter(p => !T.inLand(p) && !T.inLake(p) && T.coastDist(p) > 1.5).length;
+    if (out > 1) warn(`river "${r.name}": ${out} points are out at sea.`);
+  }
+  for (const [i, l] of w.lakes.entries())
+    if (!T.inLand([l.x, l.y])) error(`lakes[${i}] "${l.name}" is not on land.`);
+  for (const [i, m] of w.mountains.entries()) {
+    if (!okPoly(m.path, 2)) {
+      error(`mountains[${i}] "${m.name}": path needs >= 2 points.`);
+      continue;
+    }
+    const on = m.path.filter(p => T.inLand(p)).length / m.path.length;
+    if (on < 0.7)
+      warn(`mountain range "${m.name}": only ${(on * 100) | 0}% of its path is on land.`);
+  }
+  for (const [i, b] of w.biomes.entries()) {
+    if (!BIOMES[b.type])
+      error(`biomes[${i}]: unknown type "${b.type}". Allowed: ${Object.keys(BIOMES).join(', ')}.`);
+    if (!okPoly(b.polygon)) error(`biomes[${i}]: polygon invalid.`);
+  }
+  for (const s of w.seas)
+    if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) error(`sea "${s.name}": needs x,y.`);
+  for (const s of w.seas)
+    if (T.inLand([s.x, s.y])) warn(`sea label "${s.name}" is positioned on land.`);
+
+  const stats = {
+    landmasses: w.land.length,
+    islands: w.islands.length,
+    nations: w.nations.length,
+    cities: w.cities.length,
+    rivers: w.rivers.length,
+    ranges: w.mountains.length,
+    biomes: w.biomes.length,
+    size: `${F.W}x${F.H}`,
+  };
+  return { errors, warnings, stats };
+}
+
+export function formatReport({ errors, warnings }) {
+  return [...errors.map(e => `ERROR: ${e}`), ...warnings.map(w => `warning: ${w}`)].join('\n');
+}

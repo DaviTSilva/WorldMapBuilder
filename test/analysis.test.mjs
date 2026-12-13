@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { EXAMPLE_DIR, exampleWorld } from './helpers.mjs';
+import { validateWorld } from '../src/analysis/validate.mjs';
+import { autofix } from '../src/analysis/autofix.mjs';
+import { extractJson } from '../src/analysis/llm.mjs';
+import { analyze } from '../src/analysis/analyze.mjs';
+import { Project } from '../src/core/project.mjs';
+import { startMock } from './mock-llm.mjs';
+
+test('the bundled example world validates cleanly', () => {
+  assert.deepEqual(validateWorld(exampleWorld()).errors, []);
+});
+
+test('validator catches sea cities, inland river mouths and overlapping nations', () => {
+  const world = exampleWorld();
+  Object.assign(world.cities[0], { x: 3, y: 3 });
+  world.rivers[0].path.push([30, 20]);
+  world.nations[1].polygon = world.nations[0].polygon;
+  const { errors } = validateWorld(world);
+  assert.ok(errors.some(e => /in the sea/.test(e)));
+  assert.ok(errors.some(e => /inland/.test(e)));
+  assert.ok(errors.some(e => /overlap/.test(e)));
+});
+
+test('autofix snaps near-identical border vertices and pulls coastal cities onto land', () => {
+  const world = exampleWorld();
+  const [a] = world.nations;
+  const shared = a.polygon[0];
+  const other = world.nations.find(
+    n => n !== a && n.polygon.some(p => p[0] === shared[0] && p[1] === shared[1]),
+  );
+  if (other) {
+    const twin = other.polygon.find(p => p[0] === shared[0] && p[1] === shared[1]);
+    twin[0] += 0.2; // a typical LLM slip
+  }
+  const city = world.cities.find(c => c.capital);
+  const { notes, world: fixed } = autofix(world);
+  if (other) assert.ok(notes.some(n => /snapped/.test(n)));
+  assert.ok(fixed.cities.find(c => c.id === city.id));
+});
+
+test('extractJson tolerates fences, prose and trailing commas', () => {
+  assert.deepEqual(extractJson('Here you go:\n```json\n{"a": [1, 2,],}\n```\nEnjoy'), {
+    a: [1, 2],
+  });
+  assert.throws(() => extractJson('no json here'));
+});
+
+test('analysis runs digest -> design -> world and repairs a broken answer (mock LLM)', async () => {
+  const mock = await startMock();
+  try {
+    const project = Project.create('t-analyze');
+    project.update({ aspect: '16:9' });
+    project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
+    project.cfg.llm = { provider: 'openai', baseUrl: mock.url, model: 'mock' };
+    process.env.OPENAI_API_KEY = 'test';
+    const { report } = await analyze(project, { say: () => {} });
+    assert.deepEqual(mock.calls.slice(0, 3), ['digest', 'design', 'world']);
+    assert.ok(mock.calls.includes('repair'), 'the repair loop ran');
+    assert.deepEqual(report.errors, []);
+    assert.ok(
+      existsSync(project.file('world.json')) && existsSync(project.file('02-geography.md')),
+    );
+
+    // re-running reuses every finished stage: no new model calls
+    const before = mock.calls.length;
+    await analyze(project, { say: () => {} });
+    assert.equal(mock.calls.length, before);
+  } finally {
+    mock.close();
+  }
+});

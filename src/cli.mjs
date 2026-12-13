@@ -1,0 +1,230 @@
+// Command-line interface. Every command is a small handler in COMMANDS; heavy modules (ComfyUI client,
+// installer, Studio server) are imported lazily so `wmb check` or `wmb compose` start instantly.
+import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { Project, slug, PROJECTS_DIR } from './core/project.mjs';
+import { loadConfig } from './core/config.mjs';
+import { loadStyles } from './paint/styles.mjs';
+import { buildMap, selftest, printReport, applyLlmFlags, artOptions } from './pipeline.mjs';
+
+const HELP = `
+WorldMapBuilder — turn a story into a political, geographic and narrative map.
+
+  wmb build <story-file> [--name n] [--style id] [--seeds 3] [--draft] [--aspect 16:9]
+        Whole pipeline: analyse -> sketch -> paint -> refine -> final SVG/PNG.
+  wmb studio [--port 8787]          Browser UI (drop a story file, watch it build)
+
+Step by step (each step is re-runnable, projects live in ./projects/<name>):
+  wmb new <name> --story <file> [--aspect 16:9]
+  wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
+  wmb check <name>                  validate world.json (geometry + consistency)
+  wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
+  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"]
+  wmb pick <name> <seed>            choose which painted variant to use
+  wmb refine <name> [--scale 1.5]   upscale + add detail to the chosen variant
+  wmb compose <name> [--width 3840] [--no-embed]   final labelled SVG + PNG
+
+Utilities:
+  wmb setup [--prefix dir] [--models-only] [--models-dir dir] [--fresh]   install ComfyUI + models
+  wmb doctor [--write]              check the environment
+  wmb comfy start|stop|status       manage the ComfyUI server WorldMapBuilder starts (kept alive between steps)
+  wmb styles                        list art styles
+  wmb list                          list projects
+  wmb selftest [--no-art]           run the bundled example end to end (checks your install)
+`;
+
+const say = (...a) => console.log(...a);
+
+/** Minimal flag parser: `--key value`, `--flag` (true) and positionals. */
+function parseArgs(argv) {
+  const positional = [],
+    flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) {
+      positional.push(arg);
+      continue;
+    }
+    const next = argv[i + 1];
+    if (next !== undefined && !next.startsWith('--')) {
+      flags[arg.slice(2)] = next;
+      i++;
+    } else flags[arg.slice(2)] = true;
+  }
+  return { pos: positional, o: flags };
+}
+
+function openProject(name) {
+  if (!name) throw new Error('Project name missing. See: wmb list');
+  return Project.open(slug(name));
+}
+
+const COMMANDS = {
+  help: () => say(HELP),
+
+  async doctor(_, o) {
+    const { doctor } = await import('./setup/doctor.mjs');
+    process.exitCode = (await doctor({ write: !!o.write })) ? 1 : 0;
+  },
+
+  async setup(_, o) {
+    const { setup } = await import('./setup/install.mjs');
+    await setup(o);
+  },
+
+  async studio(_, o) {
+    const { studio } = await import('./studio/server.mjs');
+    await studio({ port: Number(o.port) || 8787, open: !o['no-open'] });
+  },
+
+  async comfy([sub = 'status']) {
+    const { Comfy } = await import('./paint/comfy.mjs');
+    const cfg = loadConfig();
+    const comfy = new Comfy(cfg.comfy);
+    if (sub === 'stop')
+      say(
+        Comfy.stopManaged()
+          ? 'Stopped the ComfyUI server started by WorldMapBuilder.'
+          : 'No ComfyUI started by WorldMapBuilder is running (servers you opened yourself are never stopped).',
+      );
+    else if (sub === 'start') {
+      await comfy.ensure(say);
+      say(`ComfyUI ready at ${cfg.comfy.url}`);
+    } else {
+      const running = (await comfy.up()) ? 'running' : 'not running';
+      say(
+        `${running} at ${cfg.comfy.url}${Comfy.managed() ? ' (started by WorldMapBuilder)' : ''}`,
+      );
+    }
+  },
+
+  list() {
+    const names = Project.list();
+    if (!names.length) return say(`No projects yet in ${PROJECTS_DIR}`);
+    for (const n of names) say(`  ${n}${Project.open(n).hasWorld() ? '' : '  (not analysed)'}`);
+  },
+
+  styles() {
+    for (const [id, style] of Object.entries(loadStyles().styles))
+      say(`  ${id.padEnd(20)} ${style.label}`);
+  },
+
+  new([name, storyArg], o) {
+    const story = o.story || storyArg;
+    if (!name || !story) throw new Error('Usage: wmb new <name> --story <file>');
+    const project = Project.create(name);
+    project.update({ aspect: o.aspect || '16:9' });
+    const chars = project.importStory(resolve(story));
+    say(
+      `Project "${project.name}" created (${chars} characters of story).\nNext: wmb analyze ${project.name}`,
+    );
+  },
+
+  async analyze([name], o) {
+    const project = openProject(name);
+    applyLlmFlags(project.cfg.llm, o);
+    const { analyze } = await import('./analysis/analyze.mjs');
+    const { ManualStep } = await import('./analysis/llm.mjs');
+    try {
+      const { report } = await analyze(project, {
+        redo: o.redo === true ? 'all' : o.redo,
+        aspect: o.aspect,
+        say,
+      });
+      printReport(report);
+      say(`\nworld.json saved. Next: wmb sketch ${project.name}`);
+    } catch (e) {
+      if (!(e instanceof ManualStep)) throw e;
+      say(
+        '\nNo language-model provider is configured, so this step is manual:\n' +
+          `  1. Open ${e.promptFile}\n` +
+          '  2. Paste its whole content into any capable chat model (Claude, ChatGPT, Gemini...)\n' +
+          `  3. Save the answer as ${e.answerFile}\n` +
+          `  4. Run again: wmb analyze ${project.name}`,
+      );
+    }
+  },
+
+  async check([name]) {
+    const { validateWorld } = await import('./analysis/validate.mjs');
+    const report = validateWorld(openProject(name).world());
+    printReport(report);
+    process.exitCode = report.errors.length ? 1 : 0;
+  },
+
+  async sketch([name]) {
+    const project = openProject(name);
+    const { buildSketch } = await import('./render/sketch.mjs');
+    const out = buildSketch(project.world(), project.file('sketch'));
+    say(`sketch: ${out.sketch}\nguide:  ${out.guide}`);
+  },
+
+  async art([name], o) {
+    const project = openProject(name);
+    if (!existsSync(project.file('sketch', 'sketch.png'))) await COMMANDS.sketch([name]);
+    const { paintDrafts } = await import('./paint/paint.mjs');
+    const seeds = String(o.seeds ?? '1,2,3')
+      .split(',')
+      .map(Number);
+    const drafts = await paintDrafts(project, {
+      seeds,
+      style: o.style,
+      extra: o.prompt,
+      opts: artOptions(o),
+      say,
+    });
+    say(
+      `\n${drafts.length} variant(s) in ${project.file('art')}. ` +
+        `Pick one: wmb pick ${project.name} <seed>   (default: ${drafts[0].seed})`,
+    );
+  },
+
+  async pick([name, seed]) {
+    const { chooseArt } = await import('./paint/paint.mjs');
+    chooseArt(openProject(name), Number(seed));
+    say(`Using seed ${seed}.`);
+  },
+
+  async refine([name], o) {
+    const project = openProject(name);
+    const { refine } = await import('./paint/paint.mjs');
+    const file = await refine(project, {
+      seed: o.seed ? Number(o.seed) : undefined,
+      scale: Number(o.scale) || 1.5,
+      opts: artOptions(o),
+      say,
+    });
+    say(`refined: ${file}`);
+  },
+
+  async compose([name], o) {
+    const project = openProject(name);
+    const { compose } = await import('./render/compose.mjs');
+    const out = compose(project, {
+      pngWidth: Number(o.width) || 3840,
+      embed: !o['no-embed'],
+      styleId: o.style,
+    });
+    say(
+      `SVG: ${out.svg}\nPNG: ${out.png}\nOverlay only (labels/borders without art): ${out.overlay}`,
+    );
+    say(`Labels: ${out.stats.placed} placed, ${out.stats.forced} without a collision-free spot`);
+  },
+
+  build: ([file], o) => buildMap(file, o, say),
+  selftest: (_, o) => selftest(o, say),
+};
+
+export async function main(argv) {
+  const [command = 'help', ...rest] = argv;
+  const { pos, o } = parseArgs(rest);
+  const handler = ['--help', '-h'].includes(command)
+    ? COMMANDS.help
+    : Object.hasOwn(COMMANDS, command) && COMMANDS[command];
+  if (!handler) {
+    say(`Unknown command "${command}".\n${HELP}`);
+    process.exitCode = 1;
+    return;
+  }
+  await handler(pos, o);
+}
