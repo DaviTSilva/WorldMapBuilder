@@ -90,6 +90,7 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve } = 
     cell = F.W / w;
   const land = new Float32Array(w * h).fill(-1);
   const elev = new Float32Array(w * h);
+  const ridge = new Float32Array(w * h); // the ranges' share of elev (climate: rain shadows)
   const point = i => [((i % w) + 0.5) * cell, (Math.floor(i / w) + 0.5) * cell];
 
   const masses = [...plan.masses, ...extra].map((m, k) => {
@@ -136,8 +137,10 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve } = 
       if (near.d > half * 2) continue;
       const fall = Math.max(0, 1 - near.d / (half * 2)) ** 1.6;
       const crest = 1 - Math.abs(ridge(p[0], p[1])); // ridged noise: sharp crests, soft valleys
-      elev[i] += height * fall * (0.55 + 0.45 * crest);
+      const add = height * fall * (0.55 + 0.45 * crest);
+      elev[i] += add;
+      ridge[i] += add;
     }
   });
-  return { w, h, cell, land, elev, point };
+  return { w, h, cell, land, elev, ridge, point };
 }

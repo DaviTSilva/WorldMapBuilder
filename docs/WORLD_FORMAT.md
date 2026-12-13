@@ -34,7 +34,7 @@ Minimal valid example: [`examples/vesper/world.json`](../examples/vesper/world.j
 
 ## Terrain plan (`terrain`)
 
-Instead of drawing outlines, a world can describe its land and let the code draw it. Landmasses are spines with a width, ranges are spines with a height, rivers are named by their source, and everything else is a typed feature: `isthmus bay peninsula archipelago lake delta reef_belt shoal current trench`. A feature type outside this list is a validation error, so nothing the story names is dropped without a word. The full format, the generator and the status of each part are in [design/terrain-first.md](design/terrain-first.md).
+Instead of drawing outlines, a world can describe its land and let the code draw it. Landmasses are spines with a width, ranges are spines with a height, rivers are named by their source, and everything else is a typed feature: `isthmus bay peninsula archipelago lake delta reef_belt shoal current trench biome`. A feature type outside this list is a validation error, so nothing the story names is dropped without a word. The full format, the generator and the status of each part are in [design/terrain-first.md](design/terrain-first.md).
 
 ## Coast from an image (`wmb import-base`)
 

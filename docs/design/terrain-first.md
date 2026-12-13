@@ -48,7 +48,8 @@ terrain plan ──► heightmap ──► coast (level curve) ──► rivers 
     { "type": "reef_belt",   "around": "westland", "distance": 2, "width": 1, "name": "Outer Reefs" },
     { "type": "shoal",       "at": [30,30], "size": 2 },
     { "type": "current",     "path": [[26,20],[30,40]], "name": "Western Drift" },
-    { "type": "trench",      "path": [[20,10],[22,50]], "name": "Fossa" }
+    { "type": "trench",      "path": [[20,10],[22,50]], "name": "Fossa" },
+    { "type": "biome",       "biome": "farmland", "at": [60,30], "size": 3 }
   ],
   "climate": { "latTop": 66, "latBottom": -5 }
 }
@@ -123,3 +124,26 @@ Each task appends what was done, what was measured and what is left.
 - New metric `delta`: channels that reach the sea, plus the largest land area between two neighbouring channels.
 - **Measured**: game-world plan, 8 rivers, minimum sinuosity 1.33 (limit 1.3); main delta with 6 channels and an 8.0 u² island (limits 4 and 6). No river validation errors.
 - Left: the delta forks from a single point, like an asterisk. Real deltas fork again and again; recursive bifurcation would look better. The lobe is sometimes a blunt triangle.
+
+### T5: biomes by climate
+
+- `src/terrain/climate.mjs`, run by `wmb terrain` when the plan has a `climate`.
+  - **Temperature.** Latitude runs from `climate.latTop` at the top edge to `latBottom` at the bottom. Sea-level temperature is `27 − 0.0072·lat²` °C (27 at the equator, ~9 at 50°, −8 at 70°), minus 6.5 °C per km of altitude. The field height maps to km so that plains stay under ~0.2 km and crests reach 3–4 km.
+  - **Wind.** Trade winds blow from the east below 30°, westerlies from 30° to 60°, polar easterlies above.
+  - **Moisture.** A row-by-row sweep downwind. The sea recharges the air. Land dries it (half in ~20 units), except in the tropics, where the forest recycles rain and the decay is ~4× slower. Only the ranges (`ridge`, their share of the height) lift the air. An early version used the whole height, and the small bumps of the land noise added up and dried every continent. A windward slope rains out what climbs it, so the lee is dry: a rain shadow.
+  - **Rain.** Moisture times the latitude belt: wet at the equator, dry at 20–30°, wet at 40–60°, dry at the poles. The belts are bent by up to 4° of slow noise, and the rain is blurred over ~2.5 units. Without the blur, a shadow stopped dead on the row where its range ends.
+  - **Biome.** A Whittaker-style table of temperature and rain. Highland and ice sit above 2.6 km, and the snow line is ragged. There are also these local rules:
+    - rivers water their banks (+0.22 along major rivers, +0.12 along others);
+    - west coasts at 30–42° are mediterranean;
+    - wetland follows the low third of major rivers where the land is wet;
+    - `biome` features of the plan force a type in a noisy disc (`at`, `size`).
+  - **Cleanup.** Strips under 0.8 units across merge into their neighbour. A straight range had given a ruled ice line. A majority filter runs three times, patches under ~1 u² are dropped, and the classes are traced with marching squares and Chaikin smoothing. The biggest polygons come first, so small ones are painted on top.
+- New feature type `biome` (`biome`, `at`, `size`) in the plan schema.
+- **Measured**: game-world plan, 70 biome polygons:
+  - north: tundra, then taiga, temperate forest and mediterranean;
+  - semi-arid east of the cordillera;
+  - jungle in the south-east;
+  - rectangular biomes 0, canopy cover 78 %.
+- Left:
+  - Some belt edges still run roughly east-west for 10–20 units. That is plausible but recognisable.
+  - The ranges of the plan are drawn as their straight spines (mountain symbols follow the spine). A plan with bent spines looks better, and T7 should ask the model for them.
