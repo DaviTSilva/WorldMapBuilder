@@ -371,5 +371,34 @@
     }
   ],
   "rationale": "Easterlies from the Pale Ocean rise over the young volcanic Cinder Teeth (a subduction arc off the east coast), raining on Vael's cedar coast and leaving the Ashen Steppe in rain shadow. The Ulm is the steppe's only perennial river; its single ford is the khagan's seat, its delta the unclaimed Reedmouth. The Teeth crest is the Vael-Oruun border, broken only by the Cinder Gate, held by Brask. The Stone Hills mark Hollin's southern border; the strip between them and the Ulm headwaters is disputed.",
-  "borders": []
+  "borders": [],
+  "landmarks": [
+    {
+      "name": "Corrin's Light",
+      "kind": "tower",
+      "x": 72,
+      "y": 61,
+      "side": "right",
+      "note": "The lighthouse and garrison that are the only things on Corrin's Rock."
+    },
+    {
+      "name": "Barrows of the Khans",
+      "kind": "monument",
+      "x": 22,
+      "y": 46,
+      "side": "right",
+      "note": "(proposal) burial mounds of the horse clans on the open steppe."
+    }
+  ],
+  "routes": [
+    {
+      "name": "Gate Road",
+      "kind": "road",
+      "path": [[40.4, 34.3], [46, 33], [52.6, 31.3], [58.5, 30], [64.5, 29], [67.5, 27.6], [69.6, 26.6], [70.4, 27.6], [73, 30.5], [75.4, 32.3]]
+    },
+    {
+      "kind": "sea",
+      "path": [[78.5, 33], [84, 42], [81, 53], [70, 57.5], [60.5, 59.2]]
+    }
+  ]
 }

@@ -4,12 +4,13 @@ How WorldMapBuilder is checked, what it achieves on the bundled examples, and wh
 
 ## 1. Deterministic stages (`npm run eval`)
 
-| Example | Aspect | Nations | Cities | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ember-reach | 3:2 | 6 | 14 | 9 | 0 | 1 | 35 | 100 % | 4 | 29 ms | 1641 ms | 78 ms |
-| vesper | 16:9 | 4 | 11 | 5 | 0 | 0 | 28 | 93 % | 3 | 10 ms | 1448 ms | 50 ms |
+| Example | Aspect | Nations | Cities | Landmarks | Routes | Empty land | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 2 | 38 | 100 % | 4 | 46 ms | 1663 ms | 74 ms |
+| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 0 | 32 | 94 % | 3 | 16 ms | 1483 ms | 53 ms |
 
-- **Errors / warnings**: validator output. The one ember-reach warning (2.6 % of land unclaimed) is intentional: the story says the Reedmouth marsh "paid tribute to nobody".
+- **Errors / warnings**: validator output. On ember-reach, the 2.6 % of unclaimed land is intentional: the story says the Reedmouth marsh "paid tribute to nobody". The second warning is the density check pointing at the empty northern steppe around (53,7). The story says nothing about that area, so it stays empty.
+- **Empty land**: share of land farther than 9 units from any named feature (city, landmark, region, lake, volcano, pass, river, range or route). It measures how "empty" a map will read.
 - **Collision-free**: share of labels placed without touching any symbol, label or map furniture placed before them. On vesper the two exceptions are the *Montes Dente-de-Lobo* range label, which shares a crowded valley with a pass, its label and a city, and the *O Grande Deserto* region label.
 - **Nation names wider than land**: names whose box is not fully inside their territory (long names such as "Califado de Qasr-Ibar" on narrow land). They remain legible thanks to the halo, but a cartographer would curve them; see *Limitations*.
 

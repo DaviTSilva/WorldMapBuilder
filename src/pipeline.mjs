@@ -24,17 +24,19 @@ export function printReport(report, say = console.log) {
 }
 
 /**
- * Runs the whole pipeline for a story file. Re-running is cheap: finished analysis stages are reused.
+ * Runs the whole pipeline for one or more story sources (files or folders). Re-running is cheap: finished analysis stages are reused.
  * @returns {Promise<object|null>} paths of the final files, or null when a manual LLM step is pending
  */
-export async function buildMap(storyFile, o = {}, say = console.log) {
-  if (!storyFile || !existsSync(storyFile))
-    throw new Error('Usage: wmb build <story-file> [--name n]');
-  const name = slug(o.name || basename(storyFile, extname(storyFile)));
+export async function buildMap(sources, o = {}, say = console.log) {
+  sources = [sources].flat().filter(Boolean);
+  if (!sources.length || !sources.every(s => existsSync(s)))
+    throw new Error('Usage: wmb build <story-file|folder>... [--name n]');
+  const first = sources[0];
+  const name = slug(o.name || basename(first, extname(first)));
   const isNew = !Project.exists(name);
   const project = Project.create(name);
   project.update({ aspect: o.aspect || '16:9' });
-  if (isNew || o.restart) project.importStory(resolve(storyFile));
+  if (isNew || o.restart) project.importStory(sources.map(s => resolve(s)));
   applyLlmFlags(project.cfg.llm, o);
 
   say(`\n[1/5] Analysing story -> map geometry   (project: ${project.name})`);

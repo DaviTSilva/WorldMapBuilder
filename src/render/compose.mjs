@@ -3,7 +3,8 @@
 // The painting carries no text at all; everything a reader must be able to trust (borders, cities,
 // names, legend) is vector, drawn from the same world.json the painting was conditioned on, so it lines
 // up exactly. Layers are named groups, ready to toggle in Inkscape, Illustrator or Figma:
-//   art · territories · borders · geography-labels · nation-labels · cities · legend · compass · title
+//   art · territories · borders · routes · geography-labels · landmarks · nation-labels · cities ·
+//   legend · compass · title
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { frameOf, normalize } from '../core/schema.mjs';
@@ -21,6 +22,7 @@ import {
   passSymbol,
   volcanoSymbol,
   hatchFor,
+  routeStroke,
   HATCH_PATTERNS,
 } from './svg.mjs';
 import { chooseCorners, legend, compass, title } from './furniture.mjs';
@@ -34,6 +36,8 @@ import {
   seaLabel,
   nationLabel,
   regionLabel,
+  placeLandmark,
+  routeLabel,
 } from './labels.mjs';
 
 /**
@@ -70,6 +74,10 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
       return `<polyline points="${pts}" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${pts}" fill="none" stroke="#2A2A2A" stroke-width="0.17" stroke-dasharray="0.7 0.42" stroke-linejoin="round" stroke-linecap="round"/>`;
     })
     .join('');
+  const routes = w.routes
+    .filter(r => r.path?.length >= 2)
+    .map(r => routeStroke(r.kind, r.path.map(p => p.join(',')).join(' ')))
+    .join('');
 
   // ---- furniture first: it claims the emptiest corners before any label is placed ----
   const corners = chooseCorners(W, H, landTest);
@@ -102,10 +110,13 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
     layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 });
   for (const p of w.passes)
     layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 });
+  for (const l of w.landmarks)
+    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 });
 
   // ---- labels, in priority order ----
   const byCapitalFirst = (a, b) => (b.capital ? 1 : 0) - (a.capital ? 1 : 0);
   const cities = [...w.cities].sort(byCapitalFirst).map(c => placeCity(layout, c));
+  const landmarks = w.landmarks.map(l => placeLandmark(layout, l));
 
   const geography = [];
   const onPath = pathLabeler(layout, defs);
@@ -113,6 +124,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
   for (const r of w.rivers) if (r.name) geography.push(riverLabel(onPath, r, theme));
   for (const l of w.lakes) if (l.name) geography.push(lakeLabel(layout, l, theme));
   for (const s of w.seas) geography.push(seaLabel(layout, s, theme, landTest));
+  for (const r of w.routes)
+    if (r.name && r.path?.length >= 2) geography.push(routeLabel(onPath, r, theme));
 
   const largestFirst = (a, b) => b.polygon.length - a.polygon.length; // more vertices ~ larger nation
   // a city-state is named by its city label alone (cartographic convention, and its territory is tiny)
@@ -149,7 +162,9 @@ ${defs.join('\n')}
 <g id="art">${art}</g>
 <g id="territories" clip-path="url(#landclip)">${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
+<g id="routes">${routes}</g>
 <g id="geography-labels">${geography.join('\n')}</g>
+<g id="landmarks">${landmarks.join('\n')}</g>
 <g id="nation-labels">${nations.join('\n')}</g>
 <g id="cities">${cities.join('\n')}</g>
 ${legendSvg}

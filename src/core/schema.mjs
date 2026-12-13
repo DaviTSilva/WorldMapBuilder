@@ -25,6 +25,8 @@
  *   passes: { name?: string, x: number, y: number }[],
  *   seas: { name: string, x: number, y: number, size?: string, rotation?: number }[],
  *   regions: { name: string, x: number, y: number, rotation?: number }[],
+ *   landmarks: { name?: string, x: number, y: number, kind?: string, side?: string, note?: string }[],
+ *   routes: { name?: string, kind?: string, path: Point[] }[],
  *   borders: Point[][],
  * }} World
  *
@@ -71,6 +73,24 @@ export const LAND_BASE = '#a9ad6c';
 
 export const STATUS = ['sovereign', 'protectorate', 'colony', 'disputed'];
 
+/** Landmark kinds with their own map symbol; any other kind is drawn as a generic marker. */
+export const LANDMARK_KINDS = [
+  'fort',
+  'ruin',
+  'temple',
+  'mine',
+  'battle',
+  'monument',
+  'oasis',
+  'tower',
+  'cave',
+  'port',
+  'other',
+];
+
+/** Route kinds: roads, trails and railways on land; sea lanes on water. */
+export const ROUTE_KINDS = ['road', 'trail', 'rail', 'sea'];
+
 /** Default seed for every deterministic random choice (coastline roughness, peaks, textures). */
 export const DEFAULT_SEED = 7;
 export const seedOf = world => Number(world.meta?.seed) || DEFAULT_SEED;
@@ -101,6 +121,8 @@ export const SCHEMA_TEXT = `
   "passes": [ { "name": "string?", "x": 0, "y": 0 } ],
   "seas": [ { "name": "string", "x": 0, "y": 0, "size": "large|medium|small", "rotation": 0 } ],
   "regions": [ { "name": "string", "x": 0, "y": 0, "rotation": 0 } ],
+  "landmarks": [ { "name": "string", "x": 0, "y": 0, "kind": "fort|ruin|temple|mine|battle|monument|oasis|tower|cave|port|other", "side": "right|left|above|below", "note": "why it matters in the story" } ],
+  "routes": [ { "name": "string?", "kind": "road|trail|rail|sea", "path": [[x,y],...] } ],
   "rationale": "short markdown: the physical + political logic behind the map (plates, climate, rivers, borders)"
 }`.trim();
 
@@ -120,6 +142,8 @@ const LIST_KEYS = [
   'passes',
   'seas',
   'regions',
+  'landmarks',
+  'routes',
   'borders',
 ];
 

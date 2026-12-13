@@ -13,8 +13,11 @@ Use these sections:
 7. **Resources**: what is where and why.
 8. **Nations and borders**: for each nation, the territory polygon. Territories must TILE the land with no gaps and no overlaps; neighbours share the EXACT same vertices along their common border; polygons may extend past the coast into the sea (clipped later); an island group can be one polygon around its islands. Explain why each border runs where it does (river, ridge, desert, treaty).
 9. **Settlements**: every named city from the story plus the extra ones the geography needs (aim for 4-7 per major nation). For each: name, (x, y), nation, capital?, and the REASON it is there. Mark invented cities as *(proposal)*.
-10. **Narrative reading**: chokepoints, invasion routes, smuggling routes, where the story's conflicts physically happen, and one-line hooks.
-11. **Style**: the style id and art direction.
+10. **Landmarks**: forts, ruins, temples and shrines, mines, battlefields, monuments, oases, towers, caves, notable ports. For each: name, kind (fort, ruin, temple, mine, battle, monument, oasis, tower, cave, port, other), (x, y), and why it is there. Every place and event of the story that is not a city belongs here.
+11. **Routes**: the roads, trails, railways and sea lanes the story uses or implies (trade, invasion, smuggling, pilgrimage, exile). For each: name (if any), kind (road, trail, rail, sea), polyline of 3-10 points through the places it connects. Land routes follow valleys and passes and avoid crossing ranges except at passes; sea lanes stay in water.
+12. **Narrative reading**: chokepoints, invasion routes, smuggling routes, where the story's conflicts physically happen, and one-line hooks.
+13. **Density check**: a finished map has no large blank interiors. Name the emptiest areas of your design and fill each one with what the story and the geography justify: a secondary town, a landmark, a region or forest name, a route. Aim for no point of land more than about 9 units from a named feature, and mark every such addition *(proposal)*.
+14. **Style**: the style id and art direction.
 
 Mark everything you invented that the story did not state with *(proposal)*. Check your geometry: no city in the sea, rivers end at sea/lake, ranges are chains, borders tile.
 

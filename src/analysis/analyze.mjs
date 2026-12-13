@@ -7,8 +7,10 @@
 //
 // Splitting reading, reasoning and drawing keeps each prompt focused, gives the user an editable design
 // document between the steps, and lets any stage be re-run on its own (`--redo design`).
-// Every stage is resumable: an artefact already on disk is reused unless that stage is redone.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+// Every stage is resumable, like make: an artefact on disk is reused while it is newer than its input
+// (story.md -> digest -> design -> world). Adding a document or hand-editing the design therefore
+// re-runs exactly the stages that depend on it; `--redo` forces a stage and everything after it.
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ROOT } from '../core/config.mjs';
 import { SCHEMA_TEXT, ASPECTS, BIOMES, frameOf, normalize, DEFAULT_SEED } from '../core/schema.mjs';
@@ -18,9 +20,11 @@ import { validateWorld, formatReport } from './validate.mjs';
 import { autofix } from './autofix.mjs';
 
 const PROMPTS_DIR = resolve(import.meta.dirname, 'prompts');
-const MAX_STORY_CHARS = 150_000;
+// ~100k tokens: room for a world bible plus a long narrative summary in one prompt
+const MAX_STORY_CHARS = 400_000;
 const STAGES = ['digest', 'design', 'world'];
 const OUTPUT_FILE = { digest: '01-digest.json', design: '02-geography.md', world: 'world.json' };
+const INPUT_FILE = { digest: 'story.md', design: OUTPUT_FILE.digest, world: OUTPUT_FILE.design };
 const MAX_TOKENS = { digest: 8000, design: 16000, world: 32000, repair: 32000 };
 
 const template = name => readFileSync(resolve(PROMPTS_DIR, name), 'utf8');
@@ -51,8 +55,14 @@ export async function analyze(
   const styles = styleIds().join(' | ');
   const ask = makeAsker(project, story, say);
   const firstRedo = !redo ? Infinity : redo === 'all' ? 0 : STAGES.indexOf(redo);
-  const reuse = stage =>
-    STAGES.indexOf(stage) < firstRedo && existsSync(project.file(OUTPUT_FILE[stage]));
+  const mtime = file => (existsSync(project.file(file)) ? statSync(project.file(file)).mtimeMs : 0);
+  const reuse = stage => {
+    const output = mtime(OUTPUT_FILE[stage]);
+    if (!output || STAGES.indexOf(stage) >= firstRedo) return false;
+    if (output >= mtime(INPUT_FILE[stage])) return true;
+    say(`  ${INPUT_FILE[stage]} changed since ${OUTPUT_FILE[stage]} was made: redoing ${stage}`);
+    return false;
+  };
 
   // ---- 1. digest -------------------------------------------------------------------------------
   let digest;
