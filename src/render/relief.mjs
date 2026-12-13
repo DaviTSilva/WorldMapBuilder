@@ -109,3 +109,33 @@ export function applyHillshade(
         rgba[i * 4 + c] = Math.max(0, Math.min(255, rgba[i * 4 + c] * factor));
     }
 }
+
+/**
+ * Greyscale depth image for ControlNet (depth mode): sea is black, land rises from dark grey to white
+ * with the height field, so the painter gets where the land is high and how it falls off into
+ * foothills, instead of a row of drawn peaks. (A ridged-noise "spur" pass was tried and dropped: its
+ * creases looked like handwriting, which the painter would happily reproduce.)
+ * @param {Uint8Array|Buffer} mask RGBA land mask (red channel), same size as the field
+ * @returns {Buffer} RGBA pixels
+ */
+export function depthPixels(world, field, mask) {
+  const w = normalize(world);
+  const { k } = frameOf(w);
+  const { H, PW, PH } = field;
+  const noise = valueNoise(seedOf(w) + 23);
+  const rgba = Buffer.alloc(PW * PH * 4);
+  for (let i = 0; i < PW * PH; i++) {
+    let v = 0;
+    if (mask[i * 4] >= 128) {
+      const x = (i % PW) / k,
+        y = Math.floor(i / PW) / k;
+      const h = Math.max(0, H[i]);
+      const mountain = Math.min(1, Math.max(0, (h - 0.35) / 0.5)); // 0 on plains, 1 on crests
+      const relief = 0.75 + 0.25 * (0.6 * noise(x * 0.8, y * 0.8) + 0.4 * noise(x * 1.9, y * 1.9));
+      v = 0.18 + 0.68 * Math.min(1, h / 1.25) * (1 - mountain + mountain * relief);
+    }
+    const g = Math.round(Math.max(0, Math.min(1, v)) * 255);
+    rgba.set([g, g, g, 255], i * 4);
+  }
+  return rgba;
+}

@@ -14,6 +14,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Two-column legend when it has more than 8 rows.
 
 ### Changed
+- Painter: the guide no longer draws peaks (lineart turned them into rows of chevrons); mountains are guided by a second ControlNet pass in depth mode fed `sketch/depth.png` (`--depth-strength`, 0 to disable).
 - Sketch: forests are drawn as a closed canopy (crown clusters, no cap, dark tone for tropical forest) and biome outlines are domain-warped, so neither polka dots nor straight biome edges reach the painter.
 - Islands are drawn as small `land[]` polygons; `islands[]` discs are legacy (prompts no longer ask for them, `metrics` fails them).
 - Analysis stages are reused only while their output is newer than their input, so editing or adding a document redoes the stale stages.

@@ -2,8 +2,11 @@
 //
 //   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, hills, ranges,
 //               rivers, lakes and peaks, multiplied by a synthetic hillshade (render/relief.mjs)
-//   guide.png   white-on-black line art for ControlNet: coasts, peaks, rivers and lakes. It pins the
-//               geography, so the painting cannot move a coastline or invent a mountain range
+//   guide.png   white-on-black line art for ControlNet: coasts, rivers and lakes. It pins the geography,
+//               so the painting cannot move a coastline (peaks are no longer drawn: lineart turned them
+//               into rows of chevrons)
+//   depth.png   greyscale height for a second ControlNet in depth mode: where the mountains are and
+//               their form (spurs, valleys, foothills), without dictating how to draw them
 //
 // Everything is deterministic for a given world (seeded noise), so re-running never shifts the map.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -20,7 +23,7 @@ import {
   warpPolygon,
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
-import { heightField, applyHillshade } from './relief.mjs';
+import { heightField, applyHillshade, depthPixels } from './relief.mjs';
 
 const SEA = '#2d5b7e';
 const WATER = '#3b78b0';
@@ -242,7 +245,7 @@ export function sketchSvg(world) {
 </svg>`;
 }
 
-export function guideSvg(world, { lines = 0.17 } = {}) {
+export function guideSvg(world, { lines = 0.17, peaks = false } = {}) {
   const w = normalize(world),
     land = buildLand(w),
     { F } = land;
@@ -252,9 +255,13 @@ export function guideSvg(world, { lines = 0.17 } = {}) {
 <rect width="${F.W}" height="${F.H}" fill="#000"/>
 <g fill="none" stroke="#fff" stroke-width="${lines * 1.5}" stroke-linejoin="round">${landShapes}</g>
 <g clip-path="url(#land)" fill="none" stroke="#fff" stroke-width="${lines}" stroke-linejoin="round" stroke-linecap="round">
-  ${peaksOf(w)
-    .map(p => peakSvg(p, 'guide'))
-    .join('')}
+  ${
+    peaks
+      ? peaksOf(w)
+          .map(p => peakSvg(p, 'guide'))
+          .join('')
+      : ''
+  }
   ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * 0.8}"/>`).join('')}
   ${w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('')}
 </g></svg>`;
@@ -267,21 +274,27 @@ function landMaskSvg(world) {
   return `${svgOpen(F)}<rect width="${F.W}" height="${F.H}" fill="#000"/><g fill="#fff">${landClipInner(land)}</g></svg>`;
 }
 
-/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false) and guide.png into `dir`. */
+/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false), guide.png and depth.png into `dir`. */
 export function buildSketch(world, dir, { relief = true } = {}) {
   mkdirSync(dir, { recursive: true });
   const sketch = sketchSvg(world);
   writeFileSync(resolve(dir, 'sketch.svg'), sketch);
+  const mask = svgToPixels(landMaskSvg(world));
+  const field = heightField(world);
   if (relief) {
-    const image = svgToPixels(sketch),
-      mask = svgToPixels(landMaskSvg(world));
-    applyHillshade(image.data, mask.data, heightField(world));
+    const image = svgToPixels(sketch);
+    applyHillshade(image.data, mask.data, field);
     writeFileSync(resolve(dir, 'sketch.png'), encodePng(image.w, image.h, image.data));
   } else svgToPng(sketch, resolve(dir, 'sketch.png'));
+  writeFileSync(
+    resolve(dir, 'depth.png'),
+    encodePng(field.PW, field.PH, depthPixels(world, field, mask.data)),
+  );
   svgToPng(guideSvg(world), resolve(dir, 'guide.png'));
   return {
     sketch: resolve(dir, 'sketch.png'),
     guide: resolve(dir, 'guide.png'),
+    depth: resolve(dir, 'depth.png'),
     svg: resolve(dir, 'sketch.svg'),
   };
 }

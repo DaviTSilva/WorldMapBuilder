@@ -14,6 +14,7 @@ flowchart LR
     subgraph K[2 · Sketch — deterministic]
         SK[sketch.png<br/>colour + hillshade]
         GU[guide.png<br/>line art]
+        DP[depth.png<br/>height]
     end
     K --> P
     subgraph P[3-4 · Paint — ComfyUI]
@@ -38,7 +39,8 @@ projects/<name>/
   world.json                1c  map geometry (docs/WORLD_FORMAT.md)          <- single source of truth
   validation.txt            last validator report
   sketch/sketch.png|svg     2   colour layout with synthetic relief
-  sketch/guide.png          2   white-on-black line art for ControlNet
+  sketch/guide.png          2   white-on-black line art for ControlNet (lineart)
+  sketch/depth.png          2   greyscale height for ControlNet (depth)
   art/draft-s<seed>.png     3   painted variants
   art/refined.png           4   upscaled + detailed chosen variant
   final/map.svg|png         5   labelled map (+ map-overlay-only.svg)
@@ -110,11 +112,12 @@ An image model paints what it is given, so the quality of the input decides the 
 - Biomes are flat colours blurred at the edges and clipped to land; forests and tundra get a light stipple. (Dune and wave textures were tried and removed: the painter read them as ridges and handwriting.)
 - Ranges become rows of lit/shaded peaks along the crest.
 - **Synthetic relief**: a height field from ranges, hills, volcanoes and value noise is hill-shaded from the north-west and multiplied into the sketch. This single step turns a flat, plastic result into painted shaded relief.
-- **guide.png**: coast, peaks, rivers and lakes as white lines on black, fed to ControlNet. (A Canny edge map of the coloured sketch picks up texture noise instead.)
+- **guide.png**: coast, rivers and lakes as white lines on black, fed to ControlNet in lineart mode. (A Canny edge map of the coloured sketch picks up texture noise instead.) Peaks used to be drawn here too, as Λ outlines; lineart then forced the painter to reproduce rows of chevrons, so they were removed.
+- **depth.png**: the height field as greyscale (sea black, crests white), fed to a second ControlNet pass in depth mode. It says *where* the land is high and how it falls into foothills, without dictating how to draw it.
 
 ## 3–4. Paint and refine
 
-- SDXL img2img from the sketch (denoise 0.58–0.72 depending on the style) with **ControlNet Union ProMax in lineart mode** fed the guide (strength ~0.8 until 85–95 % of the steps). Low denoise keeps the biome colours and the relief lighting; ControlNet keeps every coastline and range in place.
+- SDXL img2img from the sketch (denoise 0.58–0.72 depending on the style) with **ControlNet Union ProMax in lineart mode** fed the guide (strength ~0.8 until 85–95 % of the steps), then the same model **in depth mode** fed the height map (strength 0.5, released at 60 % of the steps; `--depth-strength 0` turns it off). Low denoise keeps the biome colours and the relief lighting; ControlNet keeps every coastline and range in place.
 - Style prompts describe *"an imaginary continent seen from above, empty open sea, no writing"* and avoid the words *map / atlas / cartography*, which make SDXL scribble pseudo-text and sprinkle mountains everywhere.
 - All seeds are queued at once; ComfyUI runs them back to back, reusing loaded models and cached encodings.
 - Refine: lanczos ×1.5, tiled VAE, denoise 0.36 with the same guide — more detail, same composition, within 8 GB of VRAM.
