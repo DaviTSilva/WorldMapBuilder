@@ -2,6 +2,19 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Stories spread over many documents: `wmb new`/`build` take several files and folders, `wmb add` appends documents, and Studio accepts multi-file drops plus an *Add documents* button. Sources live in `projects/<name>/sources/`.
+- `landmarks[]` (forts, ruins, temples, mines, battles, monuments, oases, towers, caves, ports) and `routes[]` (roads, trails, railways, sea lanes) in `world.json`, with symbols, path labels and legend rows.
+- Density metric `emptyLand` and a warning for large empty areas; prompts now ask for exhaustive extraction and a density check.
+- Tributary rivers (a river may end on another river).
+- Two-column legend when it has more than 8 rows.
+
+### Changed
+- Analysis stages are reused only while their output is newer than their input, so editing or adding a document redoes the stale stages.
+- Story size limit raised to 400,000 characters.
+
 ## [0.1.0] — 2026-12-13
 
 First public release.

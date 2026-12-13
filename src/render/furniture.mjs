@@ -11,6 +11,10 @@ import {
   passSymbol,
   volcanoSymbol,
   hatchFor,
+  routeStroke,
+  landmarkSymbol,
+  ROUTE_KINDS,
+  LANDMARK_KINDS,
 } from './svg.mjs';
 
 const CORNER_W = 18,
@@ -71,21 +75,45 @@ export function legend(layout, world, { corner, theme, t, hasBorders }) {
       (x, y) =>
         `<rect x="${x - 0.55}" y="${y - 0.4}" width="1.1" height="0.8" fill="#888" fill-opacity="0.35" stroke="#6a6a6a" stroke-width="0.05"/><rect x="${x - 0.55}" y="${y - 0.4}" width="1.1" height="0.8" fill="url(#${hatchFor(status)})"/>`,
     ]);
+  const routeKinds = new Set(
+    world.routes
+      .filter(r => r.path?.length >= 2)
+      .map(r => (ROUTE_KINDS.includes(r.kind) ? r.kind : 'road')),
+  );
+  for (const kind of ROUTE_KINDS.filter(k => routeKinds.has(k)))
+    rows.push([
+      t(kind === 'sea' ? 'seaRoute' : kind),
+      (x, y) =>
+        // sea lanes are pale lines meant for dark water: show them on a sea-coloured swatch
+        (kind === 'sea'
+          ? `<rect x="${x - 0.75}" y="${y - 0.32}" width="1.5" height="0.64" rx="0.1" fill="#2f5d7c"/>`
+          : '') + routeStroke(kind, `${x - 0.6},${y} ${x + 0.6},${y}`),
+    ]);
+  const landmarkKinds = new Set(
+    world.landmarks.map(l => (LANDMARK_KINDS.includes(l.kind) ? l.kind : 'other')),
+  );
+  for (const kind of LANDMARK_KINDS.filter(k => landmarkKinds.has(k)))
+    rows.push([t(kind), (x, y) => landmarkSymbol(kind, x, y, 1.1)]);
   if (world.passes.length) rows.push([t('pass'), (x, y) => passSymbol(x, y, 0.7)]);
   if (world.volcanoes.length) rows.push([t('volcano'), (x, y) => volcanoSymbol(x, y, 0.7)]);
   if (!rows.length) return '';
 
-  const rowHeight = 1.35,
-    w = Math.max(13, ...rows.map(r => 2.9 + textWidth(r[0], 0.82, 0, 0.5))),
-    h = 1.9 + rows.length * rowHeight;
+  // a long legend is laid out in two columns so it does not cover half the map's height
+  const columns = rows.length > 8 ? 2 : 1,
+    perColumn = Math.ceil(rows.length / columns),
+    rowHeight = 1.35,
+    columnWidth = Math.max(12, ...rows.map(r => 2.9 + textWidth(r[0], 0.82, 0, 0.5))),
+    w = columns * columnWidth,
+    h = 1.9 + perColumn * rowHeight;
   const x = corner.endsWith('r') ? layout.width - w - MARGIN : MARGIN,
     y = corner.startsWith('b') ? layout.height - h - MARGIN : MARGIN;
   layout.reserve({ x0: x - 0.3, y0: y - 0.3, x1: x + w + 0.3, y1: y + h + 0.3 });
 
   const body = rows
     .map(([label, symbol], i) => {
-      const cy = y + 2.4 + i * rowHeight;
-      return `${symbol(f2(x + 1.3), f2(cy))}<text x="${f2(x + 2.6)}" y="${f2(cy)}" dominant-baseline="middle" font-family="${SANS}" font-size="0.82" font-weight="600" fill="#1E1E1E">${esc(label)}</text>`;
+      const left = x + Math.floor(i / perColumn) * columnWidth,
+        cy = y + 2.4 + (i % perColumn) * rowHeight;
+      return `${symbol(f2(left + 1.3), f2(cy))}<text x="${f2(left + 2.6)}" y="${f2(cy)}" dominant-baseline="middle" font-family="${SANS}" font-size="0.82" font-weight="600" fill="#1E1E1E">${esc(label)}</text>`;
     })
     .join('\n');
   return `<g id="legend"><rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" rx="0.25" fill="${theme.panel}" fill-opacity="0.9" stroke="#3A3A3A" stroke-width="0.08"/>

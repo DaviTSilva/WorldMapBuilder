@@ -351,7 +351,50 @@
       "x": 33,
       "y": 44,
       "rotation": 0
+    },
+    {
+      "name": "Florestas Frias",
+      "x": 20,
+      "y": 9,
+      "rotation": 0
     }
   ],
-  "rationale": "Westerlies hit the Dente-de-Lobo, which is why Marn is snowy and has the Naam and Sor headwaters; the desert lies in its rain shadow and in the subtropical belt."
+  "rationale": "Westerlies hit the Dente-de-Lobo, which is why Marn is snowy and has the Naam and Sor headwaters; the desert lies in its rain shadow and in the subtropical belt.",
+  "landmarks": [
+    {
+      "name": "Minas de Prata",
+      "kind": "mine",
+      "x": 13,
+      "y": 34,
+      "side": "right",
+      "note": "A prata e o ferro de Marn."
+    },
+    {
+      "name": "Batalhas do Passo",
+      "kind": "battle",
+      "x": 32.5,
+      "y": 23.2,
+      "side": "right",
+      "note": "Onde Aldrenor perdeu duas invasões."
+    }
+  ],
+  "routes": [
+    {
+      "name": "Rota do Sal",
+      "kind": "trail",
+      "path": [[30, 48.2], [36, 46], [44.2, 43], [51, 41.5], [57.6, 39.6]]
+    },
+    {
+      "kind": "road",
+      "path": [[19.8, 29], [25, 27.8], [29.5, 25.6], [33, 21], [36, 17], [40, 15.5], [45, 14]]
+    },
+    {
+      "kind": "sea",
+      "path": [[83.2, 17.5], [76, 13], [63, 9.6]]
+    },
+    {
+      "kind": "sea",
+      "path": [[83.5, 21], [76, 30], [66, 38], [59, 40]]
+    }
+  ]
 }

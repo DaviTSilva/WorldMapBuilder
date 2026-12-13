@@ -239,6 +239,13 @@
         color: var(--mut);
         font-size: 12px;
       }
+      .pill {
+        display: inline-block;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 2px 8px;
+        margin: 2px 4px 2px 0;
+      }
     </style>
   </head>
   <body>
@@ -247,8 +254,15 @@
         <h1>WorldMapBuilder</h1>
         <div id="status" class="row"></div>
         <div class="drop" id="drop">
-          <b>Drop your story here</b><br /><span class="hint">.md .txt .docx .html</span
-          ><input type="file" id="file" hidden accept=".md,.txt,.docx,.html,.htm,.markdown" />
+          <b>Drop your story here</b><br /><span class="hint"
+            >one or many files · .md .txt .docx .html</span
+          ><input
+            type="file"
+            id="file"
+            hidden
+            multiple
+            accept=".md,.txt,.docx,.html,.htm,.markdown"
+          />
         </div>
         <div class="row">
           <label>Map name</label
@@ -369,7 +383,15 @@
           const r = await fetch(F(p));
           return r.ok ? await r.text() : null;
         };
-        if (tab === 'story') v.innerHTML = `<pre>${esc((await txt('story.md')) || '')}</pre>`;
+        if (tab === 'story') {
+          const docs = (info.sources || [])
+            .map(d => `<span class="pill">${esc(d.name)} · ${Math.round(d.chars / 1000)}k</span>`)
+            .join(' ');
+          v.innerHTML =
+            `<div class="row"><label class="btn">+ Add documents<input type="file" multiple hidden accept=".md,.txt,.docx,.html,.htm,.markdown" onchange="upload(this.files, cur)" /></label>` +
+            `<span class="hint">${docs || 'single document'}</span></div>` +
+            `<pre>${esc((await txt('story.md')) || '')}</pre>`;
+        }
         if (tab === 'design') {
           const t = await txt('02-geography.md');
           v.innerHTML = t
@@ -454,25 +476,37 @@
           } else log(m);
         };
       }
-      async function upload(f) {
-        const name = $('#newname').value || f.name.replace(/\.[^.]+$/, '');
+      // Sends every file of a drop or file picker. The first one creates the project (unless appendTo is
+      // given); the others are appended to it, so a story can span a world bible, chapters and notes.
+      async function upload(files, appendTo = null) {
+        files = [...files];
+        if (!files.length) return;
+        let name = appendTo || $('#newname').value || files[0].name.replace(/\.[^.]+$/, '');
         try {
-          const p = await api('/api/new', {
-            method: 'POST',
-            headers: {
-              'x-name': name,
-              'x-filename': encodeURIComponent(f.name),
-              'x-aspect': $('#aspect').value,
-              'x-style': $('#style').value,
-            },
-            body: await f.arrayBuffer(),
-          });
+          for (const [i, f] of files.entries()) {
+            const p = await api('/api/new', {
+              method: 'POST',
+              headers: {
+                'x-name': name,
+                'x-filename': encodeURIComponent(f.name),
+                'x-aspect': $('#aspect').value,
+                'x-style': $('#style').value,
+                'x-append': appendTo || i > 0 ? '1' : '',
+              },
+              body: await f.arrayBuffer(),
+            });
+            name = p.name;
+          }
           await refreshProjects();
-          await sel(p.name);
+          await sel(name);
           tab = 'story';
           renderTabs();
           show();
-          log('Project created. Press "Build everything" or go step by step.');
+          log(
+            appendTo
+              ? `${files.length} document(s) added. "1 Analyse story" will now re-read the whole story.`
+              : `Project created from ${files.length} document(s). Press "Build everything" or go step by step.`,
+          );
         } catch (e) {
           alert(e.message);
         }
@@ -480,7 +514,7 @@
       const drop = $('#drop'),
         file = $('#file');
       drop.onclick = () => file.click();
-      file.onchange = () => file.files[0] && upload(file.files[0]);
+      file.onchange = () => upload(file.files);
       drop.ondragover = e => {
         e.preventDefault();
         drop.classList.add('over');
@@ -489,7 +523,7 @@
       drop.ondrop = e => {
         e.preventDefault();
         drop.classList.remove('over');
-        e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]);
+        upload(e.dataTransfer.files);
       };
       refreshStatus()
         .then(refreshProjects)

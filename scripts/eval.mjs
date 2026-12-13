@@ -30,6 +30,9 @@ for (const name of readdirSync(EXAMPLES)) {
     aspect: world.meta.aspect,
     nations: world.nations.length,
     cities: world.cities.length,
+    landmarks: world.landmarks?.length ?? 0,
+    routes: world.routes?.length ?? 0,
+    empty: report.stats.emptyLand,
     borders: deriveBorders(world.nations).length,
     errors: report.errors.length,
     warnings: report.warnings.length,
@@ -44,10 +47,10 @@ for (const name of readdirSync(EXAMPLES)) {
 
 const ms = v => `${v.toFixed(0)} ms`;
 console.log(
-  '| Example | Aspect | Nations | Cities | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |',
+  '| Example | Aspect | Nations | Cities | Landmarks | Routes | Empty land | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |',
 );
-console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const r of rows)
   console.log(
-    `| ${r.name} | ${r.aspect} | ${r.nations} | ${r.cities} | ${r.borders} | ${r.errors} | ${r.warnings} | ${r.labels} | ${r.clean} | ${r.overflow} | ${ms(r.validateMs)} | ${ms(r.sketchMs)} | ${ms(r.composeMs)} |`,
+    `| ${r.name} | ${r.aspect} | ${r.nations} | ${r.cities} | ${r.landmarks} | ${r.routes} | ${r.empty} | ${r.borders} | ${r.errors} | ${r.warnings} | ${r.labels} | ${r.clean} | ${r.overflow} | ${ms(r.validateMs)} | ${ms(r.sketchMs)} | ${ms(r.composeMs)} |`,
   );

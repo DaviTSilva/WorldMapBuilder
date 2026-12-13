@@ -10,12 +10,14 @@ import { buildMap, selftest, printReport, applyLlmFlags, artOptions } from './pi
 const HELP = `
 WorldMapBuilder — turn a story into a political, geographic and narrative map.
 
-  wmb build <story-file> [--name n] [--style id] [--seeds 3] [--draft] [--aspect 16:9]
+  wmb build <story...> [--name n] [--style id] [--seeds 3] [--draft] [--aspect 16:9]
         Whole pipeline: analyse -> sketch -> paint -> refine -> final SVG/PNG.
+        <story...> is one or more files (.md .txt .docx .html) or folders of them.
   wmb studio [--port 8787]          Browser UI (drop a story file, watch it build)
 
 Step by step (each step is re-runnable, projects live in ./projects/<name>):
-  wmb new <name> --story <file> [--aspect 16:9]
+  wmb new <name> <story...> [--aspect 16:9]      (or --story <file>, repeatable)
+  wmb add <name> <story...>         add more documents to a project's story
   wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
   wmb check <name>                  validate world.json (geometry + consistency)
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
@@ -35,7 +37,7 @@ Utilities:
 
 const say = (...a) => console.log(...a);
 
-/** Minimal flag parser: `--key value`, `--flag` (true) and positionals. */
+/** Minimal flag parser: `--key value`, `--flag` (true) and positionals. A repeated flag becomes an array. */
 function parseArgs(argv) {
   const positional = [],
     flags = {};
@@ -46,10 +48,13 @@ function parseArgs(argv) {
       continue;
     }
     const next = argv[i + 1];
+    const key = arg.slice(2);
+    let value = true;
     if (next !== undefined && !next.startsWith('--')) {
-      flags[arg.slice(2)] = next;
+      value = next;
       i++;
-    } else flags[arg.slice(2)] = true;
+    }
+    flags[key] = key in flags ? [flags[key], value].flat() : value;
   }
   return { pos: positional, o: flags };
 }
@@ -109,14 +114,28 @@ const COMMANDS = {
       say(`  ${id.padEnd(20)} ${style.label}`);
   },
 
-  new([name, storyArg], o) {
-    const story = o.story || storyArg;
-    if (!name || !story) throw new Error('Usage: wmb new <name> --story <file>');
+  new([name, ...storyArgs], o) {
+    const sources = [...[o.story ?? []].flat(), ...storyArgs].map(p => resolve(p));
+    if (!name || !sources.length) throw new Error('Usage: wmb new <name> <story-file|folder>...');
     const project = Project.create(name);
     project.update({ aspect: o.aspect || '16:9' });
-    const chars = project.importStory(resolve(story));
+    const chars = project.importStory(sources);
     say(
-      `Project "${project.name}" created (${chars} characters of story).\nNext: wmb analyze ${project.name}`,
+      `Project "${project.name}" created from ${project.sources().length} document(s), ${chars} characters.\n` +
+        `Next: wmb analyze ${project.name}`,
+    );
+  },
+
+  add([name, ...storyArgs]) {
+    const project = openProject(name);
+    if (!storyArgs.length) throw new Error('Usage: wmb add <name> <story-file|folder>...');
+    const chars = project.importStory(
+      storyArgs.map(p => resolve(p)),
+      { append: true },
+    );
+    say(
+      `${project.name} now has ${project.sources().length} document(s), ${chars} characters.\n` +
+        `Next: wmb analyze ${project.name}   (stages that depend on the story are redone automatically)`,
     );
   },
 
@@ -211,7 +230,7 @@ const COMMANDS = {
     say(`Labels: ${out.stats.placed} placed, ${out.stats.forced} without a collision-free spot`);
   },
 
-  build: ([file], o) => buildMap(file, o, say),
+  build: (sources, o) => buildMap(sources, o, say),
   selftest: (_, o) => selftest(o, say),
 };
 

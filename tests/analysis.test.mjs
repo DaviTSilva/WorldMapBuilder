@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EXAMPLE_DIR, exampleWorld } from './helpers.mjs';
 import { validateWorld } from '../src/analysis/validate.mjs';
@@ -23,6 +23,35 @@ test('validator catches sea cities, inland river mouths and overlapping nations'
   assert.ok(errors.some(e => /in the sea/.test(e)));
   assert.ok(errors.some(e => /inland/.test(e)));
   assert.ok(errors.some(e => /overlap/.test(e)));
+});
+
+test('landmarks and routes are checked, and empty land is measured', () => {
+  const world = exampleWorld();
+  world.landmarks = [
+    { name: 'Nowhere', x: 500, y: 3, kind: 'fort' },
+    { name: 'Odd', x: 45, y: 20, kind: 'castle' },
+  ];
+  world.routes = [
+    { kind: 'road', path: [[1, 1]] },
+    {
+      kind: 'road',
+      path: [
+        [2, 2],
+        [3, 3],
+        [98, 3],
+      ],
+    },
+  ];
+  const { errors, warnings, stats } = validateWorld(world);
+  assert.ok(errors.some(e => /landmarks\[0\]/.test(e)));
+  assert.ok(errors.some(e => /routes\[0\]/.test(e)));
+  assert.ok(warnings.some(w => /unknown kind "castle"/.test(w)));
+  assert.ok(warnings.some(w => /use kind "sea"/.test(w)));
+  assert.match(stats.emptyLand, /^\d+%$/);
+
+  const bare = exampleWorld();
+  bare.cities = bare.regions = bare.landmarks = bare.routes = [];
+  assert.ok(validateWorld(bare).warnings.some(w => /large empty area/.test(w)));
 });
 
 test('autofix snaps near-identical border vertices and pulls coastal cities onto land', () => {
@@ -69,6 +98,13 @@ test('analysis runs digest -> design -> world and repairs a broken answer (mock 
     const before = mock.calls.length;
     await analyze(project, { say: () => {} });
     assert.equal(mock.calls.length, before);
+
+    // adding a document makes the story newer than the digest: every stage is redone, like make
+    const extra = resolve(process.env.WMB_PROJECTS, 'appendix.md');
+    writeFileSync(extra, '# Appendix\n\nA lighthouse stands on Ilha Sal.');
+    project.importStory(extra, { append: true });
+    await analyze(project, { say: () => {} });
+    assert.deepEqual(mock.calls.slice(before, before + 3), ['digest', 'design', 'world']);
   } finally {
     mock.close();
   }

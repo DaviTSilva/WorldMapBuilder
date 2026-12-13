@@ -15,7 +15,7 @@ import {
   pathLength,
   distToPolyline,
 } from '../core/geometry.mjs';
-import { esc, f2, textWidth, textAttrs, citySymbol } from './svg.mjs';
+import { esc, f2, textWidth, textAttrs, citySymbol, landmarkSymbol } from './svg.mjs';
 
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
@@ -65,21 +65,18 @@ const boxAround = ([x, y], w, h) => ({
 // ---- cities --------------------------------------------------------------------------------------
 
 /** City symbol + name (+ optional subtitle) on the first free side; the world can request a side. */
-export function placeCity(layout, city) {
-  const size = city.capital ? 1.05 : 0.9,
-    gap = 0.75;
-  const width = Math.max(
-      textWidth(city.name, size, 0, 0.56),
-      city.sub ? textWidth(city.sub, 0.72, 0, 0.5) : 0,
-    ),
-    height = size * 1.15 + (city.sub ? 0.85 : 0);
+/**
+ * Places the label of a point feature on its preferred side, or on the first free side, and returns
+ * { x, y, anchor } for its first baseline. `height` covers every line of the label.
+ */
+function placeBeside(layout, item, { width, height, size, gap = 0.75 }) {
   const candidates = {
-    right: [city.x + gap, city.y - height / 2, 'start'],
-    left: [city.x - gap - width, city.y - height / 2, 'end'],
-    above: [city.x - width / 2, city.y - gap - height, 'middle'],
-    below: [city.x - width / 2, city.y + gap, 'middle'],
+    right: [item.x + gap, item.y - height / 2, 'start'],
+    left: [item.x - gap - width, item.y - height / 2, 'end'],
+    above: [item.x - width / 2, item.y - gap - height, 'middle'],
+    below: [item.x - width / 2, item.y + gap, 'middle'],
   };
-  const sides = [city.side, 'right', 'left', 'above', 'below'].filter(
+  const sides = [item.side, 'right', 'left', 'above', 'below'].filter(
     (side, i, all) => candidates[side] && all.indexOf(side) === i,
   );
   const boxFor = side => {
@@ -87,13 +84,23 @@ export function placeCity(layout, city) {
     return { box: { x0, y0, x1: x0 + width, y1: y0 + height }, anchor };
   };
   let pick = sides.map(boxFor).find(c => layout.isFree(c.box));
-  layout.count(!!pick, city.name);
+  layout.count(!!pick, item.name);
   pick ??= boxFor(sides[0]);
   layout.reserve(pick.box);
 
   const { box, anchor } = pick;
-  const x = anchor === 'start' ? box.x0 : anchor === 'end' ? box.x1 : (box.x0 + box.x1) / 2,
-    y = box.y0 + size * 0.95;
+  const x = anchor === 'start' ? box.x0 : anchor === 'end' ? box.x1 : (box.x0 + box.x1) / 2;
+  return { x, y: box.y0 + size * 0.95, anchor };
+}
+
+export function placeCity(layout, city) {
+  const size = city.capital ? 1.05 : 0.9;
+  const width = Math.max(
+      textWidth(city.name, size, 0, 0.56),
+      city.sub ? textWidth(city.sub, 0.72, 0, 0.5) : 0,
+    ),
+    height = size * 1.15 + (city.sub ? 0.85 : 0);
+  const { x, y, anchor } = placeBeside(layout, city, { width, height, size });
   const style = {
     sans: true,
     w: city.capital ? 700 : 600,
@@ -108,6 +115,37 @@ export function placeCity(layout, city) {
     `<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(city.name)}</text>` +
     `${sub}</g>`
   );
+}
+
+/** Landmarks (forts, ruins, temples, battlefields...): a small symbol and an italic label beside it. */
+export function placeLandmark(layout, landmark) {
+  const size = 0.72;
+  const symbol = landmarkSymbol(landmark.kind, landmark.x, landmark.y, 1.35);
+  if (!landmark.name) return symbol;
+  const width = textWidth(landmark.name, size, 0, 0.5),
+    height = size * 1.15;
+  const { x, y, anchor } = placeBeside(layout, landmark, { width, height, size, gap: 0.75 });
+  const style = {
+    sans: true,
+    italic: true,
+    w: 600,
+    fill: '#2a2118',
+    halo: 'rgba(255,255,255,0.85)',
+  };
+  return `<g>${symbol}<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(landmark.name)}</text></g>`;
+}
+
+/** Named roads and sea lanes: small italic text along the route. */
+export function routeLabel(placeOnPath, route, theme) {
+  const sea = route.kind === 'sea';
+  const style = sea
+    ? { fill: theme.sea, halo: 'rgba(20,40,60,0.45)', italic: true, ls: 0.06 }
+    : { fill: '#4a3420', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 };
+  return placeOnPath(route.path, route.name, 0.62, style, [
+    [0.3, 0.7],
+    [0.1, 0.5],
+    [0.5, 0.9],
+  ]);
 }
 
 // ---- text along a path (mountain ranges, rivers) ------------------------------------------------

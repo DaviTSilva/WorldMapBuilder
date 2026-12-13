@@ -39,7 +39,7 @@ These numbers come from `npm run eval`, which CI reruns on every push, and from 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/detail-ember-reach.jpg" alt="Label placement detail at full resolution"><br><sub>Full-resolution crop: the city-state of Brask in its pass beneath a volcano, with river, range and sea labels placed around one another.</sub></td>
+<td width="50%"><img src="docs/images/detail-ember-reach.jpg" alt="Label placement detail at full resolution"><br><sub>Full-resolution crop: the city-state of Brask in its pass beneath a volcano, with the Gate Road, river, range and sea labels placed around one another.</sub></td>
 <td width="50%"><img src="docs/images/hero-vesper.jpg" alt="Vesper example map, Portuguese labels"><br><sub><i>Vesper</i>: a 16:9 map in Portuguese, built from the reference example. Legend and labels follow the world's language.</sub></td>
 </tr>
 </table>
@@ -80,7 +80,8 @@ The **[User guide](docs/USER_GUIDE.md)** walks through a full run with screensho
 
 ```bash
 node wmb.mjs build my-world.md --style dark-fantasy        # everything in one command
-node wmb.mjs new my-world --story my-world.md --aspect 16:9
+node wmb.mjs new my-world bible.md plot.md lore/ --aspect 16:9   # many files or folders
+node wmb.mjs add my-world new-chapter.md                   # later: analysis is redone
 node wmb.mjs analyze my-world                              # story → world.json (validated)
 node wmb.mjs sketch  my-world
 node wmb.mjs art     my-world --seeds 1,2,3,4              # several painted variants
@@ -123,7 +124,7 @@ npm run check     # eslint + prettier --check + node --test
 npm run eval      # metrics table for the bundled examples
 ```
 
-- **22 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
+- **26 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
 - **Golden-output snapshots** (SHA-256) of the sketch, guide, heightfield and overlay catch any unintended change in rendering. `UPDATE_SNAPSHOTS=1` refreshes them and writes a diff for review.
 - **CI** runs lint, format and tests on Ubuntu and Windows with Node 20 and 22, and posts the eval table to the job summary.
 
