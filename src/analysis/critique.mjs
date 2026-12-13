@@ -60,11 +60,17 @@ export function worldSummary(world) {
   const lines = [];
   const named = (x, i) => x.name || x.id || `#${i}`;
   lines.push(`Title: ${w.meta.title}`);
-  w.land.forEach((l, i) =>
-    lines.push(
-      `land ${named(l, i)}: area ${Math.abs(polyArea(l.polygon)).toFixed(0)} u², box ${box(l.polygon)}`,
-    ),
-  );
+  // islets below 2 u² are listed as a count: one line each drowns the summary
+  const islets = w.land.filter(l => Math.abs(polyArea(l.polygon)) < 2);
+  w.land
+    .filter(l => !islets.includes(l))
+    .forEach((l, i) =>
+      lines.push(
+        `land ${named(l, i)}: area ${Math.abs(polyArea(l.polygon)).toFixed(0)} u², box ${box(l.polygon)}`,
+      ),
+    );
+  if (islets.length)
+    lines.push(`${islets.length} islets under 2 u², box ${box(islets.flatMap(l => l.polygon))}`);
   w.mountains.forEach((m, i) => lines.push(`range ${named(m, i)}: box ${box(m.path)}`));
   w.rivers.forEach((r, i) =>
     lines.push(`river ${named(r, i)}${r.major ? ' (major)' : ''}: box ${box(r.path)}`),
