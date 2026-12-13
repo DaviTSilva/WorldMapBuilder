@@ -15,7 +15,7 @@ How WorldMapBuilder is checked, what it achieves on the bundled examples, and wh
 
 ## 2. Analysis loop (mock LLM, `npm test`)
 
-`test/analysis.test.mjs` runs the full analysis against a local fake OpenAI-compatible server whose geometry answer is deliberately broken: a capital moved into the sea, a city placed 4 units offshore, a river whose mouth is moved inland. The test asserts that:
+`tests/analysis.test.mjs` runs the full analysis against a local fake OpenAI-compatible server whose geometry answer is deliberately broken: a capital moved into the sea, a city placed 4 units offshore, a river whose mouth is moved inland. The test asserts that:
 
 1. the stages are called in order (`digest → design → world`);
 2. autofix moves the capital back onto land without asking the model;

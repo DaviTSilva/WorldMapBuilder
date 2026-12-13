@@ -10,7 +10,7 @@
     "setup": "node wmb.mjs setup",
     "doctor": "node wmb.mjs doctor",
     "studio": "node wmb.mjs studio",
-    "test": "node --test test/",
+    "test": "node --test",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
