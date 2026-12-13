@@ -37,6 +37,8 @@ Minimal valid example: [`examples/vesper/world.json`](../examples/vesper/world.j
 
 Instead of drawing outlines, a world can describe its land and let the code draw it. Landmasses are spines with a width, ranges are spines with a height, rivers are named by their source, and everything else is a typed feature: `isthmus bay peninsula archipelago lake delta reef_belt shoal current trench biome`. A feature type outside this list is a validation error, so nothing the story names is dropped without a word. The full format, the generator and the status of each part are in [design/terrain-first.md](design/terrain-first.md).
 
+`"coast": "keep"` draws relief, rivers, streams, climate and sea features on the world's existing `land[]` (an imported or approved coast) instead of drawing a new coast: masses are then optional, and landforms that would change the coast (`isthmus bay peninsula archipelago`) are ignored with a warning.
+
 ## Coast from an image (`wmb import-base`)
 
 `wmb import-base <project> <image>` replaces `land[]` with the coastline of a PNG, JPEG or WebP that covers the whole map frame (a painting you approved, a scan, a sketch with a blue sea):

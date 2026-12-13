@@ -133,8 +133,8 @@ export function route(field, from, isTarget) {
  * Smooths a routed line and adds meanders. `onLand(p)` keeps swings out of the sea; the first and
  * last points stay where they are.
  */
-export function meander(path, { seed, onLand, flatness = () => 1, scale = 1 }) {
-  const pts = wander(resample(smoothLine(path, 3), 0.25), seed + 2, onLand);
+export function meander(path, { seed, onLand, flatness = () => 1, scale = 1, anchors = [] }) {
+  const pts = wander(resample(smoothLine(path, 3), 0.25), seed + 2, onLand, anchors);
   if (pts.length < 6) return pts;
   const wave = fbm(seed, { octaves: 2, scale: 3 });
   const amp = fbm(seed + 1, { octaves: 2, scale: 4 });
@@ -195,7 +195,7 @@ export function nearestSea(field, p) {
  * Long, slow bends: a grid route is the shortest way down, straighter than any river. Each point is
  * pushed sideways by low-frequency noise (up to ~3 units at a 9-unit scale), ends pinned.
  */
-function wander(pts, seed, onLand) {
+function wander(pts, seed, onLand, anchors = []) {
   if (pts.length < 8) return pts;
   const n = fbm(seed, { octaves: 2, scale: 9 });
   const total = pts.length;
@@ -204,7 +204,9 @@ function wander(pts, seed, onLand) {
     const q = pts[Math.min(total - 1, i + 2)],
       o = pts[Math.max(0, i - 2)];
     const len = dist(o, q) || 1;
-    const fade = Math.min(1, i / 12, (total - 1 - i) / 12);
+    // the places the story puts on the river (its via points) stay on it: no drift near them
+    const near = anchors.reduce((m, a) => Math.min(m, dist(p, a)), Infinity);
+    const fade = Math.min(1, i / 12, (total - 1 - i) / 12, Math.max(0, near - 0.5) / 2);
     const s = 3.2 * n(p[0], p[1]) * fade;
     const r = [p[0] - ((q[1] - o[1]) / len) * s, p[1] + ((q[0] - o[0]) / len) * s];
     return onLand(r) ? r : p;
@@ -261,7 +263,7 @@ function byParent(rivers) {
  * Routes every river of the plan over the field and grows delta lobes into `field.land` (call it
  * before the coast is traced). Returns the routed lines, still unmeandered, and the warnings.
  */
-export function routeRivers(field, plan) {
+export function routeRivers(field, plan, { lobes = true } = {}) {
   const warnings = [];
   const deltas = Object.fromEntries(
     (plan.features ?? []).filter(f => f.type === 'delta').map(f => [f.river, f]),
@@ -317,10 +319,38 @@ export function routeRivers(field, plan) {
       continue;
     }
     const entry = { ...r, path, parent: parent?.name ?? null };
-    if (deltas[r.name] && !parent) growLobe(field, entry, deltas[r.name]);
+    if (deltas[r.name] && !parent) {
+      if (lobes) growLobe(field, entry, deltas[r.name]);
+      else deltaToSea(field, entry, deltas[r.name]); // a kept coast already has its delta's land
+    }
     routed.push(entry);
   }
   return { routed, warnings };
+}
+
+/**
+ * The delta fan of a river whose mouth land already exists (a kept coast): it opens the way the river
+ * flows over its last units, not towards whatever sea is nearest (that may be another coast).
+ */
+function deltaToSea(field, river, delta) {
+  const path = river.path;
+  const c =
+    path[
+      Math.max(
+        0,
+        path.findLastIndex(q => field.land[cellOf(field, q)] > 0),
+      )
+    ];
+  const back = backFromEnd(path, 6).p;
+  const dx = c[0] - back[0],
+    dy = c[1] - back[1];
+  const len = Math.hypot(dx, dy) || 1;
+  river.delta = {
+    at: c,
+    dir: [dx / len, dy / len],
+    width: delta.width ?? 3,
+    channels: delta.channels ?? 5,
+  };
 }
 
 /** A fan of land at the mouth, as wide as the delta, so the distributaries have land to cross. */
@@ -382,6 +412,7 @@ export function finishRivers(field, routed, { seed, onLand }) {
           onLand,
           flatness: flat,
           scale: (r.major ? 1.2 : 1) * boost,
+          anchors: r.via ?? [],
         }),
       );
       if (dist(path[0], path.at(-1)) < 6 || sinuosity(path) >= TARGET_SINUOSITY) break;
@@ -439,7 +470,8 @@ export function nearestPointOn(path, p) {
 
 /**
  * Distributaries fanning out from a point a little upstream of the coast. The middle one continues
- * the river (`main`), the others are separate lines (`others`); all end in the sea.
+ * the river (`main`), the others are separate lines (`others`); all end in the sea, near the river's
+ * own mouth: a channel that finds water on another coast (across a cape) is no distributary.
  */
 function deltaChannels(path, delta, { seed, onLand }) {
   const { p: start, i: split } = backFromEnd(
@@ -455,15 +487,17 @@ function deltaChannels(path, delta, { seed, onLand }) {
     const bend = fbm(seed + k, { octaves: 2, scale: 2 });
     const line = [start];
     let p = start,
-      a = angle,
       wet = 0;
-    for (let step = 0; step < 60 && wet < 2; step++) {
-      a += 0.35 * bend(p[0], p[1]) * 0.25;
+    // a channel swings around its heading (it does not drift off it): a long one, on a wide delta
+    // plain, still winds instead of running as a straight cut to the sea
+    for (let step = 0, max = (delta.width * 2.5) / 0.25; step < max && wet < 2; step++) {
+      const a = angle + 0.75 * bend(p[0], p[1]) + 0.45 * Math.sin(step / 5 + k);
       p = [p[0] + Math.cos(a) * 0.25, p[1] + Math.sin(a) * 0.25];
       line.push(p);
       if (!onLand(p)) wet++;
     }
-    if (wet) lines.push(smoothLine(line, 2)); // a channel that never reaches the sea is dropped
+    // a channel that never reaches the sea, or reaches it far from the mouth, is dropped
+    if (wet && dist(p, path.at(-1)) <= delta.width * 1.6) lines.push(smoothLine(line, 2));
   }
   if (!lines.length) return null;
   const mid = Math.floor(lines.length / 2);

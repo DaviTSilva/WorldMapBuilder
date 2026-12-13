@@ -72,6 +72,7 @@ Each task is one branch and one PR, stacked in this order. A task is done when i
 | T7 | Model prompt for the plan, and schema coverage: every digest feature maps to a field, or it is reported | analysis asks for `terrain`; `meta.coverage` | schema-coverage criterion |
 | T8 | Drainage network and gallery forest; river `via` points | `stream` rivers; forest along rivers | review of the game map: forest must follow rivers |
 | T9 | Ocean and wind in the climate: wet windward coasts in the trades, cold and warm currents | `current.temperature`; warm/cold legend rows | review of the game map: coastal deserts and monsoon coasts of the story |
+| T10 | Keep the coast: draw relief, rivers, streams, climate and sea features on an existing `land[]` | `terrain.coast: "keep"` | review of the game map: the approved coast must not be redrawn |
 
 The isthmus, delta, sea-hazard and schema-coverage metrics, `n/a` today, become measurable in T3, T4, T6 and T7.
 
@@ -223,3 +224,13 @@ Why: the story's geography explains its climates by the ocean. There is a coasta
 - **Trade-wind coasts.** Below 35°, in the trades, air fresh from the sea still rains on the windward coast: the belt factor rises by up to 45 % of what it lacks, scaled by the air's moisture. Inland the air dries out and the belt's dryness returns. Windward east coasts are wet (Brazil, Madagascar), while interiors and lee sides are dry (Sahara, Atacama).
 - **Currents** (`current` feature, `temperature: "cold" | "warm"`). Land within 5 units of a cold current loses up to 65 % of its rain and 3 °C, as in the Atacama and the Namib. A warm current adds up to 0.2 rain and 1.5 °C, as on Brazil's east coast and in Florida. Both fade with distance. Any other temperature value is a validation error.
 - **Map.** Warm currents are drawn in red and cold ones in blue, the atlas convention, each with its own legend row in five languages. Currents with no temperature keep the pale symbol and the generic row.
+
+### T10: keep the coast
+
+Why: a map whose coast was already approved (imported from a painting, or drawn by hand) still needs the rest of the terrain plan: relief, rivers with their tributaries, a climate and forests that follow the water. Redrawing the coast from masses changed the shape everyone had agreed on, and moved rivers away from the cities on their banks.
+
+- **`coast: "keep"`.** The land mask is the world's own `land[]` (and legacy `islands[]`), rasterized. Masses are not needed. Height rises with the distance to the sea, with noise, under the ranges of the plan.
+- **Landforms are ignored.** `isthmus`, `bay`, `peninsula` and `archipelago` would change the coast, so each one is skipped with a warning. Lakes are replaced only when the plan lists lakes.
+- **Deltas.** A delta on a kept coast does not grow a lobe of land. Its fan opens the way the river flows over its last units, and a distributary must reach the sea near the river's own mouth. A channel that would cross a cape to another coast is dropped. When the kept mouth is an estuary (an inlet with islands, like the Amazon's), leave the delta out: the coast already shows it.
+- **Via points stay on the river.** The large-scale drift that keeps a long river from running straight now fades within 2.5 units of each `via` point. A city the story puts on the bank stays on it (≤ 0.5 u in the review map, it was 3 u off before). The meanders themselves are unchanged.
+- **Delta channels wind.** They swing around their heading instead of drifting off it, and they are at most 2.5 delta widths long.

@@ -15,6 +15,15 @@ import { generateBiomes, climateField } from './climate.mjs';
 import { drainageNetwork } from './drainage.mjs';
 import { generateSea } from './sea.mjs';
 
+/** Features that shape the coast: they cannot apply to a kept coast. */
+const LANDFORMS = ['isthmus', 'bay', 'peninsula', 'archipelago'];
+/** A legacy island disc as a polygon. */
+const disc = i =>
+  Array.from({ length: 16 }, (_, k) => [
+    i.x + (i.r ?? 0.5) * Math.cos((k / 16) * 2 * Math.PI),
+    i.y + (i.r ?? 0.5) * Math.sin((k / 16) * 2 * Math.PI),
+  ]);
+
 /** Coastline detail: the same simplification as a traced base image. */
 const COAST = { minArea: 0.15, tolerance: 0.06 };
 
@@ -29,23 +38,34 @@ export function generateTerrain(world, { res = 4 } = {}) {
   const F = frameOf(w);
   const seed = seedOf(w);
   const plan = w.terrain;
+  // coast: "keep" draws everything on the world's own coast (approved, imported or hand-drawn)
+  const keep = plan.coast === 'keep';
+  const ignored = (plan.features ?? []).filter(f => keep && LANDFORMS.includes(f.type));
   const field = heightField(plan, F, {
     res,
     seed,
-    extra: featureMasses(plan, seed),
-    carve: f => carveBays(f, plan, seed),
+    ...(keep
+      ? { base: [...w.land.map(l => l.polygon), ...w.islands.map(disc)] }
+      : { extra: featureMasses(plan, seed), carve: f => carveBays(f, plan, seed) }),
   });
 
   // rivers are routed before the coast is traced: a delta grows a lobe of land at its mouth
-  const { routed, warnings } = routeRivers(field, plan);
+  const { routed, warnings } = routeRivers(field, plan, { lobes: !keep });
+  for (const f of ignored)
+    warnings.push(
+      `${f.type} "${f.name ?? f.id ?? ''}": ignored, the coast is kept as it is (coast: "keep").`,
+    );
 
-  const mask = new Uint8Array(field.w * field.h);
-  for (let i = 0; i < mask.length; i++) mask[i] = field.land[i] > 0 ? 1 : 0;
-  const { polygons } = coastFromMask(mask, field.w, field.h, F, { ...COAST, field: field.land });
-  w.land = nameLand(polygons, w.terrain.masses, seed);
-  w.islands = [];
+  if (!keep) {
+    const mask = new Uint8Array(field.w * field.h);
+    for (let i = 0; i < mask.length; i++) mask[i] = field.land[i] > 0 ? 1 : 0;
+    const { polygons } = coastFromMask(mask, field.w, field.h, F, { ...COAST, field: field.land });
+    w.land = nameLand(polygons, w.terrain.masses, seed);
+    w.islands = [];
+  }
   w.mountains = rangesToMountains(plan.ranges ?? [], seed);
-  w.lakes = featureLakes(plan, seed);
+  if (!keep || (plan.features ?? []).some(f => f.type === 'lake'))
+    w.lakes = featureLakes(plan, seed);
   if (plan.rivers?.length) {
     const polys = w.land.map(l => l.polygon);
     w.rivers = finishRivers(field, routed, { seed, onLand: p => insideAny(polys, p) });
