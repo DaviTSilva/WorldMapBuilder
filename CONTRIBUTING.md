@@ -21,6 +21,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#source-layout). In short: `src/c
 - `world.json` is the contract between stages; schema changes need `docs/WORLD_FORMAT.md` and `src/core/schema.mjs` updated together.
 - Rendering changes: run `UPDATE_SNAPSHOTS=1 npm test`, look at the written diff images, and say in the PR why the output changed.
 - Analysis/prompt changes: include the before/after of `npm run eval`.
+- Quality gate: `npm test` fails if an example gets worse on the numbers in `tests/quality-baseline.json` (validator, labels, shape metrics). If a change improves them, refresh with `npm run quality -- --write` in the same PR.
 - Formatting is Prettier's; don't hand-format.
 
 ## Commit messages

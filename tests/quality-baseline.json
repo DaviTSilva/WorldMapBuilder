@@ -1,0 +1,25 @@
+{
+  "ember-reach": {
+    "errors": 0,
+    "warnings": 7,
+    "forcedLabels": 0,
+    "shapePassed": 0,
+    "islandCircularity": 1,
+    "coastAxisShare": 21,
+    "coastStraightRun": 18,
+    "riverSinuosity": 1.01,
+    "rectangularBiomes": 2
+  },
+  "vesper": {
+    "errors": 0,
+    "warnings": 6,
+    "forcedLabels": 2,
+    "shapePassed": 1,
+    "islandCircularity": 1,
+    "coastAxisShare": 21,
+    "coastStraightRun": 14.9,
+    "riverSinuosity": 1,
+    "rectangularBiomes": 6,
+    "canopyCover": 76
+  }
+}
