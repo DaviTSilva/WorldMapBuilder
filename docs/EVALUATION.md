@@ -6,15 +6,40 @@ How WorldMapBuilder is checked, what it achieves on the bundled examples, and wh
 
 | Example | Aspect | Nations | Cities | Landmarks | Routes | Empty land | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 2 | 38 | 100 % | 4 | 46 ms | 1663 ms | 74 ms |
-| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 0 | 32 | 94 % | 3 | 16 ms | 1483 ms | 53 ms |
+| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 7 | 38 | 100 % | 4 | 43 ms | 1597 ms | 76 ms |
+| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 6 | 32 | 94 % | 3 | 22 ms | 1416 ms | 49 ms |
 
-- **Errors / warnings**: validator output. On ember-reach, the 2.6 % of unclaimed land is intentional: the story says the Reedmouth marsh "paid tribute to nobody". The second warning is the density check pointing at the empty northern steppe around (53,7). The story says nothing about that area, so it stays empty.
+- **Errors / warnings**: validator output. Most warnings now come from the shape metrics (next section). On ember-reach, the 2.6 % of unclaimed land is intentional: the story says the Reedmouth marsh "paid tribute to nobody". The second warning is the density check pointing at the empty northern steppe around (53,7). The story says nothing about that area, so it stays empty.
 - **Empty land**: share of land farther than 9 units from any named feature (city, landmark, region, lake, volcano, pass, river, range or route). It measures how "empty" a map will read.
 - **Collision-free**: share of labels placed without touching any symbol, label or map furniture placed before them. On vesper the two exceptions are the *Montes Dente-de-Lobo* range label, which shares a crowded valley with a pass, its label and a city, and the *O Grande Deserto* region label.
 - **Nation names wider than land**: names whose box is not fully inside their territory (long names such as "Califado de Qasr-Ibar" on narrow land). They remain legible thanks to the halo, but a cartographer would curve them; see *Limitations*.
 
-## 2. Analysis loop (mock LLM, `npm test`)
+## 2. Shape metrics (`wmb metrics`, second table of `npm run eval`)
+
+The checks above are about topology and labels. A product review of the first real map (a 140,000-character game bible) found that they all passed while the map still did not *look like a place*. The landmasses looked like jagged rectangles, the islands like discs, the rivers like rulers and the rainforest like polka dots. `src/analysis/shape.mjs` measures those defects so that a fix can be judged by a number:
+
+| Metric | How it is measured | Limit |
+|---|---|---|
+| Island circularity | 4πA/P² of each island; `islands[]` discs count as 1.0 | < 0.75 |
+| Coast running H/V | share of coast length whose 2-unit chords are within ±8° of horizontal or vertical (edges on the map frame are not coast) | < 15 % |
+| Longest straight coast | longest run whose points stay within 0.25 units of a straight chord | < 4 units |
+| River sinuosity | path length / straight distance, rivers ≥ 12 units | ≥ 1.3 |
+| Rectangular biomes | biomes that fill ≥ 90 % of their bounding box with ≥ 80 % axis-aligned edges | 0 |
+| Canopy cover | share of `tropical_forest` land covered by canopy marks in the sketch | ≥ 70 % |
+
+Failed criteria are also reported as `check` warnings with the element and a hint, so the repair loop and the user see them. They never block a build.
+
+Baseline before any fix (13/12/2026):
+
+| World | Island circularity | Coast H/V | Longest straight coast | River sinuosity (min) | Rectangular biomes | Canopy cover |
+|---|---|---|---|---|---|---|
+| ember-reach | ✘ 1.00 | ✘ 21 % | ✘ 18.0 u | ✘ 1.01 | ✘ 2 | – |
+| vesper | ✘ 1.00 | ✘ 21 % | ✘ 14.9 u | ✘ 1.00 | ✘ 6 | ✘ 22 % |
+| O Mundo em 2215 (game bible, 3 documents) | ✘ 1.00 | ✘ 23 % | ✘ 12.9 u | ✘ 1.00 | ✘ 12 | ✘ 14 % |
+
+Four criteria of the review cannot be measured yet because the schema has no word for the feature: isthmus width variation, delta channels, sea hazards (reefs, shoals, currents), and digest features with no place in the schema. `wmb metrics` lists them as `n/a`.
+
+## 3. Analysis loop (mock LLM, `npm test`)
 
 `tests/analysis.test.mjs` runs the full analysis against a local fake OpenAI-compatible server whose geometry answer is deliberately broken: a capital moved into the sea, a city placed 4 units offshore, a river whose mouth is moved inland. The test asserts that:
 
@@ -23,7 +48,7 @@ How WorldMapBuilder is checked, what it achieves on the bundled examples, and wh
 3. the remaining errors trigger a **repair** round and the result validates with **0 errors**;
 4. running `analyze` again makes **no new model calls** (every finished stage is reused).
 
-## 3. End-to-end runs with a real painter
+## 4. End-to-end runs with a real painter
 
 Both examples were run through the complete pipeline on an RTX 3060 Ti (8 GB) with the models on a SATA SSD, SDXL base 1.0 + ControlNet Union ProMax, 30 sampling steps:
 
@@ -38,7 +63,7 @@ On a completely cold machine (ComfyUI not running, file cache empty) the first v
 
 **How the examples were analysed.** `vesper` was hand-authored as the reference world (it is also the few-shot example in the prompt). `ember-reach` was produced with the tool's **manual provider**: the prompts generated by `wmb analyze` were answered by Claude acting as the language model (the workflow in `skill/world-map-builder/SKILL.md`), and the answers are committed in `examples/ember-reach/` (`01-digest.json`, `02-geography.md`, `world.json`) so the reasoning can be inspected. The resulting world validated with 0 errors on the first check.
 
-## 4. Fidelity checklist (ember-reach)
+## 5. Fidelity checklist (ember-reach)
 
 Every hard constraint the digest extracted from the story, and where the map satisfies it:
 
@@ -57,7 +82,7 @@ Every hard constraint the digest extracted from the story, and where the map sat
 
 Creative liberties (marked *(proposal)* in the design): the western ocean and northern sea names, the minor rivers (Gull, Kell, Sallow), the Rime Fells, the salt lake Bitter Mere, and eight secondary towns, each with a stated reason.
 
-## 5. Limitations
+## 6. Limitations
 
 - **Label layout is greedy.** It is fast and predictable, but a crowded valley can still force a collision (vesper's range label). A simulated-annealing pass over the label set would fix the remaining cases.
 - **Nation names are straight.** Long names on narrow territories overflow slightly; curving them along the territory's medial axis is the cartographic answer.

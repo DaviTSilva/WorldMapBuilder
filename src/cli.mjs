@@ -20,6 +20,7 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb add <name> <story...>         add more documents to a project's story
   wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
   wmb check <name>                  validate world.json (geometry + consistency)
+  wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
   wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"]
   wmb pick <name> <seed>            choose which painted variant to use
@@ -169,6 +170,12 @@ const COMMANDS = {
     const report = validateWorld(openProject(name).world());
     printReport(report);
     process.exitCode = report.errors.length ? 1 : 0;
+  },
+
+  async metrics([name], o) {
+    const { shapeReport, formatShapeReport } = await import('./analysis/shape.mjs');
+    const report = shapeReport(openProject(name).world());
+    say(o.json ? JSON.stringify(report.metrics, null, 2) : formatShapeReport(report));
   },
 
   async sketch([name]) {

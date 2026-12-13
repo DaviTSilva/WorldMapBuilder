@@ -99,13 +99,15 @@ const shade = (hex, f) =>
 /**
  * Small repeated marks (tree crowns in forests and wetlands, dots on tundra) give the painter a texture to
  * interpret. Deliberately limited: wave and dune marks were tried and got painted as writing and ridges.
+ * Returned as data (circle centres and drawn radii) so the shape metrics can measure canopy cover.
+ * @returns {{ biome: object, kind: 'tree'|'dot', marks: {x:number,y:number,r:number}[] }[]}
  */
-function biomeTexture(w) {
+export function textureMarks(world) {
+  const w = normalize(world);
   const random = rng(seedOf(w) + 91);
   const out = [];
   for (const biome of w.biomes) {
-    const base = BIOMES[biome.type];
-    if (!base) continue;
+    if (!BIOMES[biome.type]) continue;
     const box = bounds(biome.polygon),
       count = Math.min(900, Math.round(polyArea(biome.polygon) * 0.55));
     const kind = /forest|wetland/.test(biome.type)
@@ -114,21 +116,33 @@ function biomeTexture(w) {
         ? 'dot'
         : null;
     if (!kind) continue;
-    let marks = '';
+    const marks = [];
     for (let placed = 0, tries = 0; placed < count && tries < count * 6; tries++) {
       const x = box.x0 + random() * box.w,
         y = box.y0 + random() * box.h;
       if (!pointInPoly([x, y], biome.polygon)) continue;
       placed++;
       const r = 0.16 + random() * 0.14;
-      marks +=
-        kind === 'tree'
-          ? `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r * 1.5}" fill="${shade(base, 0.72)}" opacity="0.85"/>`
-          : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r * 0.7}" fill="${shade(base, 0.85)}"/>`;
+      marks.push({ x, y, r: kind === 'tree' ? r * 1.5 : r * 0.7 });
     }
-    out.push(marks);
+    out.push({ biome, kind, marks });
   }
-  return out.join('');
+  return out;
+}
+
+function biomeTexture(w) {
+  return textureMarks(w)
+    .map(({ biome, kind, marks }) => {
+      const base = BIOMES[biome.type];
+      return marks
+        .map(({ x, y, r }) =>
+          kind === 'tree'
+            ? `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${shade(base, 0.72)}" opacity="0.85"/>`
+            : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${shade(base, 0.85)}"/>`,
+        )
+        .join('');
+    })
+    .join('');
 }
 
 /** A peak as a two-tone triangle (lit west face, shaded east face) or, for the guide, its outline. */
