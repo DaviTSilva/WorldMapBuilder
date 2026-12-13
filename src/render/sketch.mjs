@@ -16,8 +16,8 @@ import {
   smoothPathD,
   polyD,
   pointInPoly,
-  polyArea,
   bounds,
+  warpPolygon,
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
 import { heightField, applyHillshade } from './relief.mjs';
@@ -97,50 +97,67 @@ const shade = (hex, f) =>
     .join('');
 
 /**
- * Small repeated marks (tree crowns in forests and wetlands, dots on tundra) give the painter a texture to
- * interpret. Deliberately limited: wave and dune marks were tried and got painted as writing and ridges.
- * Returned as data (circle centres and drawn radii) so the shape metrics can measure canopy cover.
- * @returns {{ biome: object, kind: 'tree'|'dot', marks: {x:number,y:number,r:number}[] }[]}
+ * Texture marks per biome type. Forests are drawn as a canopy: clusters of overlapping crowns on a
+ * jittered grid, dense enough that the painter reads a closed forest rather than dots on grass
+ * (`cover` ≈ share of the biome covered, `tone` = crown brightness relative to the biome colour).
+ */
+const TEXTURE = {
+  tropical_forest: { kind: 'tree', cover: 0.97, tone: 0.55, spacing: 0.7 },
+  boreal_forest: { kind: 'tree', cover: 0.75, tone: 0.7, spacing: 0.7 },
+  temperate_forest: { kind: 'tree', cover: 0.7, tone: 0.72, spacing: 0.75 },
+  wetland: { kind: 'tree', cover: 0.3, tone: 0.75, spacing: 0.9 },
+  tundra: { kind: 'dot', cover: 0.25, tone: 0.85, spacing: 1.2 },
+};
+
+/**
+ * Canopy and tundra marks as data (circle centres and radii), so the shape metrics can measure the
+ * cover the painter will see. Wave and dune marks were tried once and got painted as writing.
+ * @returns {{ biome: object, kind: 'tree'|'dot', tone: number, marks: {x:number,y:number,r:number}[] }[]}
  */
 export function textureMarks(world) {
   const w = normalize(world);
   const random = rng(seedOf(w) + 91);
   const out = [];
   for (const biome of w.biomes) {
-    if (!BIOMES[biome.type]) continue;
-    const box = bounds(biome.polygon),
-      count = Math.min(900, Math.round(polyArea(biome.polygon) * 0.55));
-    const kind = /forest|wetland/.test(biome.type)
-      ? 'tree'
-      : /tundra/.test(biome.type)
-        ? 'dot'
-        : null;
-    if (!kind) continue;
+    const spec = TEXTURE[biome.type];
+    if (!spec || !BIOMES[biome.type] || !Array.isArray(biome.polygon)) continue;
+    const box = bounds(biome.polygon);
+    const s = spec.spacing;
     const marks = [];
-    for (let placed = 0, tries = 0; placed < count && tries < count * 6; tries++) {
-      const x = box.x0 + random() * box.w,
-        y = box.y0 + random() * box.h;
-      if (!pointInPoly([x, y], biome.polygon)) continue;
-      placed++;
-      const r = 0.16 + random() * 0.14;
-      marks.push({ x, y, r: kind === 'tree' ? r * 1.5 : r * 0.7 });
-    }
-    out.push({ biome, kind, marks });
+    for (let gy = box.y0; gy < box.y1; gy += s)
+      for (let gx = box.x0; gx < box.x1; gx += s) {
+        const x = gx + random() * s,
+          y = gy + random() * s;
+        if (random() > spec.cover || !pointInPoly([x, y], biome.polygon)) continue;
+        if (spec.kind === 'dot') {
+          marks.push({ x, y, r: 0.12 + random() * 0.08 });
+          continue;
+        }
+        // a crown cluster: 3-4 overlapping crowns, so the canopy is lumpy rather than polka-dotted
+        const crowns = 3 + (random() < 0.5 ? 1 : 0);
+        for (let k = 0; k < crowns; k++)
+          marks.push({
+            x: x + (random() - 0.5) * s * 0.7,
+            y: y + (random() - 0.5) * s * 0.7,
+            r: s * (0.34 + random() * 0.18),
+          });
+      }
+    out.push({ biome, kind: spec.kind, tone: spec.tone, marks });
   }
   return out;
 }
 
 function biomeTexture(w) {
   return textureMarks(w)
-    .map(({ biome, kind, marks }) => {
-      const base = BIOMES[biome.type];
-      return marks
-        .map(({ x, y, r }) =>
-          kind === 'tree'
-            ? `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${shade(base, 0.72)}" opacity="0.85"/>`
-            : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${shade(base, 0.85)}"/>`,
+    .map(({ biome, tone, marks }) => {
+      const fill = shade(BIOMES[biome.type], tone);
+      const dots = marks
+        .map(
+          ({ x, y, r }) =>
+            `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}"/>`,
         )
         .join('');
+      return `<g fill="${fill}" opacity="0.9">${dots}</g>`;
     })
     .join('');
 }
@@ -174,8 +191,13 @@ export function sketchSvg(world) {
         `<path d="${smoothPathD(m.path)}" fill="none" stroke="${m.kind === 'old' ? '#8f8460' : '#7d6a4a'}" stroke-width="${(m.width ?? 1.5) * 1.5}" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>`,
     )
     .join('');
+  // biome edges are domain-warped so straight or rectangular outlines never reach the painter
   const biomes = w.biomes
-    .map(b => `<path d="${polyD(b.polygon)}" fill="${BIOMES[b.type] || LAND_BASE}"/>`)
+    .filter(b => Array.isArray(b.polygon) && b.polygon.length >= 3)
+    .map(
+      (b, i) =>
+        `<path d="${polyD(warpPolygon(b.polygon, { amp: 1.1, scale: 4, seed: seedOf(w) + i }))}" fill="${BIOMES[b.type] || LAND_BASE}"/>`,
+    )
     .join('');
   const hills = w.hills
     .map(
