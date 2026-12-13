@@ -24,12 +24,17 @@ The contract between the analysis step (LLM) and everything downstream (validato
 | `regions[]` | `{name,x,y,rotation}` | label for an area on land (plains, desert…) |
 | `borders[]` | `[[x,y],…]` | optional extra border lines (normally unnecessary) |
 | `rationale` | markdown | why the map is the way it is |
+| `terrain` | object | optional **terrain plan**: masses, ranges, rivers, typed features and climate from which `wmb terrain` draws the land, rivers and biomes. See below |
 
 Validation (`wmb check`) catches: self-crossing polygons, land with no nation / overlapping nations, cities in the sea or outside their nation, rivers with inland mouths, lakes off land, unknown biome or landmark/route kinds, land routes drawn over water (and sea lanes over land), bad colours, duplicate ids, colliding cities.
 
 **Density.** The validator also reports `emptyLand`: the share of land farther than 9 units from any named feature (city, landmark, region label, lake, volcano, pass, or a river, mountain or route path). A map that reads as "empty" usually scores above 15 %. When one empty patch is large (no feature within ~12.6 units), `check` warns and says where, so you can add a landmark, a region or a road there.
 
 Minimal valid example: [`examples/vesper/world.json`](../examples/vesper/world.json) with its source story [`story.md`](../examples/vesper/story.md).
+
+## Terrain plan (`terrain`)
+
+Instead of drawing outlines, a world can describe its land and let the code draw it. Landmasses are spines with a width, ranges are spines with a height, rivers are named by their source, and everything else is a typed feature: `isthmus bay peninsula archipelago lake delta reef_belt shoal current trench`. A feature type outside this list is a validation error, so nothing the story names is dropped without a word. The full format, the generator and the status of each part are in [design/terrain-first.md](design/terrain-first.md).
 
 ## Coast from an image (`wmb import-base`)
 

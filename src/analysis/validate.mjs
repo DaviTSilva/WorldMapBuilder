@@ -20,6 +20,7 @@ import {
   normalize,
 } from '../core/schema.mjs';
 import { shapeReport } from './shape.mjs';
+import { validateTerrain } from '../terrain/plan.mjs';
 
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
@@ -255,6 +256,11 @@ export function validateWorld(world) {
   const shape = shapeReport(w);
   shape.warnings.forEach(warn);
   const measured = shape.metrics.filter(m => m.ok !== null);
+
+  // the terrain plan (terrain-first worlds): see terrain/plan.mjs
+  const terrain = validateTerrain(w);
+  terrain.errors.forEach(error);
+  terrain.warnings.forEach(warn);
 
   const stats = {
     landmasses: w.land.length,

@@ -1,0 +1,84 @@
+# Terrain first: the model describes, the code draws
+
+Status: in progress (stage 4 of the product review of v1). This document is the plan and the record of each task.
+
+## Problem
+
+Until now the language model wrote `world.json` geometry directly: 25–60 vertices per landmass, a handful of points per river, rectangles for biomes. Models are good at deciding *where* a peninsula, a delta or a rain shadow goes, and bad at drawing it as numbers. The product review of the first real map measured the result:
+
+- 37 % of the coastline ran horizontal or vertical;
+- rivers had a sinuosity of 1.00–1.17;
+- 9 of 23 biomes were rectangles;
+- features with no schema field (deltas, reefs, the ocean trench) disappeared without a warning.
+
+`wmb import-base` sidesteps this when an approved image exists. Terrain first is the general fix, for any story.
+
+## Idea
+
+The model writes a **terrain plan**: a small, typed description of the land. A deterministic generator turns it into a heightmap. The coastline is a level curve of that heightmap, rivers follow its slopes and biomes follow its climate. The output is the usual `world.json`, so the validator, sketch, painter, composer and Studio do not change.
+
+```
+terrain plan ──► heightmap ──► coast (level curve) ──► rivers (flow) ──► biomes (climate) ──► world.json
+     ▲                                                                                          │
+     └────────────── metrics / visual critic: corrections go back into the plan ◄───────────────┘
+```
+
+`world.json` stays the single source of truth. The plan lives in it, under `terrain`, and `wmb terrain <name>` regenerates the derived keys from it. A world without a plan is handled exactly as before.
+
+**What the generator owns** (replaced on every run): `land`, `mountains`, `rivers`, `lakes`, `biomes` and `seaFeatures`. **What it leaves alone**: `nations`, `cities`, `landmarks`, `routes` and every label. Territories may already extend past the coast, and autofix moves a city that ends up in the sea back onto the nearest land, so the political layer survives a coast that moves a little.
+
+## The plan (`terrain` key of world.json)
+
+```jsonc
+"terrain": {
+  "masses": [            // landmasses as a spine with a width profile, not as outlines
+    { "id": "north", "spine": [[30,10],[55,8],[80,12]], "width": [9, 12, 8], "rough": 0.5 },
+    { "id": "westland", "spine": [[14,29]], "width": 16 }            // one point: a round core, made irregular by noise
+  ],
+  "ranges": [ { "name": "Spine Range", "spine": [[62,1],[62,20]], "height": 0.9, "width": 3, "kind": "range", "snow": true } ],
+  "rivers": [ { "name": "Great River", "source": [50,38], "mouth": [86,44], "major": true } ],
+  "features": [          // typed, so nothing the story names can fall through
+    { "type": "isthmus",     "from": [46,23], "to": [50,36], "minWidth": 0.8, "maxWidth": 4, "bends": 2 },
+    { "type": "bay",         "at": [70,30], "size": 4 },
+    { "type": "peninsula",   "at": [88,20], "direction": 0, "length": 6, "width": 2 },
+    { "type": "archipelago", "path": [[91,6],[96,28]], "count": 10, "size": 1.2, "ageGradient": "north-old" },
+    { "type": "lake",        "at": [8,31], "size": 1.2, "name": "Still Lake" },
+    { "type": "delta",       "river": "Great River", "channels": 6, "width": 3 },
+    { "type": "reef_belt",   "around": "westland", "distance": 2, "width": 1, "name": "Outer Reefs" },
+    { "type": "shoal",       "at": [30,30], "size": 2 },
+    { "type": "current",     "path": [[26,20],[30,40]], "name": "Western Drift" },
+    { "type": "trench",      "path": [[20,10],[22,50]], "name": "Fossa" }
+  ],
+  "climate": { "latTop": 66, "latBottom": -5 }
+}
+```
+
+Units are map units, as everywhere else in `world.json`. A feature type that is not in the table is a validation **error**, with the list of known types, so a story feature can never vanish quietly (`src/terrain/plan.mjs`, `FEATURE_TYPES`).
+
+## Tasks
+
+Each task is one branch and one PR, stacked in this order. A task is done when its tests pass and its effect is measured with `wmb metrics`.
+
+| # | Task | Output | Measured by |
+|---|---|---|---|
+| T1 | Plan schema, validation and this document | `terrain` key, `validateTerrain()`, docs | unit tests |
+| T2 | Heightmap from masses and ranges (distance fields, domain warp, noise) and the coastline as a level curve | `land[]`, `mountains[]` derived from the plan; `wmb terrain` | coast H/V share, longest straight run, island circularity |
+| T3 | Typed coastal features: isthmus, bay, peninsula, archipelago, lake | shapes carved into the heightmap | isthmus width ratio ≥ 3 and ≥ 2 inflections, island circularity |
+| T4 | Rivers by flow over the heightmap, with meanders and deltas | `rivers[]` derived; `delta` feature | sinuosity ≥ 1.3, delta ≥ 4 channels |
+| T5 | Biomes by climate (latitude, winds, rain shadow, distance to the sea, altitude) | `biomes[]` derived | rectangular biomes = 0 |
+| T6 | Sea features: shelf and depth in the sketch; `reef_belt`, `shoal`, `current`, `trench` in sketch, map and legend | `seaFeatures[]`, new layers and legend rows | sea-hazard criterion |
+| T7 | Model prompt for the plan, and schema coverage: every digest feature maps to a field, or it is reported | analysis asks for `terrain`; `meta.coverage` | schema-coverage criterion |
+
+The isthmus, delta, sea-hazard and schema-coverage metrics, `n/a` today, become measurable in T3, T4, T6 and T7.
+
+## Task log
+
+Each task appends what was done, what was measured and what is left.
+
+### T1: plan schema and validation
+
+- `src/terrain/plan.mjs`: `FEATURE_TYPES` (10 types with their required fields), `SEA_FEATURE_TYPES`, `validateTerrain(world)`.
+- Checks: at least one mass; unique mass ids; spines inside the map; one width per spine point (or one width for all); ranges, rivers (name, source) and features with their required fields; a delta names a river of the plan; a reef belt names a mass or has a path; climate latitudes. An unknown feature type is an error that lists the known types.
+- `validateWorld` reports plan errors and warnings; worlds without `terrain` are unchanged.
+- Tests: `tests/terrain-plan.test.mjs`.
+- Left: nothing; the generator starts in T2.
