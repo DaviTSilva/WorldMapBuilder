@@ -110,3 +110,60 @@ test('a style negative is appended to the common one', () => {
   });
   assert.equal(g.neg.inputs.text, 'text, pebbles');
 });
+
+test('regional prompts are released early by default, and left out of the refine pass unless asked', () => {
+  const regions = [{ image: 'm0.png', text: 'rainforest' }];
+  const g = draftGraph({
+    cfg,
+    style,
+    world,
+    sketchName: 's',
+    guideName: 'g',
+    regions,
+    seed: 1,
+    opts: { regionEnd: 0.7 },
+  });
+  assert.deepEqual(g.rTime0.inputs, { conditioning: ['rSet0', 0], start: 0, end: 0.7 });
+  assert.deepEqual(g.rComb0.inputs.conditioning_2, ['rTime0', 0]);
+  const full = draftGraph({
+    cfg,
+    style,
+    world,
+    sketchName: 's',
+    guideName: 'g',
+    regions,
+    seed: 1,
+    opts: { regionEnd: 1 },
+  });
+  assert.equal(full.rTime0, undefined);
+  assert.deepEqual(full.rComb0.inputs.conditioning_2, ['rSet0', 0]);
+  const r = refineGraph({
+    cfg,
+    style,
+    world,
+    draftName: 'd',
+    guideName: 'g',
+    regions,
+    seed: 1,
+    opts: {},
+  });
+  assert.equal(r.rSet0, undefined);
+  assert.deepEqual(r.cn.inputs.positive, ['pos', 0]);
+});
+
+test('by default regions stop at 60 % of the schedule; --refine-regions puts them in the refine', () => {
+  const regions = [{ image: 'm0.png', text: 'rainforest' }];
+  const g = draftGraph({ cfg, style, world, sketchName: 's', guideName: 'g', regions, seed: 1 });
+  assert.equal(g.rTime0.inputs.end, 0.6);
+  const r = refineGraph({
+    cfg,
+    style,
+    world,
+    draftName: 'd',
+    guideName: 'g',
+    regions,
+    seed: 1,
+    opts: { refineRegions: true },
+  });
+  assert.ok(r.rSet0);
+});

@@ -31,7 +31,7 @@ function prompts(world, style, extra) {
  * Masked prompts: CLIPTextEncode -> ConditioningSetMask per region, combined into the style prompt.
  * Returns the nodes and the id of the node whose output is the final positive conditioning.
  */
-function regionNodes(regions = [], strength = REGION.strength) {
+function regionNodes(regions = [], strength = REGION.strength, end = REGION.end) {
   const nodes = {};
   let last = 'pos';
   if (!(strength > 0)) return { nodes, positive: last };
@@ -47,9 +47,19 @@ function regionNodes(regions = [], strength = REGION.strength) {
         set_cond_area: 'default',
       },
     };
+    // each masked prompt costs one more model pass per step: release it once the layout and the
+    // materials are set (`end`, share of the schedule), the later steps only add detail
+    let cond = `rSet${i}`;
+    if (end < 1) {
+      nodes[`rTime${i}`] = {
+        class_type: 'ConditioningSetTimestepRange',
+        inputs: { conditioning: [cond, 0], start: 0, end },
+      };
+      cond = `rTime${i}`;
+    }
     nodes[`rComb${i}`] = {
       class_type: 'ConditioningCombine',
-      inputs: { conditioning_1: [last, 0], conditioning_2: [`rSet${i}`, 0] },
+      inputs: { conditioning_1: [last, 0], conditioning_2: [cond, 0] },
     };
     last = `rComb${i}`;
   });
@@ -76,9 +86,10 @@ function baseGraph({
   depth,
   regions,
   regionStrength,
+  regionEnd,
 }) {
   const text = prompts(world, style, extra);
-  const region = regionNodes(regions, regionStrength);
+  const region = regionNodes(regions, regionStrength, regionEnd);
   const depthNodes =
     images.depth && depth?.strength > 0
       ? {
@@ -179,6 +190,7 @@ export function draftGraph({
       depth,
       regions,
       regionStrength: opts.regionStrength,
+      regionEnd: opts.regionEnd,
       width: PW,
       height: PH,
       strength: opts.strength ?? style.strength,
@@ -229,8 +241,9 @@ export function refineGraph({
       extra,
       images: { init: draftName, guide: guideName, depth: depthName },
       depth,
-      regions,
+      regions: (opts.refineRegions ?? REGION.refine) ? regions : [],
       regionStrength: opts.regionStrength,
+      regionEnd: opts.regionEnd,
       width: roundTo8(PW * factor),
       height: roundTo8(PH * factor),
       positiveSuffix: ', sharp fine detail',

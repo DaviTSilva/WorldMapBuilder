@@ -28,6 +28,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Two-column legend when it has more than 8 rows.
 
 ### Changed
+- Painter speed: regional prompts are released at 60 % of the schedule (`--region-end`) and left out of the refine pass (`--refine-regions` to keep them). Measured on a 5-region map: draft 127 s → 71 s, refine 236 s → 72 s, with no visible difference.
 - Shape limits calibrated: coast H/V share < 22 % (a coast with no bias measures 17.8 %), longest straight coast < 7 units, and island circularity measured only for islands of 2 units² or more.
 - Painter: regional prompts. The sketch writes one soft mask per biome family (`sketch/regions/`: rainforest, taiga, desert, ice, wetland) and the painter conditions each area on its own text (`ConditioningSetMask`), so a jungle is not averaged with the desert next to it (`--region-strength`, 0 to disable). `saturated green` left the common negative prompt (it fought dark jungle); a style may add its own `negative`.
 - Painter: the guide no longer draws peaks (lineart turned them into rows of chevrons); mountains are guided by a second ControlNet pass in depth mode fed `sketch/depth.png` (`--depth-strength`, 0 to disable).

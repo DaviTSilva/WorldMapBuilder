@@ -27,8 +27,15 @@ export const REGION_PROMPTS = {
   },
 };
 
-/** Weight of a regional prompt inside its mask (the global style prompt still applies everywhere). */
-export const REGION = { strength: 1.5 };
+/**
+ * Regional prompts. `strength`: weight inside the mask (the style prompt still applies everywhere).
+ * Each region costs one more model pass per step, so they are released early: measured on a 5-region
+ * map (RTX 3060 Ti), a draft took 42 s without regions, 127 s with them on every step and 71 s
+ * released at 60 % of the schedule, with no visible difference between the last two. In the refine
+ * pass (1.5x the pixels, low denoise) they cost 236 s against 72 s and changed nothing visible, so
+ * they are off there unless asked for (`--refine-regions`).
+ */
+export const REGION = { strength: 1.5, end: 0.6, refine: false };
 
 /** Regions smaller than this share of the map get no prompt (too small to matter, costs a pass). */
 const MIN_SHARE = 0.01;
