@@ -34,6 +34,25 @@ export const FEATURE_TYPES = {
 /** Sea features carried into world.json `seaFeatures[]` for the sketch, the map and the legend. */
 export const SEA_FEATURE_TYPES = ['reef_belt', 'shoal', 'current', 'trench'];
 
+/** The terrain plan format, as shown to the language model in the world prompt. */
+export function terrainText() {
+  const features = Object.entries(FEATURE_TYPES)
+    .map(
+      ([type, f]) =>
+        `    ${type.padEnd(12)} needs ${f.needs.length ? f.needs.join(', ') : 'around or path'}: ${f.doc}`,
+    )
+    .join('\n');
+  return `"terrain": {
+  "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5 } ],
+  "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true } ],
+  "rivers":   [ { "name": "string", "source": [x,y], "mouth": [x,y]?, "into": "parent river name"?, "major": true } ],
+  "features": [ { "type": "<type>", "name": "string?", ... } ],
+  "climate":  { "latTop": 66, "latBottom": -5 }
+}
+feature types (points are [x,y], paths [[x,y],...], sizes in map units):
+${features}`;
+}
+
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const isPath = (p, min = 2) => Array.isArray(p) && p.length >= min && p.every(isPt);
 

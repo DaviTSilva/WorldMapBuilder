@@ -1,7 +1,7 @@
 // Command-line interface. Every command is a small handler in COMMANDS; heavy modules (ComfyUI client,
 // installer, Studio server) are imported lazily so `wmb check` or `wmb compose` start instantly.
 import { resolve } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { Project, slug, PROJECTS_DIR } from './core/project.mjs';
 import { loadConfig } from './core/config.mjs';
 import { loadStyles } from './paint/styles.mjs';
@@ -19,10 +19,11 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb new <name> <story...> [--aspect 16:9]      (or --story <file>, repeatable)
   wmb add <name> <story...>         add more documents to a project's story
   wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
+                                    [--no-terrain]  the model draws the land itself instead of a terrain plan
   wmb check <name>                  validate world.json (geometry + consistency)
   wmb import-base <name> <image> [--columns 800]   take the coastline from an image (PNG/JPEG/WebP covering the map)
   wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
-  wmb terrain <name> [--res 4]      draw land, ranges, rivers and biomes from the terrain plan in world.json
+  wmb terrain <name> [--res 4]      draw land, ranges, rivers, biomes and sea features from the terrain plan
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
   wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base] [--depth-strength .5] [--region-strength 1.5]
   wmb pick <name> <seed>            choose which painted variant to use
@@ -154,6 +155,7 @@ const COMMANDS = {
       const { report } = await analyze(project, {
         redo: o.redo === true ? 'all' : o.redo,
         aspect: o.aspect,
+        terrain: !o['no-terrain'],
         say,
       });
       printReport(report);
@@ -242,7 +244,14 @@ const COMMANDS = {
     const { validateWorld } = await import('./analysis/validate.mjs');
     const { shapeReport, formatShapeReport } = await import('./analysis/shape.mjs');
     const res = Number(o.res) || 4;
-    const { world } = generateTerrain(project.world(), { res });
+    const { world, warnings } = generateTerrain(project.world(), { res });
+    warnings.forEach(w => say(`  terrain: ${w}`));
+    // the story's places that are still missing (needs the digest of wmb analyze)
+    const digestFile = project.file('01-digest.json');
+    if (existsSync(digestFile)) {
+      const { schemaCoverage } = await import('./analysis/coverage.mjs');
+      world.meta.coverage = schemaCoverage(JSON.parse(readFileSync(digestFile, 'utf8')), world);
+    }
     const fixed = autofix(world);
     fixed.notes.forEach(note => say(`  autofix: ${note}`));
     project.saveWorld(fixed.world);
