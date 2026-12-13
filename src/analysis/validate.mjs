@@ -66,9 +66,9 @@ export function validateWorld(world) {
       error(
         `land[${i}] "${l.name}": polygon crosses itself between edges ${x[0]} and ${x[1]} (near ${l.polygon[x[0]]}).`,
       );
-    if (polyArea(l.polygon) < 4)
+    if (polyArea(l.polygon) < 0.05)
       warn(
-        `land[${i}] "${l.name}": very small area (${polyArea(l.polygon).toFixed(1)} sq units); use "islands" for tiny islands.`,
+        `land[${i}] "${l.name}": ${polyArea(l.polygon).toFixed(2)} sq units is too small to see at map scale.`,
       );
   });
   const T = makeLandTest(w); // T.inLand / T.inLake / T.coastDist

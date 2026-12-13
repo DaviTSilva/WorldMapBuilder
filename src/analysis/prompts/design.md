@@ -7,7 +7,7 @@ Use these sections:
 1. **Framing**: what the map shows, latitude range (top/bottom), where the equator is (if in view), prevailing winds and ocean currents, rough scale (km per 10 units).
 2. **Constraint check**: list each HARD constraint from the digest and say how the design satisfies it. List contradictions and how you resolved them (and say it was your choice).
 3. **Tectonics and relief**: plates, boundaries, resulting ranges (name, polyline of 4-8 points, width, snow yes/no, young/old), volcanoes, hills, plateaus.
-4. **Landmasses**: for each continent/island: name, outline as 25-50 vertices (clockwise, simple, organic, NOT resembling a real continent), leaving at least 3 units of sea to the frame unless the land is meant to continue beyond it. Small islands: x, y, radius.
+4. **Landmasses**: for each continent/island: name, outline as 25-50 vertices (clockwise, simple, organic, NOT resembling a real continent), leaving at least 3 units of sea to the frame unless the land is meant to continue beyond it. Small islands: outline too (6-15 vertices, elongated, never round), and for a chain, the direction it runs.
 5. **Climate and biomes**: biome zones as polygons (allowed types: grassland, farmland, temperate_forest, boreal_forest, tropical_forest, savanna, mediterranean, semi_arid, desert, badlands, wetland, tundra, ice, highland, salt_flat), each justified by latitude/wind/rain shadow. Polygons may extend past the coast (they are clipped to land). They should cover the land.
 6. **Water**: rivers (name, polyline source -> mouth, 5-10 points, mouth just beyond the coast), lakes (x, y, rx, ry, salt?), seas/gulfs/straits and their label positions (in open water).
 7. **Resources**: what is where and why.
