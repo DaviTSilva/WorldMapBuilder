@@ -15,6 +15,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Analysis stages are reused only while their output is newer than their input, so editing or adding a document redoes the stale stages.
 - Story size limit raised to 400,000 characters.
 
+### Fixed
+- Curved labels no longer get clipped when a river or range is shorter than its name.
+
 ## [0.1.0] — 2026-12-13
 
 First public release.

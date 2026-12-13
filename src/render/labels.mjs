@@ -177,9 +177,12 @@ function subPath(pts, a, b) {
 export function pathLabeler(layout, defs) {
   let nextId = 0;
   return (path, text, size, style, preferredWindows) => {
-    const pts = path.map(p => p.slice());
+    let pts = path.map(p => p.slice());
     if (pts[0][0] > pts.at(-1)[0]) pts.reverse(); // always read left to right
     const width = textWidth(text, size, style.ls || 0, 0.6);
+    // A feature shorter than its name would clip the text at the path's end: extend it straight
+    // out at both ends so the whole name fits.
+    if (pathLength(pts) < width * 1.1) pts = extendEnds(pts, (width * 1.1 - pathLength(pts)) / 2);
     const total = pathLength(pts);
 
     const windows = [...preferredWindows];
@@ -187,11 +190,12 @@ export function pathLabeler(layout, defs) {
       for (let a = 0; a + span <= 1.001; a += 0.05)
         windows.push([+a.toFixed(2), +(a + span).toFixed(2)]);
 
-    let best = { line: subPath(pts, ...preferredWindows[0]), hits: Infinity, boxes: [] };
+    const fits = win => total * (win[1] - win[0]) >= width * 1.05;
+    const fallback = fits(preferredWindows[0]) ? preferredWindows[0] : [0, 1];
+    let best = { line: subPath(pts, ...fallback), hits: Infinity, boxes: [] };
     search: for (const offset of [0, -size * 1.4, size * 1.6, -size * 2.6, size * 3]) {
       for (const win of windows) {
-        const tooShort = total * (win[1] - win[0]) < width * 1.05;
-        if (tooShort && win !== preferredWindows[0]) continue;
+        if (!fits(win) && win !== fallback) continue;
         const line = subPath(pts, win[0], win[1]).map(p => [p[0], p[1] + offset]);
         const boxes = [];
         for (let i = 0; i <= 9; i++) {
@@ -216,6 +220,20 @@ export function pathLabeler(layout, defs) {
     defs.push(`<path id="${id}" d="${smoothPathD(curve)}"/>`);
     return `<g transform="scale(0.1)"><text ${textAttrs(size, { ...style, k: 10 })}><textPath href="#${id}" startOffset="50%" text-anchor="middle"><tspan dy="${f2(-size * 2.5)}">${esc(text)}</tspan></textPath></text></g>`;
   };
+}
+
+/** Prolongs a polyline by `by` units at each end, along its first and last segments. */
+function extendEnds(pts, by) {
+  const out = pts.map(p => p.slice());
+  const push = (from, to) => {
+    const dx = to[0] - from[0],
+      dy = to[1] - from[1],
+      len = Math.hypot(dx, dy) || 1;
+    return [to[0] + (dx / len) * by, to[1] + (dy / len) * by];
+  };
+  out[0] = push(pts[1], pts[0]);
+  out[out.length - 1] = push(pts.at(-2), pts.at(-1));
+  return out;
 }
 
 /** Range names: italic, letter-spaced, sized to the range's length. */
