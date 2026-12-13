@@ -27,6 +27,8 @@ export const SHAPE_LIMITS = {
   riverSinuosity: 1.3, // path length / straight distance, for rivers at least 12 units long
   rectangularBiomes: 0,
   canopyCover: 0.7, // share of tropical forest covered by canopy marks in the sketch
+  isthmusRatio: 3, // widest / narrowest cross-section of an isthmus
+  isthmusInflections: 2, // changes of bend direction along its centre line
 };
 
 const AXIS_TOLERANCE = 8; // degrees
@@ -168,9 +170,35 @@ export function shapeReport(world) {
     ok: cover === null ? null : cover >= SHAPE_LIMITS.canopyCover,
   });
 
+  // ---- isthmus (terrain plan features) ---------------------------------------------------------
+  const isthmuses = (w.terrain?.features ?? []).filter(f => f.type === 'isthmus' && f.from && f.to);
+  const shapes = isthmuses.map(f => isthmusShape(w, f));
+  const bad = shapes.filter(
+    m =>
+      m.cut ||
+      m.ratio < SHAPE_LIMITS.isthmusRatio ||
+      m.inflections < SHAPE_LIMITS.isthmusInflections,
+  );
+  const cut = bad.find(m => m.cut);
+  add({
+    id: 'isthmus',
+    label: 'Isthmus width ratio and inflections',
+    value: shapes.length
+      ? shapes.map(m => (m.cut ? 'cut' : `${m.ratio.toFixed(1)}x/${m.inflections}`)).join(' ')
+      : '–',
+    limit: `≥ ${SHAPE_LIMITS.isthmusRatio}x, ≥ ${SHAPE_LIMITS.isthmusInflections} infl.`,
+    ok: shapes.length ? bad.length === 0 : null,
+    detail: cut ? `cut near ${xy(cut.cut)}` : undefined,
+  });
+  for (const m of bad)
+    warnings.push(
+      m.cut
+        ? `the isthmus is cut by the sea near ${xy(m.cut)}: widen it (minWidth) or move its ends onto the land.`
+        : `the isthmus is too regular (width ratio ${m.ratio.toFixed(1)}, ${m.inflections} inflections): give it a wider maxWidth and more bends.`,
+    );
+
   // ---- not measurable yet -----------------------------------------------------------------------
   for (const [id, label] of [
-    ['isthmus', 'Isthmus width variation and inflections'],
     ['delta', 'Delta channels and river islands'],
     ['seaHazards', 'Isolation shown by reefs, shoals or currents'],
     ['schemaCoverage', 'Digest features with no place in the schema'],
@@ -193,6 +221,57 @@ export function formatShapeReport({ metrics }) {
     `\n${measured.filter(m => m.ok).length}/${measured.length} measurable criteria met; ${metrics.length - measured.length} not measurable yet.`,
   );
   return lines.join('\n');
+}
+
+/**
+ * Cross-sections of an isthmus every half unit between its ends (10-90 % of the way): the width of
+ * the land run under the centre line and how far that run sits from the straight line between the
+ * ends. Returns the width ratio, the inflections of the smoothed centre line, and where it is cut.
+ */
+function isthmusShape(w, f) {
+  const polys = w.land
+    .filter(l => Array.isArray(l.polygon) && l.polygon.length >= 3)
+    .map(l => l.polygon);
+  const onLand = p => polys.some(poly => pointInPoly(p, poly));
+  const L = dist(f.from, f.to);
+  const dir = [(f.to[0] - f.from[0]) / L, (f.to[1] - f.from[1]) / L],
+    nrm = [-dir[1], dir[0]];
+  const reach = 0.15 * L + (f.maxWidth ?? 4) + 1;
+  const widths = [],
+    centres = [];
+  let prev = 0;
+  for (let t = 0.1; t <= 0.9001; t += 0.5 / L) {
+    const c = [f.from[0] + dir[0] * L * t, f.from[1] + dir[1] * L * t];
+    const runs = [];
+    let start = null;
+    for (let s = -reach; s <= reach + 1e-9; s += 0.1) {
+      const land = onLand([c[0] + nrm[0] * s, c[1] + nrm[1] * s]);
+      if (land && start === null) start = s;
+      if ((!land || s + 0.1 > reach) && start !== null) {
+        runs.push([start, s]);
+        start = null;
+      }
+    }
+    if (!runs.length) return { cut: c, ratio: 0, inflections: 0 };
+    const mid = r => (r[0] + r[1]) / 2;
+    const run = runs.reduce((a, b) => (Math.abs(mid(a) - prev) <= Math.abs(mid(b) - prev) ? a : b));
+    prev = mid(run);
+    widths.push(Math.max(0.1, run[1] - run[0]));
+    centres.push(prev);
+  }
+  const smooth = centres.map((_, i) => {
+    const win = centres.slice(Math.max(0, i - 3), i + 4);
+    return win.reduce((a, b) => a + b, 0) / win.length;
+  });
+  let inflections = 0,
+    sign = 0;
+  for (let i = 1; i < smooth.length - 1; i++) {
+    const d2 = smooth[i - 1] - 2 * smooth[i] + smooth[i + 1];
+    if (Math.abs(d2) < 0.004) continue;
+    if (sign && Math.sign(d2) !== sign) inflections++;
+    sign = Math.sign(d2);
+  }
+  return { ratio: Math.max(...widths) / Math.min(...widths), inflections, cut: null };
 }
 
 // ---- helpers ------------------------------------------------------------------------------------

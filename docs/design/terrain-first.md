@@ -95,3 +95,16 @@ Each task appends what was done, what was measured and what is left.
 - **Measured** (test plan, seeds 1–8): coast H/V 16–26 %, longest straight run 4.4–6.3 u. The approved base image of the review measures 19 % and 5.6 u. Game-world plan: 18 % and 5.3 u.
 - **Calibration note for the review limits.** A coast whose directions are spread at random measures 17.8 % on the H/V criterion, because ±8° around two axes is 32° of 180°. The limit of 15 % is therefore stricter than a coast with no bias at all. The approved base also fails the 4-unit straight-run limit, and islets under 1 u² are round at any resolution. Suggested limits: H/V < 22 %, straight run < 7 u, circularity only for islands ≥ 2 u². This is the PO's decision, so the limits are unchanged.
 - Left: masses can still meet badly at the joins (the isthmus of the game world was cut off from the north continent); typed features in T3 fix that. Rivers and biomes are still the old ones until T4 and T5.
+
+### T3: coastal features
+
+- `src/terrain/features.mjs`. Isthmus, peninsula and archipelago become extra masses, so they get the same warped, noisy coast as the continents.
+  - **isthmus**: a spine from `from` to `to` that swings sideways `bends` times. Its width is full at both ends, so it always joins the land, pinched in the middle, with one bulge. Defaults: 0.8–4 units, 3 bends.
+  - **peninsula**: a tapering tongue of land from `at` towards `direction`.
+  - **archipelago**: islands strung along a path, each a short spine with a seeded direction. Towards the old end of `ageGradient` (`north-old`, `east-old`...) they get smaller and more worn. `volcanic: true` puts a volcano on each young island.
+  - **bay**: carved out of the field after the masses, with a noisy rim.
+  - **lake**: a `lakes[]` ellipse.
+- The detail noise in map units is capped by the width of the mass (`half / 2.5`), so it cannot cut an isthmus in two.
+- New metric `isthmus` in `shape.mjs`, `n/a` until now. The land is cut across every half unit between the isthmus ends. The metric reports the widest/narrowest ratio and the inflections of the smoothed centre line, or where the sea cuts the isthmus.
+- **Measured**: game-world plan, isthmus 12.8× / 10 inflections (limit 3× / 2). The test plan joins two masses into one landmass with ratio ≥ 3.
+- Left: the circularity criterion still fails on islets under 1 u², which come from coastal noise (see the T2 calibration note).

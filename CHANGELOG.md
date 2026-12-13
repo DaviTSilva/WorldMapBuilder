@@ -7,6 +7,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ### Added
 - Terrain plan (`terrain` key, stage 4 of the review, [design](docs/design/terrain-first.md)): schema with masses, ranges, rivers, 10 typed features and climate, validated by `wmb check`; unknown feature types are errors.
 - `wmb terrain`: draws the land (heightmap, coast as its level curve, fractal and rotation-free noise) and the ranges from the terrain plan.
+- Terrain features: winding isthmus, peninsula, archipelago (age gradient, volcanic), bay and lake; new `isthmus` shape metric (width ratio and inflections).
 - Quality gate: `tests/quality-baseline.json` holds the examples' validator, label and shape numbers, and `npm test` fails when one gets worse. `npm run quality -- <world.json>` checks a (possibly private) world against the review's acceptance limits.
 - `wmb critique`: a vision model reviews the painted map (coasts, rivers, relief, forest, sea, biomes, painting defects) and writes `critique/critique.md`; `--apply` turns its geometry findings into a repair that is kept only if the world gets no worse. Every provider can now send images (`complete({ images })`).
 - `wmb import-base`: trace the coastline from an image (marching squares on a land/sea mask, no new dependency) and `wmb art --from-base` to paint from that image. Islands traced this way are polygons.
