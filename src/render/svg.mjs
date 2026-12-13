@@ -1,6 +1,8 @@
 // Small SVG helpers shared by the composer modules: escaping, number formatting, text styling, symbols.
 
-export { LANDMARK_KINDS, ROUTE_KINDS } from '../core/schema.mjs';
+import { smoothPathD, polyD, resample, pointAlong, pathLength } from '../core/geometry.mjs';
+
+export { LANDMARK_KINDS, ROUTE_KINDS, SEA_FEATURE_KINDS } from '../core/schema.mjs';
 
 export const SERIF = "'Cormorant Garamond','EB Garamond',Georgia,'Times New Roman',serif";
 export const SANS = "'Source Sans 3','Segoe UI',Helvetica,Arial,sans-serif";
@@ -120,6 +122,69 @@ export function routeStroke(kind, points) {
         line('stroke="#6b4423" stroke-width="0.14" stroke-dasharray="0.6 0.28"')
       );
   }
+}
+
+// ---- sea features ---------------------------------------------------------------------------------
+
+/** Patterns used by sea features: reef crosses and shoal stipple. */
+export const SEA_PATTERNS = [
+  '<pattern id="reefMarks" width="0.6" height="0.5" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><path d="M0.12,0.25 h0.26 M0.25,0.12 v0.26" stroke="#f6f3e8" stroke-width="0.07" stroke-linecap="round"/></pattern>',
+  '<pattern id="shoalDots" width="0.45" height="0.45" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="0.12" cy="0.12" r="0.055" fill="#f1e6c4"/><circle cx="0.34" cy="0.32" r="0.045" fill="#f1e6c4"/></pattern>',
+];
+
+/** Arrowheads along a current, every ~5 units, pointing downstream. */
+function currentArrows(path, k) {
+  const total = pathLength(path),
+    n = Math.max(1, Math.round(total / 5));
+  let out = '';
+  for (let i = 1; i <= n; i++) {
+    const { p, angle } = pointAlong(path, Math.min(0.97, (i - 0.4) / n));
+    const a = (angle * Math.PI) / 180,
+      s = 0.42 * k;
+    const wing = side => [
+      p[0] - s * Math.cos(a) + side * s * 0.6 * Math.sin(a),
+      p[1] - s * Math.sin(a) - side * s * 0.6 * Math.cos(a),
+    ];
+    const [l, r] = [wing(1), wing(-1)];
+    out += `<polyline points="${f2(l[0])},${f2(l[1])} ${f2(p[0])},${f2(p[1])} ${f2(r[0])},${f2(r[1])}" fill="none" stroke="#eef8fa" stroke-width="${f2(0.13 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return out;
+}
+
+/**
+ * One sea feature as map symbols (map units): reefs as crosses in a pale band, shoals as stipple with
+ * a dotted edge, currents as dashed flow lines with arrowheads, trenches as a band of dark water.
+ */
+export function seaFeatureSymbol(s, k = 1) {
+  if (s.type === 'reef' || s.type === 'shoal') {
+    const d = s.polygons.map(p => polyD(p)).join(' ');
+    return s.type === 'reef'
+      ? `<path d="${d}" fill-rule="evenodd" fill="#d9efe9" fill-opacity="0.35"/><path d="${d}" fill-rule="evenodd" fill="url(#reefMarks)"/>`
+      : `<path d="${d}" fill-rule="evenodd" fill="#e8dcb4" fill-opacity="0.22" stroke="#f1e6c4" stroke-opacity="0.85" stroke-width="${f2(0.08 * k)}" stroke-dasharray="0.12 0.2"/><path d="${d}" fill-rule="evenodd" fill="url(#shoalDots)"/>`;
+  }
+  const d = smoothPathD(s.path),
+    width = s.width ?? 1;
+  if (s.type === 'trench')
+    return `<path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.22" stroke-width="${f2(width * 1.5 * k)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.28" stroke-width="${f2(width * 0.6 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  // a wide current gets two parallel flow lines
+  const lines = width >= 1.5 ? [-0.35, 0.35] : [0];
+  return lines
+    .map(o => {
+      const path = o ? offsetPath(s.path, o * width) : s.path;
+      return `<path d="${smoothPathD(path)}" fill="none" stroke="#eef8fa" stroke-opacity="0.85" stroke-width="${f2(0.12 * k)}" stroke-dasharray="${f2(0.9 * k)} ${f2(0.45 * k)}" stroke-linecap="round"/>${currentArrows(path, k)}`;
+    })
+    .join('');
+}
+
+/** The path moved sideways by `o` units (left of the direction of travel for o < 0). */
+function offsetPath(path, o) {
+  const pts = resample(path, 0.5);
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)],
+      b = pts[Math.min(pts.length - 1, i + 1)];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] - ((b[1] - a[1]) / len) * o, p[1] + ((b[0] - a[0]) / len) * o];
+  });
 }
 
 /** Hatch pattern id for a political status, or null for sovereign nations. */

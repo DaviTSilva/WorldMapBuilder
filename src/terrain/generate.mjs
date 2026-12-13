@@ -1,8 +1,8 @@
 // Terrain plan -> world.json geometry. Deterministic for a given plan and seed.
 //
 // Owns land[], mountains[] (T2), lakes[] (T3; volcanoes[] too when an archipelago is volcanic) and
-// rivers[] when the plan lists rivers (T4), biomes[] when it has a climate (T5); sea features are
-// added by a later task
+// rivers[] when the plan lists rivers (T4), biomes[] when it has a climate (T5) and seaFeatures[]
+// (reefs, shoals, currents, trenches; T6)
 // (docs/design/terrain-first.md). Nations, cities, routes and labels are left untouched: territories
 // may extend past the coast, and autofix moves a city that ends up in the sea onto the nearest land.
 import { frameOf, normalize, seedOf } from '../core/schema.mjs';
@@ -12,6 +12,7 @@ import { heightField, fbm, massSpine } from './height.mjs';
 import { featureMasses, carveBays, featureLakes, featureVolcanoes } from './features.mjs';
 import { routeRivers, finishRivers, insideAny } from './rivers.mjs';
 import { generateBiomes } from './climate.mjs';
+import { generateSea } from './sea.mjs';
 
 /** Coastline detail: the same simplification as a traced base image. */
 const COAST = { minArea: 0.15, tolerance: 0.06 };
@@ -49,6 +50,9 @@ export function generateTerrain(world, { res = 4 } = {}) {
     w.rivers = finishRivers(field, routed, { seed, onLand: p => insideAny(polys, p) });
   }
   if (plan.climate) w.biomes = generateBiomes(field, plan, F, { seed, rivers: w.rivers });
+  const sea = generateSea(field, plan, w.land, seed);
+  w.seaFeatures = sea.seaFeatures;
+  warnings.push(...sea.warnings);
   if ((plan.features ?? []).some(f => f.type === 'archipelago' && f.volcanic))
     w.volcanoes = featureVolcanoes(plan, seed);
   return { world: w, field, warnings };

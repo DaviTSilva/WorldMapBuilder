@@ -15,6 +15,7 @@ import {
   STATUS,
   LANDMARK_KINDS,
   ROUTE_KINDS,
+  SEA_FEATURE_KINDS,
   isHex,
   frameOf,
   normalize,
@@ -243,6 +244,28 @@ export function validateWorld(world) {
       warn(
         `route "${r.name ?? i}": only ${(onLand * 100) | 0}% of its points are on land; use kind "sea" for sea lanes.`,
       );
+  }
+
+  // sea features: areas (reef, shoal) and lines (current, trench), all in the sea
+  for (const [i, s] of w.seaFeatures.entries()) {
+    const label = `seaFeatures[${i}] "${s.name ?? ''}"`;
+    if (!SEA_FEATURE_KINDS.includes(s.type)) {
+      error(`${label}: unknown type "${s.type}". Use: ${SEA_FEATURE_KINDS.join(', ')}.`);
+      continue;
+    }
+    const area = s.type === 'reef' || s.type === 'shoal';
+    const ok = area
+      ? Array.isArray(s.polygons) && s.polygons.length > 0 && s.polygons.every(p => okPoly(p))
+      : okPoly(s.path, 2) && s.path.every(inFrame);
+    if (!ok) {
+      error(
+        `${label}: ${area ? 'needs polygons (lists of >= 3 points)' : 'needs a path of >= 2 points inside the map'}.`,
+      );
+      continue;
+    }
+    const pts = area ? s.polygons.flat() : s.path;
+    const onLand = pts.filter(p => T.inLand(p)).length / pts.length;
+    if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
   }
 
   const emptiness = emptyLand(w, T, F);

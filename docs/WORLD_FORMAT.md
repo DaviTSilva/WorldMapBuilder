@@ -19,6 +19,7 @@ The contract between the analysis step (LLM) and everything downstream (validato
 | `cities[]` | `{id,name,x,y,capital,nation,side,sub?,reason}` | `side`: preferred label side; labels move automatically if they collide |
 | `passes[]` | `{name?,x,y}` | mountain-pass marker |
 | `landmarks[]` | `{name,kind,x,y,reason?}` | named point of interest with its own symbol. `kind`: `fort ruin temple mine battle monument oasis tower cave port other`. Only `battle`, `port` and `other` may sit in the sea |
+| `seaFeatures[]` | `{type,name?,polygons \| path,width?}` | what makes a coast hard to reach. `reef` and `shoal` are areas (`polygons`, a list of rings); `current` and `trench` are lines (`path`, `width`). Drawn in their own layer with legend rows; reefs and shoals are painted as shallow water, trenches as deep water. `wmb terrain` makes them from the plan's `reef_belt`, `shoal`, `current` and `trench` features |
 | `routes[]` | `{name?,kind,path,reason?}` | polyline. `kind`: `road trail rail` (mostly on land) or `sea` (shipping lane, mostly on water). Named routes get a label along the path |
 | `seas[]` | `{name,x,y,size,rotation}` | label in open water; `size` large/medium/small |
 | `regions[]` | `{name,x,y,rotation}` | label for an area on land (plains, desert…) |

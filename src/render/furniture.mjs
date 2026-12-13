@@ -13,7 +13,9 @@ import {
   hatchFor,
   routeStroke,
   landmarkSymbol,
+  seaFeatureSymbol,
   ROUTE_KINDS,
+  SEA_FEATURE_KINDS,
   LANDMARK_KINDS,
 } from './svg.mjs';
 
@@ -94,6 +96,54 @@ export function legend(layout, world, { corner, theme, t, hasBorders }) {
   );
   for (const kind of LANDMARK_KINDS.filter(k => landmarkKinds.has(k)))
     rows.push([t(kind), (x, y) => landmarkSymbol(kind, x, y, 1.1)]);
+  // sea features, each on a small swatch of sea
+  const seaKinds = new Set(world.seaFeatures.map(s => s.type));
+  const swatch = (x, y) =>
+    `<rect x="${x - 0.75}" y="${y - 0.38}" width="1.5" height="0.76" rx="0.1" fill="#2f5d7c"/>`;
+  const sample = {
+    reef: (x, y) => ({
+      type: 'reef',
+      polygons: [
+        [
+          [x - 0.7, y - 0.18],
+          [x + 0.7, y - 0.3],
+          [x + 0.7, y + 0.2],
+          [x - 0.7, y + 0.3],
+        ],
+      ],
+    }),
+    shoal: (x, y) => ({
+      type: 'shoal',
+      polygons: [
+        [
+          [x - 0.55, y],
+          [x - 0.2, y - 0.3],
+          [x + 0.45, y - 0.22],
+          [x + 0.6, y + 0.1],
+          [x, y + 0.32],
+        ],
+      ],
+    }),
+    current: (x, y) => ({
+      type: 'current',
+      width: 1,
+      path: [
+        [x - 0.7, y + 0.1],
+        [x, y - 0.1],
+        [x + 0.7, y + 0.05],
+      ],
+    }),
+    trench: (x, y) => ({
+      type: 'trench',
+      width: 0.5,
+      path: [
+        [x - 0.6, y],
+        [x + 0.6, y],
+      ],
+    }),
+  };
+  for (const kind of SEA_FEATURE_KINDS.filter(k => seaKinds.has(k)))
+    rows.push([t(kind), (x, y) => swatch(x, y) + seaFeatureSymbol(sample[kind](x, y), 0.6)]);
   if (world.passes.length) rows.push([t('pass'), (x, y) => passSymbol(x, y, 0.7)]);
   if (world.volcanoes.length) rows.push([t('volcano'), (x, y) => volcanoSymbol(x, y, 0.7)]);
   if (!rows.length) return '';

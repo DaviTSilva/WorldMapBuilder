@@ -59,6 +59,7 @@ src/
   core/                 no network, no knowledge of the stages
     schema.mjs          world.json contract, frame sizes, biome palette, schema text for the LLM
     geometry.mjs        pure 2-D geometry (point-in-polygon, roughening, border derivation...)
+    contour.mjs         grid components, majority filter, marching squares, ring smoothing
     project.mjs         project folder + state
     config.mjs          defaults < wmb.config.json < environment
     story.mjs           .md/.txt/.html/.docx -> text (dependency-free zip reader)
@@ -71,6 +72,14 @@ src/
     base-image.mjs      coastline traced from an image (wmb import-base)
     critique.mjs        vision critic of the painting + repair from its findings (wmb critique)
     prompts/*.md        system, digest, design, world, repair, critique, critique-repair
+  terrain/              terrain plan -> world.json geometry (wmb terrain, docs/design/terrain-first.md)
+    plan.mjs            plan schema and validation (masses, ranges, rivers, typed features, climate)
+    height.mjs          heightfield: warped distance fields + rotated fbm; ranges
+    features.mjs        isthmus, peninsula, archipelago, bay, lake, volcanoes
+    rivers.mjs          routing over the heightfield, meanders, deltas
+    climate.mjs         temperature, winds, rain shadow -> biomes
+    sea.mjs             reefs, shoals, currents, trenches -> seaFeatures[]
+    generate.mjs        runs the steps, keeps nations, cities and labels
   render/               world.json (+ painting) -> images
     sketch.mjs          sketch + guide
     relief.mjs          height field + hillshade

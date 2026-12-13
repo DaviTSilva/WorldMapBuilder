@@ -27,6 +27,7 @@
  *   regions: { name: string, x: number, y: number, rotation?: number }[],
  *   landmarks: { name?: string, x: number, y: number, kind?: string, side?: string, note?: string }[],
  *   routes: { name?: string, kind?: string, path: Point[] }[],
+ *   seaFeatures: { type: string, name?: string, polygons?: Point[][], path?: Point[], width?: number }[],
  *   borders: Point[][],
  * }} World
  *
@@ -90,6 +91,8 @@ export const LANDMARK_KINDS = [
 
 /** Route kinds: roads, trails and railways on land; sea lanes on water. */
 export const ROUTE_KINDS = ['road', 'trail', 'rail', 'sea'];
+/** Sea features (world.json seaFeatures[].type): areas (reef, shoal) and lines (current, trench). */
+export const SEA_FEATURE_KINDS = ['reef', 'shoal', 'current', 'trench'];
 
 /** Default seed for every deterministic random choice (coastline roughness, peaks, textures). */
 export const DEFAULT_SEED = 7;
@@ -123,6 +126,7 @@ export const SCHEMA_TEXT = `
   "regions": [ { "name": "string", "x": 0, "y": 0, "rotation": 0 } ],
   "landmarks": [ { "name": "string", "x": 0, "y": 0, "kind": "fort|ruin|temple|mine|battle|monument|oasis|tower|cave|port|other", "side": "right|left|above|below", "note": "why it matters in the story" } ],
   "routes": [ { "name": "string?", "kind": "road|trail|rail|sea", "path": [[x,y],...] } ],
+  "seaFeatures": [ { "type": "reef|shoal", "name": "string?", "polygons": [[[x,y],...]] }, { "type": "current|trench", "name": "string?", "path": [[x,y],...], "width": 1 } ],
   "rationale": "short markdown: the physical + political logic behind the map (plates, climate, rivers, borders)"
 }`.trim();
 
@@ -144,6 +148,7 @@ const LIST_KEYS = [
   'regions',
   'landmarks',
   'routes',
+  'seaFeatures',
   'borders',
 ];
 

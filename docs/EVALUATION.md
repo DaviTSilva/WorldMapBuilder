@@ -44,7 +44,7 @@ Progress since the baseline:
 | Canopy texture: crown clusters on a jittered grid, no fixed cap, darker tone for tropical forest | Canopy cover | vesper 22 % → 76 %, game map 14 % → 78 % |
 | Biome outlines domain-warped in the sketch | Rectangular biomes *as painted* | straight edges no longer reach the painter (the metric still measures `world.json`, so it keeps counting them) |
 
-Two criteria of the review cannot be measured yet because the schema has no word for the feature: sea hazards (reefs, shoals, currents), and digest features with no place in the schema. `wmb metrics` lists them as `n/a`. The isthmus and delta criteria are measured on worlds with a terrain plan: width ratio and inflections of an `isthmus`, channels and largest river island of a `delta`.
+One criterion of the review cannot be measured yet: digest features with no place in the schema. `wmb metrics` lists it as `n/a`. Sea hazards are measured since `seaFeatures[]` exists: every reef, shoal, current or trench the terrain plan asks for must be drawn (each kind gets a legend row). Without a plan, drawn sea features pass, and a world with none is `n/a`: the map cannot know whether the story isolates a place. The isthmus and delta criteria are measured on worlds with a terrain plan: width ratio and inflections of an `isthmus`, channels and largest river island of a `delta`.
 
 ### Quality gate (`npm run quality`, checked by `npm test` in CI)
 
