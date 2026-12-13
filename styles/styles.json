@@ -1,7 +1,7 @@
 {
-  "_doc": "Painter presets. Geography always comes from the sketch + guide; a style only decides how it is painted. 'theme' tells the SVG composer which label colours read well on that art.",
+  "_doc": "Painter presets. Geography always comes from the sketch + guide; a style only decides how it is painted. An optional per-style 'negative' is appended to common.negative. 'theme' tells the SVG composer which label colours read well on that art.",
   "common": {
-    "negative": "text, letters, words, labels, numbers, writing, handwriting, calligraphy, annotations, inscriptions, captions, typography, scribbles, signs, symbols, runes, watermark, signature, logo, grid, graticule, frame, border, compass rose, legend, cartouche, scale bar, cities, buildings, towns, roads, people, ships, boats, sea monsters, dragons, cartoon, flat vector, childish, clipart, 3d render, photo, satellite image, hdr, oversaturated, neon, glow, bloom, blurry, jpeg artifacts, deformed coastline, random mountains in flat areas, mountains in the desert, mountains in the sea, contour lines, topographic lines, lime green, neon green, saturated green, solid flat color",
+    "negative": "text, letters, words, labels, numbers, writing, handwriting, calligraphy, annotations, inscriptions, captions, typography, scribbles, signs, symbols, runes, watermark, signature, logo, grid, graticule, frame, border, compass rose, legend, cartouche, scale bar, cities, buildings, towns, roads, people, ships, boats, sea monsters, dragons, cartoon, flat vector, childish, clipart, 3d render, photo, satellite image, hdr, oversaturated, neon, glow, bloom, blurry, jpeg artifacts, deformed coastline, random mountains in flat areas, mountains in the desert, mountains in the sea, contour lines, topographic lines, lime green, neon green, solid flat color",
     "sampler": "dpmpp_2m",
     "scheduler": "karras"
   },

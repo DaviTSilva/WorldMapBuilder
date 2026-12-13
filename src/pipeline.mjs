@@ -123,6 +123,7 @@ export function artOptions(o) {
     endPercent: numberOrUndefined(o.end),
     fromBase: o['from-base'] ? true : undefined,
     depthStrength: numberOrUndefined(o['depth-strength']),
+    regionStrength: numberOrUndefined(o['region-strength']),
   };
   return Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined));
 }

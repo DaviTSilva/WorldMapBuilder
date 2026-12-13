@@ -73,3 +73,40 @@ test('refine uses a weaker, shorter depth pass', () => {
   assert.equal(g.cond.inputs.strength, DEPTH.refineStrength);
   assert.equal(g.cond.inputs.end_percent, DEPTH.refineEnd);
 });
+
+test('regional prompts are masked and combined into the positive before ControlNet', () => {
+  const regions = [
+    { image: 'm0.png', text: 'rainforest' },
+    { image: 'm1.png', text: 'desert' },
+  ];
+  const g = draftGraph({ cfg, style, world, sketchName: 's', guideName: 'g', regions, seed: 1 });
+  assert.equal(g.rMask1.inputs.image, 'm1.png');
+  assert.deepEqual(g.rSet0.inputs.mask, ['rMask0', 0]);
+  assert.deepEqual(g.rComb0.inputs.conditioning_1, ['pos', 0]);
+  assert.deepEqual(g.rComb1.inputs.conditioning_1, ['rComb0', 0]);
+  assert.deepEqual(g.cn.inputs.positive, ['rComb1', 0]);
+  const off = draftGraph({
+    cfg,
+    style,
+    world,
+    sketchName: 's',
+    guideName: 'g',
+    regions,
+    seed: 1,
+    opts: { regionStrength: 0 },
+  });
+  assert.equal(off.rSet0, undefined);
+  assert.deepEqual(off.cn.inputs.positive, ['pos', 0]);
+});
+
+test('a style negative is appended to the common one', () => {
+  const g = draftGraph({
+    cfg,
+    style: { ...style, negative: 'pebbles' },
+    world,
+    sketchName: 's',
+    guideName: 'g',
+    seed: 1,
+  });
+  assert.equal(g.neg.inputs.text, 'text, pebbles');
+});

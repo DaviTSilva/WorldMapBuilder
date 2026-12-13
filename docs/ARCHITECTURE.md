@@ -41,6 +41,7 @@ projects/<name>/
   sketch/sketch.png|svg     2   colour layout with synthetic relief
   sketch/guide.png          2   white-on-black line art for ControlNet (lineart)
   sketch/depth.png          2   greyscale height for ControlNet (depth)
+  sketch/regions/           2   one soft mask per biome family + regions.json (prompt for each)
   art/draft-s<seed>.png     3   painted variants
   art/refined.png           4   upscaled + detailed chosen variant
   final/map.svg|png         5   labelled map (+ map-overlay-only.svg)
@@ -114,10 +115,11 @@ An image model paints what it is given, so the quality of the input decides the 
 - **Synthetic relief**: a height field from ranges, hills, volcanoes and value noise is hill-shaded from the north-west and multiplied into the sketch. This single step turns a flat, plastic result into painted shaded relief.
 - **guide.png**: coast, rivers and lakes as white lines on black, fed to ControlNet in lineart mode. (A Canny edge map of the coloured sketch picks up texture noise instead.) Peaks used to be drawn here too, as Λ outlines; lineart then forced the painter to reproduce rows of chevrons, so they were removed.
 - **depth.png**: the height field as greyscale (sea black, crests white), fed to a second ControlNet pass in depth mode. It says *where* the land is high and how it falls into foothills, without dictating how to draw it.
+- **regions/**: one blurred white-on-black mask per biome family that has its own prompt (`src/paint/regions.mjs`: rainforest, taiga, desert, ice, wetland; families under 1 % of the map are skipped) and `regions.json` with the text for each.
 
 ## 3–4. Paint and refine
 
-- SDXL img2img from the sketch (denoise 0.58–0.72 depending on the style) with **ControlNet Union ProMax in lineart mode** fed the guide (strength ~0.8 until 85–95 % of the steps), then the same model **in depth mode** fed the height map (strength 0.5, released at 60 % of the steps; `--depth-strength 0` turns it off). Low denoise keeps the biome colours and the relief lighting; ControlNet keeps every coastline and range in place.
+- SDXL img2img from the sketch (denoise 0.58–0.72 depending on the style) with **ControlNet Union ProMax in lineart mode** fed the guide (strength ~0.8 until 85–95 % of the steps), then the same model **in depth mode** fed the height map (strength 0.5, released at 60 % of the steps; `--depth-strength 0` turns it off). Before ControlNet, each region's text is encoded, masked with `ConditioningSetMask` (strength 0.8) and combined with the style prompt, so the painter gets "dense dark canopy" over the jungle and "dunes" over the desert instead of one averaged prompt (`--region-strength 0` turns it off). Low denoise keeps the biome colours and the relief lighting; ControlNet keeps every coastline and range in place.
 - Style prompts describe *"an imaginary continent seen from above, empty open sea, no writing"* and avoid the words *map / atlas / cartography*, which make SDXL scribble pseudo-text and sprinkle mountains everywhere.
 - All seeds are queued at once; ComfyUI runs them back to back, reusing loaded models and cached encodings.
 - Refine: lanczos ×1.5, tiled VAE, denoise 0.36 with the same guide — more detail, same composition, within 8 GB of VRAM.

@@ -3,7 +3,7 @@
 //   paintDrafts  N variants (one per seed), queued together so the GPU never idles between them
 //   refine       upscale + detail pass over the chosen variant
 //   chooseArt    record which variant the final map should use
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { Comfy } from './comfy.mjs';
 import { resolveStyle } from './styles.mjs';
 import { draftGraph, refineGraph } from './workflows.mjs';
@@ -26,6 +26,22 @@ const elapsed = since => ((Date.now() - since) / 1000).toFixed(0);
 async function uploadDepth(comfy, project) {
   const file = project.file('sketch', 'depth.png');
   return existsSync(file) ? comfy.upload(file, `wmb-${project.name}-depth.png`) : null;
+}
+
+/** Uploads the sketch's region masks (sketch/regions/) and returns [{ image, text }] for the graphs. */
+async function uploadRegions(comfy, project, opts) {
+  const list = project.file('sketch', 'regions', 'regions.json');
+  if (opts.regionStrength === 0 || !existsSync(list)) return [];
+  const regions = [];
+  for (const { id, text, file } of JSON.parse(readFileSync(list, 'utf8')))
+    regions.push({
+      text,
+      image: await comfy.upload(
+        project.file('sketch', 'regions', file),
+        `wmb-${project.name}-region-${id}.png`,
+      ),
+    });
+  return regions;
 }
 
 /** The base image stored by `wmb import-base`. */
@@ -75,6 +91,7 @@ export async function paintDrafts(
       `wmb-${project.name}-guide.png`,
     );
     const depthName = await uploadDepth(comfy, project);
+    const regions = await uploadRegions(comfy, project, opts);
     mkdirSync(project.file('art'), { recursive: true });
 
     // Queue every variant up front: ComfyUI runs them back to back and reuses the loaded models,
@@ -84,7 +101,18 @@ export async function paintDrafts(
       jobs.push({
         seed,
         id: await comfy.queue(
-          draftGraph({ cfg, style, world, sketchName, guideName, depthName, seed, extra, opts }),
+          draftGraph({
+            cfg,
+            style,
+            world,
+            sketchName,
+            guideName,
+            depthName,
+            regions,
+            seed,
+            extra,
+            opts,
+          }),
         ),
       });
 
@@ -124,6 +152,7 @@ export async function refine(project, { seed, scale = 1.5, opts = {}, say = cons
       `wmb-${project.name}-guide.png`,
     );
     const depthName = await uploadDepth(comfy, project);
+    const regions = await uploadRegions(comfy, project, opts);
     const since = Date.now();
     const graph = refineGraph({
       cfg,
@@ -132,6 +161,7 @@ export async function refine(project, { seed, scale = 1.5, opts = {}, say = cons
       draftName,
       guideName,
       depthName,
+      regions,
       seed: pick,
       extra: state.extra,
       scale,

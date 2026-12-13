@@ -7,6 +7,8 @@
 //               into rows of chevrons)
 //   depth.png   greyscale height for a second ControlNet in depth mode: where the mountains are and
 //               their form (spurs, valleys, foothills), without dictating how to draw them
+//   regions/    one soft mask per biome family (rainforest, desert, ice...) and regions.json with the
+//               prompt for each: the painter conditions each area on its own text (paint/regions.mjs)
 //
 // Everything is deterministic for a given world (seeded noise), so re-running never shifts the map.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -24,6 +26,7 @@ import {
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
 import { heightField, applyHillshade, depthPixels } from './relief.mjs';
+import { regionMasks } from '../paint/regions.mjs';
 
 const SEA = '#2d5b7e';
 const WATER = '#3b78b0';
@@ -274,7 +277,7 @@ function landMaskSvg(world) {
   return `${svgOpen(F)}<rect width="${F.W}" height="${F.H}" fill="#000"/><g fill="#fff">${landClipInner(land)}</g></svg>`;
 }
 
-/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false), guide.png and depth.png into `dir`. */
+/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false), guide.png, depth.png and regions/ into `dir`. */
 export function buildSketch(world, dir, { relief = true } = {}) {
   mkdirSync(dir, { recursive: true });
   const sketch = sketchSvg(world);
@@ -291,10 +294,18 @@ export function buildSketch(world, dir, { relief = true } = {}) {
     encodePng(field.PW, field.PH, depthPixels(world, field, mask.data)),
   );
   svgToPng(guideSvg(world), resolve(dir, 'guide.png'));
+  const regionDir = resolve(dir, 'regions');
+  mkdirSync(regionDir, { recursive: true });
+  const regions = regionMasks(world).map(({ id, text, svg }) => {
+    svgToPng(svg, resolve(regionDir, `${id}.png`));
+    return { id, text, file: `${id}.png` };
+  });
+  writeFileSync(resolve(regionDir, 'regions.json'), JSON.stringify(regions, null, 2));
   return {
     sketch: resolve(dir, 'sketch.png'),
     guide: resolve(dir, 'guide.png'),
     depth: resolve(dir, 'depth.png'),
+    regions: resolve(regionDir, 'regions.json'),
     svg: resolve(dir, 'sketch.svg'),
   };
 }
