@@ -23,6 +23,18 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#source-layout). In short: `src/c
 - Analysis/prompt changes: include the before/after of `npm run eval`.
 - Formatting is Prettier's; don't hand-format.
 
+## Branches and pull requests
+
+The project follows a light git flow:
+
+| Branch | Purpose |
+|---|---|
+| `main` | Released, tested code. Only updated by a PR from `develop`, after the whole set of changes has been tested together. |
+| `develop` | Integration branch. Every change lands here first. |
+| `feat/…`, `fix/…`, `docs/…`, `ci/…` | One branch per change, cut from `develop`, merged back into `develop` by PR after review. |
+
+CI runs on every PR to `develop` or `main` and on every push to them. When a change depends on another that is still in review, branch from that one and say so in the PR description.
+
 ## Commit messages
 
 Imperative, short subject (`render: curve nation labels along medial axis`), body explaining *why*.
