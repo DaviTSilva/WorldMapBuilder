@@ -51,6 +51,8 @@ test('climate: the lee of a range in the westerlies is drier (rain shadow)', () 
   const { field } = generateTerrain(world());
   const F = { W: 100, H: 56.25 };
   const { rain } = climateField(field, world().terrain, F, 3);
+  // the range is in the ridge field: it is what lifts the air (a shadowed variable once kept it at 0)
+  assert.ok(Math.max(...field.ridge) > 0.5, `ridge max ${Math.max(...field.ridge)}`);
   const mean = (x0, x1) => {
     let s = 0,
       n = 0;
