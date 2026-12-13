@@ -147,3 +147,4 @@ Each task appends what was done, what was measured and what is left.
 - Left:
   - Some belt edges still run roughly east-west for 10–20 units. That is plausible but recognisable.
   - The ranges of the plan are drawn as their straight spines (mountain symbols follow the spine). A plan with bent spines looks better, and T7 should ask the model for them.
+- **Fixed after review:** inside the ranges loop, the crest noise was named `ridge`, so it shadowed the `ridge` array, and the ranges' share of the height was never recorded. Every rain shadow measured above came from distance to the sea alone. A test now checks that the ridge field holds the ranges.
