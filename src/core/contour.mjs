@@ -67,9 +67,11 @@ export function majority(mask, w, h) {
  * Closed outlines of the land cells (marching squares on cell centres, sea assumed outside the grid).
  * A cell (x, y) has its centre at ((x + 0.5) * cell, (y + 0.5) * cell), so the outline of land that
  * reaches the edge of the grid runs exactly along the frame (0 or w * cell).
+ * With `field` (one value per cell, the outline being its 0 level), each outline point is placed where
+ * the field crosses 0 between the two cell centres instead of half way: smooth curves, no stair steps.
  * @returns {number[][][]} polygons in output units
  */
-export function marchingSquares(mask, w, h, cell = 1) {
+export function marchingSquares(mask, w, h, cell = 1, field = null) {
   const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : mask[y * w + x]);
   // edge midpoints, keyed by doubled integer coordinates so they can be matched exactly
   const key = (x2, y2) => `${x2},${y2}`;
@@ -106,6 +108,21 @@ export function marchingSquares(mask, w, h, cell = 1) {
         case 14: segment(bottom, left); break; // prettier-ignore
       }
     }
+  // where the field crosses 0 on the edge between the two cells an edge key sits between; edges
+  // that touch the outside of the grid stay at the midpoint, so land on the frame keeps exact edges
+  const crossing = (x2, y2) => {
+    const [ax, ay, bx, by] =
+      x2 % 2
+        ? [(x2 - 1) / 2, y2 / 2, (x2 + 1) / 2, y2 / 2]
+        : [x2 / 2, (y2 - 1) / 2, x2 / 2, (y2 + 1) / 2];
+    const mid = [((x2 + 1) / 2) * cell, ((y2 + 1) / 2) * cell];
+    const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
+    if (!inside(ax, ay) || !inside(bx, by)) return mid;
+    const fa = field[ay * w + ax],
+      fb = field[by * w + bx];
+    const t = fa === fb ? 0.5 : Math.min(0.95, Math.max(0.05, fa / (fa - fb)));
+    return [(ax + 0.5 + t * (bx - ax)) * cell, (ay + 0.5 + t * (by - ay)) * cell];
+  };
   const polygons = [];
   const seen = new Set();
   for (const startKey of next.keys()) {
@@ -116,7 +133,7 @@ export function marchingSquares(mask, w, h, cell = 1) {
       seen.add(k);
       const [x2, y2] = k.split(',').map(Number);
       // doubled index -> cell-centre coordinates: index i sits at (i + 0.5) * cell, edge at i/2
-      ring.push([((x2 + 1) / 2) * cell, ((y2 + 1) / 2) * cell]);
+      ring.push(field ? crossing(x2, y2) : [((x2 + 1) / 2) * cell, ((y2 + 1) / 2) * cell]);
       const to = next.get(k);
       k = to ? key(...to) : null;
     }
