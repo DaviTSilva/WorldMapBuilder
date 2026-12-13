@@ -6,10 +6,10 @@ The contract between the analysis step (LLM) and everything downstream (validato
 
 | Key | Type | Notes |
 |---|---|---|
-| `meta` | object | `title`, `subtitle`, `language` (`pt-BR`, `en`, …: also picks the legend language), `aspect`, `seed` (changes coastline roughness), `suggestedStyle`, `artDirection` (English hint added to the paint prompt), optional `tintOpacity` (0.18), `legendLabels` (override legend texts) |
+| `meta` | object | `base` (set by `wmb import-base`: the image the coast was traced from), `title`, `subtitle`, `language` (`pt-BR`, `en`, …: also picks the legend language), `aspect`, `seed` (changes coastline roughness), `suggestedStyle`, `artDirection` (English hint added to the paint prompt), optional `tintOpacity` (0.18), `legendLabels` (override legend texts) |
 | `frame` | object | free notes (`latTop`, `latBottom`, `windNote`) — documentation only |
-| `land[]` | `{id,name,polygon,roughness}` | landmass outlines, clockwise, simple. `roughness` 0.1 (smooth) … 0.35 (jagged) |
-| `islands[]` | `{x,y,r,name?}` | small discs |
+| `land[]` | `{id,name,polygon,roughness}` | landmass **and island** outlines, simple polygons. `roughness` 0.1 (smooth) … 0.35 (jagged); traced coasts (`wmb import-base`) use 0.06 because they already have their detail |
+| `islands[]` | `{x,y,r,name?}` | **legacy**: small discs. Still accepted, but they are painted as perfect circles and `wmb metrics` fails them; draw islands as small `land[]` polygons |
 | `biomes[]` | `{type,polygon}` | painted in order, clipped to land. Types: `grassland farmland temperate_forest boreal_forest tropical_forest savanna mediterranean semi_arid desert badlands wetland tundra ice highland salt_flat` |
 | `mountains[]` | `{name,path,width,snow,kind}` | `path` is a polyline along the crest; `kind`: `range` (high, jagged), `old` (low, rounded), `volcanic` |
 | `volcanoes[]` / `hills[]` | `{x,y}` / `{x,y,rx,ry}` | |
@@ -30,3 +30,14 @@ Validation (`wmb check`) catches: self-crossing polygons, land with no nation / 
 **Density.** The validator also reports `emptyLand`: the share of land farther than 9 units from any named feature (city, landmark, region label, lake, volcano, pass, or a river, mountain or route path). A map that reads as "empty" usually scores above 15 %. When one empty patch is large (no feature within ~12.6 units), `check` warns and says where, so you can add a landmark, a region or a road there.
 
 Minimal valid example: [`examples/vesper/world.json`](../examples/vesper/world.json) with its source story [`story.md`](../examples/vesper/story.md).
+
+## Coast from an image (`wmb import-base`)
+
+`wmb import-base <project> <image>` replaces `land[]` with the coastline of a PNG, JPEG or WebP that covers the whole map frame (a painting you approved, a scan, a sketch with a blue sea):
+
+1. the image is resampled to a grid (`--columns`, default 800; use about the image width for small islands);
+2. blue and teal pixels are water; water connected to the border is sea, enclosed water stays land (draw lakes in `lakes[]`);
+3. land specks under 0.08 units² are ignored, the rest is traced with marching squares, smoothed and simplified;
+4. each landmass keeps the name of the old landmass it covers; islands become small `land[]` polygons and `islands[]` is emptied.
+
+Everything else in `world.json` is kept, so the usual order is: import the base, then place or check nations, cities and rivers on top of it (`wmb check`). `wmb art --from-base` then paints from the base image itself instead of the sketch, with the guide still pinning the coast.

@@ -121,6 +121,7 @@ export function artOptions(o) {
     steps: numberOrUndefined(o.steps),
     cfg: numberOrUndefined(o.cfg),
     endPercent: numberOrUndefined(o.end),
+    fromBase: o['from-base'] ? true : undefined,
   };
   return Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined));
 }

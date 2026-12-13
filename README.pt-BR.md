@@ -57,6 +57,7 @@ O **[Guia de uso](docs/USER_GUIDE.md)** (em inglês) mostra uma execução compl
 node wmb.mjs build minha-historia.md --style dark-fantasy   # tudo de uma vez
 node wmb.mjs new meu-mundo biblia.md resumo.md lore/ --aspect 16:9   # vários arquivos ou pastas
 node wmb.mjs add meu-mundo capitulo-novo.md    # depois: a análise é refeita
+node wmb.mjs import-base meu-mundo base.png      # opcional: costa tirada de uma imagem aprovada
 node wmb.mjs analyze meu-mundo        # história → world.json validado
 node wmb.mjs sketch  meu-mundo
 node wmb.mjs art     meu-mundo --seeds 1,2,3,4
@@ -70,7 +71,7 @@ node wmb.mjs compose meu-mundo --width 4800
 - **Pipeline baseado em arquivos.** Cada etapa lê e grava em `projects/<nome>/`. Etapas concluídas são reaproveitadas, inclusive as chamadas ao LLM.
 - **Node ESM com uma única dependência de runtime** (`@resvg/resvg-js`). São cerca de 5.000 linhas legíveis, que incluem o servidor HTTP, o encoder PNG, o gerador de relevo, a geometria e o posicionamento de rótulos.
 - **Provedores intercambiáveis** atrás de uma única função `ask()`: Anthropic (com prompt caching), APIs compatíveis com OpenAI, Ollama, Claude Code e modo manual.
-- **31 testes offline**, entre eles o ciclo completo de análise contra um **LLM simulado** que responde com geometria propositalmente quebrada. O teste confirma o autofix, o reparo e a retomada sem chamadas novas ao modelo.
+- **33 testes offline**, entre eles o ciclo completo de análise contra um **LLM simulado** que responde com geometria propositalmente quebrada. O teste confirma o autofix, o reparo e a retomada sem chamadas novas ao modelo.
 - **Snapshots SHA-256** do esboço, guia, relevo e overlay detectam mudanças não intencionais na renderização.
 - **CI** com lint, formatação e testes em Ubuntu e Windows, nas versões 20 e 22 do Node.
 

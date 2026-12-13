@@ -6,7 +6,7 @@ SCHEMA:
 {{SCHEMA}}
 
 HARD RULES (a validator will check them and reject violations):
-- "land" polygons are the landmasses (25-60 vertices each, organic outlines). Tiny islands go in "islands" as discs {x,y,r}.
+- "land" polygons are the landmasses (25-60 vertices each, organic outlines). Islands are small "land" polygons too (6-15 vertices, elongated and irregular, never round). "islands" discs {x,y,r} are only accepted from old files: they are painted as perfect circles.
 - Every city must be on land (or on the coast) and inside its nation's polygon. Every river must start on land and end at the sea (slightly beyond the coast), in a lake, or exactly on the path of the river it flows into (tributaries). Lakes are on land. Ranges lie mostly on land.
 - "nations": polygons that TILE the land: no gaps, no overlaps over land. Neighbouring nations must reuse the EXACT SAME vertices along the shared border. Polygons may extend beyond the coast and to the frame edge (they are clipped to the land). Borders are derived automatically from shared edges: do not draw them.
 - Include EVERY named place from the story and the design: every city, river, lake, range, pass, sea, region. Use names exactly as in the story. "regions" are labels for areas on land (plains, deserts, forests); "seas" are labels placed in open water.

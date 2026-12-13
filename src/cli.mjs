@@ -20,9 +20,10 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb add <name> <story...>         add more documents to a project's story
   wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
   wmb check <name>                  validate world.json (geometry + consistency)
+  wmb import-base <name> <image> [--columns 800]   take the coastline from an image (PNG/JPEG/WebP covering the map)
   wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
-  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"]
+  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base]
   wmb pick <name> <seed>            choose which painted variant to use
   wmb refine <name> [--scale 1.5]   upscale + add detail to the chosen variant
   wmb compose <name> [--width 3840] [--no-embed]   final labelled SVG + PNG
@@ -170,6 +171,23 @@ const COMMANDS = {
     const report = validateWorld(openProject(name).world());
     printReport(report);
     process.exitCode = report.errors.length ? 1 : 0;
+  },
+
+  async 'import-base'([name, image], o) {
+    if (!name || !image) throw new Error('Usage: wmb import-base <name> <image>');
+    const project = openProject(name);
+    const { importBase, storeBase } = await import('./analysis/base-image.mjs');
+    const before = project.hasWorld()
+      ? project.world()
+      : { meta: { title: project.name, aspect: project.state().aspect || '16:9' }, land: [] };
+    const result = importBase(before, resolve(image), { columns: Number(o.columns) || 800 });
+    storeBase(project, resolve(image));
+    project.saveWorld(result.world);
+    say(
+      `Coastline imported: ${result.landmasses} landmass(es), ${result.islands} island(s)` +
+        `${result.dropped ? `, ${result.dropped} speck(s) ignored` : ''}.\n` +
+        `Next: wmb check ${project.name}   (nations must still cover the new land)`,
+    );
   },
 
   async metrics([name], o) {
