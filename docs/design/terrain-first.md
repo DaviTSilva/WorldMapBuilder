@@ -72,6 +72,7 @@ Each task is one branch and one PR, stacked in this order. A task is done when i
 | T7 | Model prompt for the plan, and schema coverage: every digest feature maps to a field, or it is reported | analysis asks for `terrain`; `meta.coverage` | schema-coverage criterion |
 | T8 | Drainage network and gallery forest; river `via` points | `stream` rivers; forest along rivers | review of the game map: forest must follow rivers |
 | T9 | Ocean and wind in the climate: wet windward coasts in the trades, cold and warm currents | `current.temperature`; warm/cold legend rows | review of the game map: coastal deserts and monsoon coasts of the story |
+| T11 | Curved ranges: every range bows and wanders between its planned ends | `ranges[].straight` | PO decision: ranges read as ruler lines |
 | T10 | Keep the coast: draw relief, rivers, streams, climate and sea features on an existing `land[]` | `terrain.coast: "keep"` | review of the game map: the approved coast must not be redrawn |
 
 The isthmus, delta, sea-hazard and schema-coverage metrics, `n/a` today, become measurable in T3, T4, T6 and T7.
@@ -234,3 +235,12 @@ Why: a map whose coast was already approved (imported from a painting, or drawn 
 - **Deltas.** A delta on a kept coast does not grow a lobe of land. Its fan opens the way the river flows over its last units, and a distributary must reach the sea near the river's own mouth. A channel that would cross a cape to another coast is dropped. When the kept mouth is an estuary (an inlet with islands, like the Amazon's), leave the delta out: the coast already shows it.
 - **Via points stay on the river.** The large-scale drift that keeps a long river from running straight now fades within 2.5 units of each `via` point. A city the story puts on the bank stays on it (≤ 0.5 u in the review map, it was 3 u off before). The meanders themselves are unchanged.
 - **Delta channels wind.** They swing around their heading instead of drifting off it, and they are at most 2.5 delta widths long.
+
+### T11: curved ranges
+
+Why: ranges came out as straight as their plan spines, and hand-written spines are nearly straight. Real ranges bow (island arcs, fold belts such as the Andes and the Alps) and wander. The PO asked for curvature everywhere unless something says a range must be straight.
+
+- **`curveSpine`** (`height.mjs`) bends each spine by one broad bow, up to 7 % of its length (at most 4 units), with a seeded side, plus a slower wander (up to 3 units, fading at the ends). Both are zero at the two ends, so a range still runs between the places the plan gives.
+- **It stays on land.** The bend is applied after the land is known. Where it would carry the crest into the sea (a narrow isthmus), it is halved until it fits.
+- **One spine for both.** The relief and rain shadows, and the mountain symbols on the map, use the same curved spine.
+- **`straight: true`** keeps the planned line, for a fault scarp or a rift wall.

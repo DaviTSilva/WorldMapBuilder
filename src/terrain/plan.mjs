@@ -47,7 +47,7 @@ export function terrainText() {
     .join('\n');
   return `"terrain": {
   "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5 } ],
-  "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true } ],
+  "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true, "straight": false } ],
   "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river name"?, "major": true } ],
   "features": [ { "type": "<type>", "name": "string?", ... } ],
   "climate":  { "latTop": 66, "latBottom": -5 },
@@ -111,6 +111,8 @@ export function validateTerrain(world) {
     path(label + '.spine', r.spine);
     if (r.height !== undefined && !(r.height > 0 && r.height <= 1))
       errors.push(`${label}.height: between 0 and 1.`);
+    if (r.straight !== undefined && typeof r.straight !== 'boolean')
+      errors.push(`${label}.straight: true or false.`);
   });
 
   const riverNames = new Set();
