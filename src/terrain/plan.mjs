@@ -23,7 +23,10 @@ export const FEATURE_TYPES = {
     doc: 'reefs around a mass (around) or along a path; distance, width, name',
   },
   shoal: { needs: ['at'], doc: 'shallow sandbank; size, name' },
-  current: { needs: ['path'], doc: 'sea current drawn as flow lines; name, width' },
+  current: {
+    needs: ['path'],
+    doc: 'sea current drawn as flow lines; name, width, temperature (cold: dries the coast it passes, warm: wets it)',
+  },
   trench: { needs: ['path'], doc: 'deep trench drawn as dark water; name, width' },
   biome: {
     needs: ['biome', 'at'],
@@ -139,6 +142,12 @@ export function validateTerrain(world) {
       );
     if (f.type === 'delta' && f.river && !riverNames.has(f.river))
       errors.push(`${label}: river "${f.river}" is not in terrain.rivers.`);
+    if (
+      f.type === 'current' &&
+      f.temperature !== undefined &&
+      !['cold', 'warm'].includes(f.temperature)
+    )
+      errors.push(`${label}: temperature is "cold" or "warm".`);
     if (f.type === 'reef_belt' && !f.around && !f.path)
       errors.push(`${label}: give "around" (a mass id) or a "path".`);
     if (f.around && !massIds.has(f.around))

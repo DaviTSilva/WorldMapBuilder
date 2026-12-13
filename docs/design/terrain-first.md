@@ -71,6 +71,7 @@ Each task is one branch and one PR, stacked in this order. A task is done when i
 | T6 | Sea features: shelf and depth in the sketch; `reef_belt`, `shoal`, `current`, `trench` in sketch, map and legend | `seaFeatures[]`, new layers and legend rows | sea-hazard criterion |
 | T7 | Model prompt for the plan, and schema coverage: every digest feature maps to a field, or it is reported | analysis asks for `terrain`; `meta.coverage` | schema-coverage criterion |
 | T8 | Drainage network and gallery forest; river `via` points | `stream` rivers; forest along rivers | review of the game map: forest must follow rivers |
+| T9 | Ocean and wind in the climate: wet windward coasts in the trades, cold and warm currents | `current.temperature`; warm/cold legend rows | review of the game map: coastal deserts and monsoon coasts of the story |
 
 The isthmus, delta, sea-hazard and schema-coverage metrics, `n/a` today, become measurable in T3, T4, T6 and T7.
 
@@ -214,3 +215,11 @@ Why: on the game world, a rainforest basin ("dense tropical forest, rivers as wi
   - It replaces the earlier "rivers add rain" rule, which was too weak to show.
 - **`via`** on plan rivers: points the river must pass, in order, such as a city on its bank or a confluence. The story often says this ("it passes the capital", "they meet below the old fort"). A via point in the sea is ignored, with a warning.
 - **The climate is computed once** and shared by the drainage and the biomes.
+
+### T9: ocean and wind in the climate
+
+Why: the story's geography explains its climates by the ocean. There is a coastal desert where a cold current runs along a coast, and a wet monsoon coast where a warm current does. Trade winds bring rain to a mountain wall facing them, and the land behind it is dry. The T5 climate knew none of this: every coast inside the subtropical belt came out dry, whichever way it faced.
+
+- **Trade-wind coasts.** Below 35°, in the trades, air fresh from the sea still rains on the windward coast: the belt factor rises by up to 45 % of what it lacks, scaled by the air's moisture. Inland the air dries out and the belt's dryness returns. Windward east coasts are wet (Brazil, Madagascar), while interiors and lee sides are dry (Sahara, Atacama).
+- **Currents** (`current` feature, `temperature: "cold" | "warm"`). Land within 5 units of a cold current loses up to 65 % of its rain and 3 °C, as in the Atacama and the Namib. A warm current adds up to 0.2 rain and 1.5 °C, as on Brazil's east coast and in Florida. Both fade with distance. Any other temperature value is a validation error.
+- **Map.** Warm currents are drawn in red and cold ones in blue, the atlas convention, each with its own legend row in five languages. Currents with no temperature keep the pale symbol and the generic row.

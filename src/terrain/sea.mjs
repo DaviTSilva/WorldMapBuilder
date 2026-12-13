@@ -45,6 +45,7 @@ export function generateSea(field, plan, land, seed) {
     if (type === 'current' || type === 'trench') {
       seaFeatures.push({
         ...base,
+        ...(type === 'current' && f.temperature ? { temperature: f.temperature } : {}),
         path: flowPath(f.path, s),
         width: f.width ?? (type === 'trench' ? 1.6 : 1),
       });

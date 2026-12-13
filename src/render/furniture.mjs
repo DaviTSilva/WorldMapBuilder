@@ -142,8 +142,26 @@ export function legend(layout, world, { corner, theme, t, hasBorders }) {
       ],
     }),
   };
-  for (const kind of SEA_FEATURE_KINDS.filter(k => seaKinds.has(k)))
-    rows.push([t(kind), (x, y) => swatch(x, y) + seaFeatureSymbol(sample[kind](x, y), 0.6)]);
+  for (const kind of SEA_FEATURE_KINDS.filter(k => seaKinds.has(k))) {
+    if (kind !== 'current') {
+      rows.push([t(kind), (x, y) => swatch(x, y) + seaFeatureSymbol(sample[kind](x, y), 0.6)]);
+      continue;
+    }
+    // warm and cold currents get their own rows (red and blue arrows)
+    const temps = new Set(
+      world.seaFeatures.filter(s => s.type === 'current').map(s => s.temperature),
+    );
+    for (const [temperature, key] of [
+      ['warm', 'currentWarm'],
+      ['cold', 'currentCold'],
+      [undefined, 'current'],
+    ])
+      if (temps.has(temperature))
+        rows.push([
+          t(key),
+          (x, y) => swatch(x, y) + seaFeatureSymbol({ ...sample.current(x, y), temperature }, 0.6),
+        ]);
+  }
   if (world.passes.length) rows.push([t('pass'), (x, y) => passSymbol(x, y, 0.7)]);
   if (world.volcanoes.length) rows.push([t('volcano'), (x, y) => volcanoSymbol(x, y, 0.7)]);
   if (!rows.length) return '';

@@ -7,6 +7,11 @@
 //                air climbs a slope: the lee of a range is dry (rain shadow)
 //   rain         moisture times the latitude belt: wet near the equator, dry at 20-30° (the deserts of
 //                the subtropical highs), wet again at 40-60°, dry near the poles
+//   trades       below 35°, fresh trade-wind air still rains on the windward coast: east coasts in
+//                the trades are wet (Brazil, Madagascar), interiors and lee sides dry (Sahara, Atacama)
+//   currents     `current` features with temperature "cold" dry and cool the coast they pass
+//                (coastal deserts with fog: Atacama, Namib); "warm" ones wet and warm it (monsoon
+//                coasts: Brazil's east coast, Florida)
 //   biome        Whittaker-style table of temperature and rain, plus highland and ice on high ground
 //                and wetland along the low course of major rivers; `biome` features of the plan force
 //                a type in an area (farmland around a capital, salt flats, badlands...)
@@ -16,7 +21,7 @@
 // The class grid is cleaned with a majority filter and traced like the coast, so biome edges follow
 // rain shadows, coasts and rivers instead of straight lines.
 import { components, marchingSquares, chaikin, simplifyRing } from '../core/contour.mjs';
-import { polyArea, dist } from '../core/geometry.mjs';
+import { polyArea, dist, distToPolyline } from '../core/geometry.mjs';
 import { fbm } from './height.mjs';
 
 /** Latitude belts of rainfall (Hadley, Ferrel and polar cells), linearly interpolated. */
@@ -81,16 +86,48 @@ export function climateField(field, plan, F, seed = 7) {
       // only ranges lift the air: the small bumps of the land noise would add up and dry everything
       const climb = x > 0 && x < w - 1 && land[prev] > 0 ? Math.max(0, ridge[i] - ridge[prev]) : 0;
       const orographic = Math.min(m, climb * 9); // a windward slope rains out the air that climbs it
-      rain[i] = belt(la) * (0.35 + 0.65 * m) + orographic * 2;
+      // the subtropical highs dry the air from above, but trade-wind air fresh from the sea still
+      // rains on the windward coast before it dries out inland
+      const b = Math.abs(la) < 35 && wind < 0 ? belt(la) + 0.45 * m * (1 - belt(la)) : belt(la);
+      rain[i] = b * (0.35 + 0.65 * m) + orographic * 2;
       m = Math.max(0, m * decay - orographic);
       temp[i] = tempAt(la) - 6.5 * km(elev[i]);
     }
   }
+  oceanCurrents(field, plan, temp, rain);
   // the sweep runs row by row, so a rain shadow would stop dead on the row where its range ends;
   // air spreads, so the rain is blurred over ~2.5 units (two box passes each way)
   const r = Math.max(1, Math.round(2.5 / cell));
   for (let pass = 0; pass < 2; pass++) boxBlur(rain, land, w, h, r);
   return { temp, rain, lat };
+}
+
+/**
+ * Coasts within 5 units of a current feature with a `temperature`: a cold one takes up to 65 % of
+ * the rain and 3 °C, a warm one adds up to 0.2 rain and 1.5 °C, fading with distance.
+ */
+function oceanCurrents(field, plan, temp, rain) {
+  const currents = (plan.features ?? []).filter(
+    f => f.type === 'current' && ['cold', 'warm'].includes(f.temperature) && f.path?.length > 1,
+  );
+  if (!currents.length) return;
+  const D = 5;
+  for (let i = 0; i < field.land.length; i++) {
+    if (field.land[i] <= 0) continue;
+    const p = field.point(i);
+    for (const f of currents) {
+      const d = distToPolyline(p, f.path);
+      if (d >= D) continue;
+      const near = 1 - d / D;
+      if (f.temperature === 'cold') {
+        rain[i] *= 1 - 0.65 * near;
+        temp[i] -= 3 * near;
+      } else {
+        rain[i] += 0.2 * near;
+        temp[i] += 1.5 * near;
+      }
+    }
+  }
 }
 
 /** Box blur of a land-only field, rows then columns; sea cells neither give nor take. */
