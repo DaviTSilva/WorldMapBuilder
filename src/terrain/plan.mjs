@@ -87,6 +87,12 @@ export function validateTerrain(world) {
     where(label + '.source', r.source);
     if (r.mouth !== undefined) where(label + '.mouth', r.mouth);
   });
+  (t.rivers ?? []).forEach((r, i) => {
+    if (r.into && !riverNames.has(r.into))
+      errors.push(
+        `terrain.rivers[${i}] "${r.name}": flows into "${r.into}", which is not in terrain.rivers.`,
+      );
+  });
 
   (t.features ?? []).forEach((f, i) => {
     const label = `terrain.features[${i}] (${f.type})`;

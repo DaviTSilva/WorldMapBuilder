@@ -1,7 +1,7 @@
 // Terrain plan -> world.json geometry. Deterministic for a given plan and seed.
 //
-// Owns land[], mountains[] (T2) and lakes[] (T3; volcanoes[] too when an archipelago is volcanic);
-// rivers, biomes and sea features are added by later tasks
+// Owns land[], mountains[] (T2), lakes[] (T3; volcanoes[] too when an archipelago is volcanic) and
+// rivers[] when the plan lists rivers (T4); biomes and sea features are added by later tasks
 // (docs/design/terrain-first.md). Nations, cities, routes and labels are left untouched: territories
 // may extend past the coast, and autofix moves a city that ends up in the sea onto the nearest land.
 import { frameOf, normalize, seedOf } from '../core/schema.mjs';
@@ -9,6 +9,7 @@ import { pointInPoly, polyArea, resample } from '../core/geometry.mjs';
 import { coastFromMask } from '../analysis/base-image.mjs';
 import { heightField, fbm, massSpine } from './height.mjs';
 import { featureMasses, carveBays, featureLakes, featureVolcanoes } from './features.mjs';
+import { routeRivers, finishRivers, insideAny } from './rivers.mjs';
 
 /** Coastline detail: the same simplification as a traced base image. */
 const COAST = { minArea: 0.15, tolerance: 0.06 };
@@ -31,6 +32,9 @@ export function generateTerrain(world, { res = 4 } = {}) {
     carve: f => carveBays(f, plan, seed),
   });
 
+  // rivers are routed before the coast is traced: a delta grows a lobe of land at its mouth
+  const { routed, warnings } = routeRivers(field, plan);
+
   const mask = new Uint8Array(field.w * field.h);
   for (let i = 0; i < mask.length; i++) mask[i] = field.land[i] > 0 ? 1 : 0;
   const { polygons } = coastFromMask(mask, field.w, field.h, F, { ...COAST, field: field.land });
@@ -38,9 +42,13 @@ export function generateTerrain(world, { res = 4 } = {}) {
   w.islands = [];
   w.mountains = rangesToMountains(plan.ranges ?? [], seed);
   w.lakes = featureLakes(plan, seed);
+  if (plan.rivers?.length) {
+    const polys = w.land.map(l => l.polygon);
+    w.rivers = finishRivers(field, routed, { seed, onLand: p => insideAny(polys, p) });
+  }
   if ((plan.features ?? []).some(f => f.type === 'archipelago' && f.volcanic))
     w.volcanoes = featureVolcanoes(plan, seed);
-  return { world: w, field };
+  return { world: w, field, warnings };
 }
 
 /** Each polygon takes the id and name of the mass whose spine it holds; the rest are islets. */

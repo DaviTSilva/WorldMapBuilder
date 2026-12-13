@@ -36,7 +36,8 @@ terrain plan ──► heightmap ──► coast (level curve) ──► rivers 
     { "id": "westland", "spine": [[14,29]], "width": 16 }            // one point: a round core, made irregular by noise
   ],
   "ranges": [ { "name": "Spine Range", "spine": [[62,1],[62,20]], "height": 0.9, "width": 3, "kind": "range", "snow": true } ],
-  "rivers": [ { "name": "Great River", "source": [50,38], "mouth": [86,44], "major": true } ],
+  "rivers": [ { "name": "Great River", "source": [50,38], "mouth": [96,44], "major": true },
+              { "name": "Sun River", "source": [76,53], "into": "Great River" } ],
   "features": [          // typed, so nothing the story names can fall through
     { "type": "isthmus",     "from": [46,23], "to": [50,36], "minWidth": 0.8, "maxWidth": 4, "bends": 2 },
     { "type": "bay",         "at": [70,30], "size": 4 },
@@ -108,3 +109,17 @@ Each task appends what was done, what was measured and what is left.
 - New metric `isthmus` in `shape.mjs`, `n/a` until now. The land is cut across every half unit between the isthmus ends. The metric reports the widest/narrowest ratio and the inflections of the smoothed centre line, or where the sea cuts the isthmus.
 - **Measured**: game-world plan, isthmus 12.8× / 10 inflections (limit 3× / 2). The test plan joins two masses into one landmass with ratio ≥ 3.
 - Left: the circularity criterion still fails on islets under 1 u², which come from coastal noise (see the T2 calibration note).
+
+### T4: rivers by flow, meanders and deltas
+
+- `src/terrain/rivers.mjs`.
+  - **Route.** Each river is the cheapest grid path from `source` to the sea, to the river named in `into` (a tributary, which ends exactly on its parent's line), or to a lake of the plan when `mouth` is inside one. Climbing costs 60 times a flat step and height itself only a little. An early cost charged absolute height, and rivers hugged the coast, which is the lowest land there is.
+  - **Mouth.** `mouth` is a wish, not a coordinate. The route aims at the coastal sea cell nearest to it, so a mouth written a little inland or offshore of the generated coast still works.
+  - **Shape.** The routed line is smoothed. It then wanders: lateral noise of up to ~3 units at a 9-unit scale, because a grid route is straighter than any river. Last come the meanders, whose wavelength (3–5 units) and amplitude change every few units and are larger on flat land, for major rivers and downstream. A swing that would leave the land is pulled back.
+  - **Sinuosity loop.** If a river longer than 6 units end to end comes out below 1.32, its meanders are drawn again with 25 % more amplitude, up to six times. The review's target is a parameter of the generator, not luck.
+  - **Mouth fix.** The traced coast is smoothed, so a mouth can sit just inside it. The river is carried to the nearest water in the direction closest to its flow.
+  - **Delta** (`delta` feature). Before the coast is traced, a lobe of land grows at the mouth and opens towards the open sea around it, so the river may arrive from any side. After tracing, the river forks 2 × width + 1 units upstream into `channels` distributaries that fan out over 100°. A channel that never reaches the sea is dropped. Distributaries are `rivers[]` with no name and `delta: <river>`.
+- `terrain.rivers[].into` must name a river of the plan (validation).
+- New metric `delta`: channels that reach the sea, plus the largest land area between two neighbouring channels.
+- **Measured**: game-world plan, 8 rivers, minimum sinuosity 1.33 (limit 1.3); main delta with 6 channels and an 8.0 u² island (limits 4 and 6). No river validation errors.
+- Left: the delta forks from a single point, like an asterisk. Real deltas fork again and again; recursive bifurcation would look better. The lobe is sometimes a blunt triangle.
