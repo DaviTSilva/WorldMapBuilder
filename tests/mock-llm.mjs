@@ -97,6 +97,9 @@ export function startMock({ terrain } = {}) {
       calls.push(stage);
       prompts.push(prompt);
       res.setHeader('content-type', 'application/json');
+      // one request per connection: between two stages the analysis can work longer than the
+      // server's keep-alive (5 s on a slow CI runner), and a reused socket closed meanwhile fails
+      res.setHeader('connection', 'close');
       res.end(JSON.stringify({ choices: [{ message: { content } }] }));
     });
   });
