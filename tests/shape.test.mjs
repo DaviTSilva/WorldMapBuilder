@@ -127,3 +127,28 @@ test('the shape report flags disc islands, straight rivers and rectangles, and m
   assert.ok(warnings.some(w => /perfect discs/.test(w)));
   assert.ok(warnings.some(w => /Ruler/.test(w)));
 });
+
+test('calibrated limits: islets under 2 u² are not measured; a coast with no axis bias passes', () => {
+  // a round islet of ~0.8 u² next to an elongated island
+  const ring = (cx, cy, rx, ry, n = 24) =>
+    Array.from({ length: n }, (_, k) => [
+      cx + rx * Math.cos((2 * Math.PI * k) / n),
+      cy + ry * Math.sin((2 * Math.PI * k) / n),
+    ]);
+  const world = {
+    meta: { aspect: '16:9' },
+    land: [
+      { id: 'islet', polygon: ring(20, 20, 0.5, 0.5) },
+      { id: 'long', polygon: ring(50, 30, 6, 1.5) },
+    ],
+  };
+  const by = (w, id) => shapeReport(w).metrics.find(m => m.id === id);
+  assert.equal(by(world, 'islandCircularity').ok, true, by(world, 'islandCircularity').value);
+  // a large round land (no island) has coast in every direction, with no axis bias
+  const round = {
+    meta: { aspect: '16:9' },
+    land: [{ id: 'round', polygon: ring(50, 28, 7, 7, 96) }],
+  };
+  const hv = by(round, 'coastAxisShare');
+  assert.ok(hv.ok, hv.value);
+});
