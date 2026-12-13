@@ -23,7 +23,7 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb import-base <name> <image> [--columns 800]   take the coastline from an image (PNG/JPEG/WebP covering the map)
   wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
-  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base] [--depth-strength .5] [--region-strength .8]
+  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base] [--depth-strength .5] [--region-strength 1.5]
   wmb pick <name> <seed>            choose which painted variant to use
   wmb refine <name> [--scale 1.5]   upscale + add detail to the chosen variant
   wmb compose <name> [--width 3840] [--no-embed]   final labelled SVG + PNG

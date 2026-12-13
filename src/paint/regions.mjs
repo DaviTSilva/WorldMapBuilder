@@ -28,7 +28,7 @@ export const REGION_PROMPTS = {
 };
 
 /** Weight of a regional prompt inside its mask (the global style prompt still applies everywhere). */
-export const REGION = { strength: 0.8 };
+export const REGION = { strength: 1.5 };
 
 /** Regions smaller than this share of the map get no prompt (too small to matter, costs a pass). */
 const MIN_SHARE = 0.01;
