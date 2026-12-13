@@ -36,8 +36,8 @@ Os números vêm do `npm run eval`, que o CI repete a cada push, e de execuçõe
 **Requisitos:** Node.js 20+, Git, ~25 GB livres e GPU NVIDIA com ≥ 8 GB de VRAM. Também dá para apontar `COMFY_URL` para um ComfyUI remoto. Sem GPU, todas as etapas menos a pintura funcionam, e o mapa usa o esboço sombreado como arte.
 
 ```bash
-git clone https://github.com/OWNER/worldmapbuilder.git
-cd worldmapbuilder
+git clone https://github.com/DaviTSilva/WorldMapBuilder.git
+cd WorldMapBuilder
 ./setup.sh                    # Windows: dois cliques em setup.cmd
 node wmb.mjs doctor           # verifica tudo e diz como corrigir o que falta
 node wmb.mjs studio           # interface web em http://127.0.0.1:8787

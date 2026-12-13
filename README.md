@@ -2,7 +2,7 @@
 
 **Drop in a story. Get a map.**
 
-[![CI](https://github.com/OWNER/worldmapbuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/worldmapbuilder/actions/workflows/ci.yml)
+[![CI](https://github.com/DaviTSilva/WorldMapBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/DaviTSilva/WorldMapBuilder/actions/workflows/ci.yml)
 ![Node ≥20](https://img.shields.io/badge/node-%E2%89%A520-339933)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -49,8 +49,8 @@ These numbers come from `npm run eval`, which CI reruns on every push, and from 
 **Requirements:** Node.js 20+, Git, ~25 GB of free disk, and an NVIDIA GPU with ≥ 8 GB of VRAM. You can also point `COMFY_URL` at a remote ComfyUI. Without a GPU, every stage except painting still works and the map uses the shaded-relief sketch as its art.
 
 ```bash
-git clone https://github.com/OWNER/worldmapbuilder.git
-cd worldmapbuilder
+git clone https://github.com/DaviTSilva/WorldMapBuilder.git
+cd WorldMapBuilder
 ./setup.sh                    # Windows: double-click setup.cmd
 node wmb.mjs doctor           # checks every dependency and tells you how to fix what is missing
 node wmb.mjs studio           # browser UI at http://127.0.0.1:8787
