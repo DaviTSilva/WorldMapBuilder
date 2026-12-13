@@ -27,6 +27,9 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb pick <name> <seed>            choose which painted variant to use
   wmb refine <name> [--scale 1.5]   upscale + add detail to the chosen variant
   wmb compose <name> [--width 3840] [--no-embed]   final labelled SVG + PNG
+  wmb critique <name> [--image f] [--reference f] [--saved] [--apply] [--proposed f]
+                                    a vision model reviews the painting; --apply sends its geometry
+                                    findings back as a repair (kept only if no worse)
 
 Utilities:
   wmb setup [--prefix dir] [--models-only] [--models-dir dir] [--fresh]   install ComfyUI + models
@@ -194,6 +197,41 @@ const COMMANDS = {
     const { shapeReport, formatShapeReport } = await import('./analysis/shape.mjs');
     const report = shapeReport(openProject(name).world());
     say(o.json ? JSON.stringify(report.metrics, null, 2) : formatShapeReport(report));
+  },
+
+  async critique([name], o) {
+    const project = openProject(name);
+    applyLlmFlags(project.cfg.llm, o);
+    const { critique, loadCritique, applyCritique, judgeProposal, formatCritique } =
+      await import('./analysis/critique.mjs');
+    const { ManualStep } = await import('./analysis/llm.mjs');
+    const { readFileSync } = await import('node:fs');
+    const manual = e => {
+      if (!(e instanceof ManualStep)) throw e;
+      say(
+        '\nNo vision model is configured, so this step is manual:\n' +
+          `  1. Open ${e.promptFile}\n` +
+          '  2. Paste it into a chat model that sees images, attaching the images it lists\n' +
+          `  3. Save the answer as ${e.answerFile}\n` +
+          `  4. Run: wmb critique ${project.name} ${e.answerFile.endsWith('critique.json') ? '--saved' : '--proposed ' + e.answerFile}`,
+      );
+    };
+    try {
+      if (o.proposed) {
+        const r = judgeProposal(project, JSON.parse(readFileSync(o.proposed, 'utf8')), { say });
+        say(r.reason);
+        return;
+      }
+      const result = o.saved
+        ? loadCritique(project)
+        : await critique(project, { image: o.image, reference: o.reference, say });
+      if (!result) throw new Error(`No saved critique. Run: wmb critique ${project.name}`);
+      say(formatCritique(result, o.image || 'painting'));
+      say(`Saved: ${project.file('critique', 'critique.md')}`);
+      if (o.apply) say((await applyCritique(project, result, { say })).reason);
+    } catch (e) {
+      manual(e);
+    }
   },
 
   async sketch([name]) {

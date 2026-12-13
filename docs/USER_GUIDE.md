@@ -121,9 +121,22 @@ node wmb.mjs art     ember-reach --seeds 1,2,3 --style classic-atlas
 node wmb.mjs pick    ember-reach 1          # 3 · choose a variant
 node wmb.mjs refine  ember-reach            # 4 · upscale + detail
 node wmb.mjs compose ember-reach            # 5 · final/map.svg, map.png, map-overlay-only.svg
+node wmb.mjs critique ember-reach           #   a vision model reviews the painting (critique/critique.md)
 ```
 
 You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. `new` and `build` accept any number of files and folders; folders are searched recursively for `.md`, `.txt`, `.docx` and `.html`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
+
+## Visual critique
+
+`wmb critique <name>` shows the painting to a model that can see images and asks why it does or does not look like a real place: coasts, rivers, relief, forest, sea, biomes and painting defects. It writes `critique/critique.md` (a table of findings, worst first) and `critique/critique.json`. It reviews `final/map.png` if there is one, else the chosen painting. `--image <file>` reviews any image, and `--reference <file>` adds an approved image for comparison.
+
+Each finding says what should change:
+
+- **world**: the geometry is wrong. `--apply` sends these findings back to the model as a repair. The answer is autofixed and validated, and it replaces `world.json` only if it has no more errors and meets no fewer shape criteria. The old file is kept as `world.before-critique.json`.
+- **paint**: the painter rendered good geometry badly. Try another seed, `--depth-strength` or `--region-strength`.
+- **compose**: labels, symbols or legend.
+
+Vision works with the Anthropic API, OpenAI-compatible APIs (choose a model that accepts images; for Ollama, a vision model such as `llava` or `qwen2.5vl`) and `claude-cli`. In manual mode the prompt file lists the images to attach; save the answer as `critique/critique.json` and run `wmb critique <name> --saved`.
 
 ## Manual mode: no API key
 

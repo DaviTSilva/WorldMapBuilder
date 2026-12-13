@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- `wmb critique`: a vision model reviews the painted map (coasts, rivers, relief, forest, sea, biomes, painting defects) and writes `critique/critique.md`; `--apply` turns its geometry findings into a repair that is kept only if the world gets no worse. Every provider can now send images (`complete({ images })`).
 - `wmb import-base`: trace the coastline from an image (marching squares on a land/sea mask, no new dependency) and `wmb art --from-base` to paint from that image. Islands traced this way are polygons.
 - Shape metrics (`wmb metrics`, `check` warnings, second `npm run eval` table): island circularity, axis-aligned and straight coast, river sinuosity, rectangular biomes, canopy cover.
 - Stories spread over many documents: `wmb new`/`build` take several files and folders, `wmb add` appends documents, and Studio accepts multi-file drops plus an *Add documents* button. Sources live in `projects/<name>/sources/`.
