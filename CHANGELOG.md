@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Shape metrics (`wmb metrics`, `check` warnings, second `npm run eval` table): island circularity, axis-aligned and straight coast, river sinuosity, rectangular biomes, canopy cover.
 - Stories spread over many documents: `wmb new`/`build` take several files and folders, `wmb add` appends documents, and Studio accepts multi-file drops plus an *Add documents* button. Sources live in `projects/<name>/sources/`.
 - `landmarks[]` (forts, ruins, temples, mines, battles, monuments, oases, towers, caves, ports) and `routes[]` (roads, trails, railways, sea lanes) in `world.json`, with symbols, path labels and legend rows.
 - Density metric `emptyLand` and a warning for large empty areas; prompts now ask for exhaustive extraction and a density check.
