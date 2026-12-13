@@ -10,6 +10,8 @@
 //   biome        Whittaker-style table of temperature and rain, plus highland and ice on high ground
 //                and wetland along the low course of major rivers; `biome` features of the plan force
 //                a type in an area (farmland around a capital, salt flats, badlands...)
+//   rivers       gallery forest: wherever it is warm and wet enough for trees, a band of forest follows
+//                every river and stream, so in a savanna the forest traces the drainage network
 //
 // The class grid is cleaned with a majority filter and traced like the coast, so biome edges follow
 // rain shadows, coasts and rivers instead of straight lines.
@@ -155,16 +157,16 @@ const TYPES = [
  * @param {object} field   height field (after deltas)
  * @param {object} plan    terrain plan
  * @param {object} F       frame
- * @param {{ seed: number, rivers?: object[] }} options  rivers: generated rivers (for wetlands)
+ * @param {{ seed: number, rivers?: object[], climate?: object }} options
+ *   rivers: generated rivers and streams (gallery forest, wetlands); climate: climateField() result
  * @returns {{ type: string, polygon: number[][] }[]}
  */
-export function generateBiomes(field, plan, F, { seed, rivers = [] }) {
+export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
   const { w, h, land, elev, cell, point } = field;
-  const { temp, rain, lat } = climateField(field, plan, F, seed);
+  const { temp, rain, lat } = climate ?? climateField(field, plan, F, seed);
   const jitter = fbm(seed + 6000, { octaves: 4, scale: 6 }); // edges are transitions, not lines
   // the snow line and the tree line are ragged too: a straight crest must not give a ruled ice strip
   const snow = fbm(seed + 6300, { octaves: 3, scale: 1.5 });
-  riverMoisture(field, rain, rivers);
   const cls = new Uint8Array(w * h).fill(255);
   for (let i = 0; i < w * h; i++) {
     if (land[i] <= 0) continue;
@@ -196,6 +198,8 @@ export function generateBiomes(field, plan, F, { seed, rivers = [] }) {
 
   const thin = Math.max(1, Math.round(0.8 / cell)); // strips under ~0.8 units across read as lines
   const clean = majority(majority(majority(dethin(cls, w, h, thin), w, h), w, h), w, h);
+  // after the cleanup, which would erase strips this narrow
+  galleryForest(field, clean, temp, rain, rivers, seed);
   const out = [];
   for (let t = 0; t < TYPES.length; t++) {
     const mask = new Uint8Array(w * h);
@@ -247,26 +251,43 @@ function dethin(cls, w, h, max) {
   return out;
 }
 
-/** Rivers water their banks: gallery forest along them, more along major rivers. */
-function riverMoisture(field, rain, rivers) {
-  const { w, h, cell } = field;
+/**
+ * Gallery forest: open land (grassland, savanna, semi-arid, mediterranean) along a river turns to
+ * forest where it is warm and wet enough for trees: tropical above 18 °C and rain 0.36, temperate
+ * above 4 °C and rain 0.28. Bands are ~1.5 units each side of a major river, 1 of a named river and
+ * 0.55 of a stream, with ragged edges. Deserts keep their rivers bare, as the Nile's banks are.
+ */
+function galleryForest(field, cls, temp, rain, rivers, seed) {
+  const { w, h, cell, land } = field;
+  const open = new Set(
+    ['grassland', 'savanna', 'semi_arid', 'mediterranean'].map(t => TYPES.indexOf(t)),
+  );
+  const tropical = TYPES.indexOf('tropical_forest'),
+    temperate = TYPES.indexOf('temperate_forest');
+  const edge = fbm(seed + 6400, { octaves: 2, scale: 2 });
   for (const r of rivers.filter(r => r.path?.length > 1)) {
-    const R = (r.major ? 2.2 : 1.2) / cell;
-    const R2 = R * R;
-    const seen = new Set();
-    for (const p of r.path) {
-      const cx = Math.floor(p[0] / cell),
-        cy = Math.floor(p[1] / cell);
-      for (let dy = -Math.ceil(R); dy <= R; dy++)
-        for (let dx = -Math.ceil(R); dx <= R; dx++) {
-          const x = cx + dx,
-            y = cy + dy;
-          if (x < 0 || y < 0 || x >= w || y >= h || dx * dx + dy * dy > R2) continue;
-          const i = y * w + x;
-          if (seen.has(i)) continue;
-          seen.add(i);
-          rain[i] += (r.major ? 0.22 : 0.12) * (1 - Math.sqrt(dx * dx + dy * dy) / R);
-        }
+    const R = r.major ? 1.5 : r.stream ? 0.55 : 1;
+    const reach = Math.ceil((R * 1.4) / cell);
+    for (let s = 0; s < r.path.length - 1; s++) {
+      const [a, b] = [r.path[s], r.path[s + 1]];
+      const steps = Math.ceil(dist(a, b) / cell) + 1;
+      for (let t = 0; t <= steps; t++) {
+        const p = [a[0] + ((b[0] - a[0]) * t) / steps, a[1] + ((b[1] - a[1]) * t) / steps];
+        const cx = Math.floor(p[0] / cell),
+          cy = Math.floor(p[1] / cell);
+        for (let dy = -reach; dy <= reach; dy++)
+          for (let dx = -reach; dx <= reach; dx++) {
+            const x = cx + dx,
+              y = cy + dy;
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const i = y * w + x;
+            if (land[i] <= 0 || !open.has(cls[i])) continue;
+            const q = field.point(i);
+            if (dist(q, p) > R * (1 + 0.35 * edge(q[0], q[1]))) continue;
+            if (temp[i] >= 18 && rain[i] >= 0.36) cls[i] = tropical;
+            else if (temp[i] >= 4 && temp[i] < 18 && rain[i] >= 0.28) cls[i] = temperate;
+          }
+      }
     }
   }
 }

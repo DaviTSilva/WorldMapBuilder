@@ -70,6 +70,7 @@ Each task is one branch and one PR, stacked in this order. A task is done when i
 | T5 | Biomes by climate (latitude, winds, rain shadow, distance to the sea, altitude) | `biomes[]` derived | rectangular biomes = 0 |
 | T6 | Sea features: shelf and depth in the sketch; `reef_belt`, `shoal`, `current`, `trench` in sketch, map and legend | `seaFeatures[]`, new layers and legend rows | sea-hazard criterion |
 | T7 | Model prompt for the plan, and schema coverage: every digest feature maps to a field, or it is reported | analysis asks for `terrain`; `meta.coverage` | schema-coverage criterion |
+| T8 | Drainage network and gallery forest; river `via` points | `stream` rivers; forest along rivers | review of the game map: forest must follow rivers |
 
 The isthmus, delta, sea-hazard and schema-coverage metrics, `n/a` today, become measurable in T3, T4, T6 and T7.
 
@@ -194,3 +195,22 @@ Each task appends what was done, what was measured and what is left.
   - The analysis has only run against the mock LLM. A real run with a strong model is needed to see how good its plans are. No API key is configured here, so it waits for the joint test.
   - The few-shot example (`examples/vesper`) has no terrain plan. A real plan in the example would teach the format better than the text.
   - Studio has no `--no-terrain` switch.
+
+### T8: drainage network, gallery forest and river `via` points
+
+Why: on the game world, a rainforest basin ("dense tropical forest, rivers as wide as seas", like the Amazon) came out as savanna along its main river, with the forest far from any water. A real basin has hundreds of branches, and the forest follows them. Part of the cause was the plan: its latitudes were not those of the story's frame. Part was the generator, which had only the named rivers, and gave the forest no link to them.
+
+- **Drainage** (`src/terrain/drainage.mjs`).
+  - Water flows downhill by priority flood, so pits in the noise drain too. It runs to the sea, a lake or any drawn river, and collects the rain of every cell it crosses.
+  - A stream is drawn where the collected rain passes a threshold (`DRAINAGE`: 9 units² × rain, at least 2.5 units long, at most 160). A wet basin gets a dense network and a desert almost none.
+  - Streams are traced from the highest head down. The longest one owns the trunk, and the others join it. Each one is meandered lightly and ends exactly on the sea, a lake, a river or another stream.
+  - Water bodies under 1 unit² are noise pits, not sea, so a stream never ends in one.
+  - Streams are `rivers[]` with no name and `stream: true`. They are drawn thinner in the sketch and the guide. `terrain.drainage: false` turns them off, and an object overrides the tuning.
+- **Gallery forest** (`climate.mjs`).
+  - After the biome cleanup, open land along every river and stream turns to forest where it is warm and wet enough for trees. Open land means grassland, savanna, semi-arid or mediterranean.
+  - The thresholds are tropical above 18 °C and rain 0.36, temperate above 4 °C and rain 0.28.
+  - Each band runs ~1.5 units either side of a major river, 1 of a named river and 0.55 of a stream, with ragged edges.
+  - Deserts keep bare banks, as the Nile does.
+  - It replaces the earlier "rivers add rain" rule, which was too weak to show.
+- **`via`** on plan rivers: points the river must pass, in order, such as a city on its bank or a confluence. The story often says this ("it passes the capital", "they meet below the old fort"). A via point in the sea is ignored, with a warning.
+- **The climate is computed once** and shared by the drainage and the biomes.

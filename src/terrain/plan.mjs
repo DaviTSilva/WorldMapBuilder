@@ -45,7 +45,7 @@ export function terrainText() {
   return `"terrain": {
   "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5 } ],
   "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true } ],
-  "rivers":   [ { "name": "string", "source": [x,y], "mouth": [x,y]?, "into": "parent river name"?, "major": true } ],
+  "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river name"?, "major": true } ],
   "features": [ { "type": "<type>", "name": "string?", ... } ],
   "climate":  { "latTop": 66, "latBottom": -5 }
 }
@@ -109,6 +109,10 @@ export function validateTerrain(world) {
     riverNames.add(r.name);
     where(label + '.source', r.source);
     if (r.mouth !== undefined) where(label + '.mouth', r.mouth);
+    if (r.via !== undefined) {
+      if (!Array.isArray(r.via)) errors.push(`${label}.via: a list of points [[x, y], ...].`);
+      else r.via.forEach((v, k) => where(`${label}.via[${k}]`, v));
+    }
   });
   (t.rivers ?? []).forEach((r, i) => {
     if (r.into && !riverNames.has(r.into))

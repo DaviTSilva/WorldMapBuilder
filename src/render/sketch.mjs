@@ -214,7 +214,7 @@ export function sketchSvg(world) {
   const rivers = w.rivers
     .map(
       r =>
-        `<path d="${smoothPathD(r.path)}" fill="none" stroke="${WATER}" stroke-width="${r.major ? 0.36 : 0.22}" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<path d="${smoothPathD(r.path)}" fill="none" stroke="${WATER}" stroke-width="${r.major ? 0.36 : r.stream ? 0.12 : 0.22}" stroke-linecap="round" stroke-linejoin="round"/>`,
     )
     .join('');
   const lakes = w.lakes
@@ -275,7 +275,7 @@ export function guideSvg(world, { lines = 0.17, peaks = false } = {}) {
           .join('')
       : ''
   }
-  ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * 0.8}"/>`).join('')}
+  ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * (r.stream ? 0.5 : 0.8)}"/>`).join('')}
   ${w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('')}
 </g></svg>`;
 }

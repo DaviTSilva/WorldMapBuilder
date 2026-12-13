@@ -293,8 +293,25 @@ export function routeRivers(field, plan) {
         isTarget = i => field.land[i] <= 0 && dist(field.point(i), sea) <= 1.5;
       }
     }
-    let path = route(field, r.source, isTarget);
-    if (!path && (r.mouth || parent)) path = route(field, r.source, i => field.land[i] <= 0);
+    // `via`: places the story says the river passes (a city on its bank, a confluence), in order
+    let start = r.source,
+      head = [];
+    for (const v of r.via ?? []) {
+      if (field.land[cellOf(field, v)] <= 0) {
+        warnings.push(`river "${r.name}": via point [${v}] is in the sea; it was ignored.`);
+        continue;
+      }
+      const leg = route(field, start, i => dist(field.point(i), v) <= 0.6);
+      if (!leg) {
+        warnings.push(`river "${r.name}": no way from [${start}] to its via point [${v}].`);
+        continue;
+      }
+      head = [...head, ...(head.length ? leg.slice(1) : leg)];
+      start = leg.at(-1);
+    }
+    let path = route(field, start, isTarget);
+    if (!path && (r.mouth || parent)) path = route(field, start, i => field.land[i] <= 0);
+    if (path && head.length) path = [...head, ...path.slice(1)];
     if (!path) {
       warnings.push(`river "${r.name}": no way to the sea from [${r.source}].`);
       continue;
@@ -383,7 +400,7 @@ export function finishRivers(field, routed, { seed, onLand }) {
  * The traced coast is smoothed, so the sea cell a river was routed to can sit just inside it: carry
  * the river on to the nearest water, in the direction closest to the one it was flowing in.
  */
-function reachSea(path, onLand) {
+export function reachSea(path, onLand) {
   if (path.length < 2 || !onLand(path.at(-1))) return path;
   const end = path.at(-1),
     from = path.at(-2);
@@ -402,7 +419,7 @@ function reachSea(path, onLand) {
 }
 
 /** The point of a path nearest to p (on its segments, not only its vertices). */
-function nearestPointOn(path, p) {
+export function nearestPointOn(path, p) {
   let best = path[0],
     bd = Infinity;
   for (let i = 0; i < path.length - 1; i++) {
