@@ -11,7 +11,8 @@ import { coastFromMask } from '../analysis/base-image.mjs';
 import { heightField, fbm, massSpine } from './height.mjs';
 import { featureMasses, carveBays, featureLakes, featureVolcanoes } from './features.mjs';
 import { routeRivers, finishRivers, insideAny } from './rivers.mjs';
-import { generateBiomes } from './climate.mjs';
+import { generateBiomes, climateField } from './climate.mjs';
+import { drainageNetwork } from './drainage.mjs';
 import { generateSea } from './sea.mjs';
 
 /** Coastline detail: the same simplification as a traced base image. */
@@ -49,7 +50,21 @@ export function generateTerrain(world, { res = 4 } = {}) {
     const polys = w.land.map(l => l.polygon);
     w.rivers = finishRivers(field, routed, { seed, onLand: p => insideAny(polys, p) });
   }
-  if (plan.climate) w.biomes = generateBiomes(field, plan, F, { seed, rivers: w.rivers });
+  const climate = plan.climate ? climateField(field, plan, F, seed) : null;
+  // the unnamed streams of every basin, denser where it rains more (plan.drainage: false to skip)
+  if (plan.rivers?.length && plan.drainage !== false) {
+    const polys = w.land.map(l => l.polygon);
+    w.rivers.push(
+      ...drainageNetwork(field, w.rivers, {
+        rain: climate?.rain,
+        lakes: w.lakes,
+        seed,
+        onLand: p => insideAny(polys, p),
+        ...(typeof plan.drainage === 'object' ? plan.drainage : {}),
+      }),
+    );
+  }
+  if (plan.climate) w.biomes = generateBiomes(field, plan, F, { seed, rivers: w.rivers, climate });
   const sea = generateSea(field, plan, w.land, seed);
   w.seaFeatures = sea.seaFeatures;
   warnings.push(...sea.warnings);

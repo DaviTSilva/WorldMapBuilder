@@ -13,7 +13,7 @@ The contract between the analysis step (LLM) and everything downstream (validato
 | `biomes[]` | `{type,polygon}` | painted in order, clipped to land. Types: `grassland farmland temperate_forest boreal_forest tropical_forest savanna mediterranean semi_arid desert badlands wetland tundra ice highland salt_flat` |
 | `mountains[]` | `{name,path,width,snow,kind}` | `path` is a polyline along the crest; `kind`: `range` (high, jagged), `old` (low, rounded), `volcanic` |
 | `volcanoes[]` / `hills[]` | `{x,y}` / `{x,y,rx,ry}` | |
-| `rivers[]` | `{name,path,major}` | `path` goes **source → mouth**; the mouth must end at the sea (just past the coast), in a lake, or exactly on the path of the river it flows into (a tributary) |
+| `rivers[]` | `{name,path,major,stream?}` | `path` goes **source → mouth**; the mouth must end at the sea (just past the coast), in a lake, or exactly on the path of the river it flows into (a tributary). `stream: true` marks the unnamed streams `wmb terrain` adds to every basin (drawn thinner) |
 | `lakes[]` | `{name,x,y,rx,ry,salt}` | ellipses |
 | `nations[]` | `{id,name,color,status,polygon,labelAt?}` | `status`: `sovereign protectorate colony disputed`. Territories **tile the land**: neighbours share the exact same vertices on their common border and may extend past the coast (clipped to land). Borders are **derived** from shared edges |
 | `cities[]` | `{id,name,x,y,capital,nation,side,sub?,reason}` | `side`: preferred label side; labels move automatically if they collide |
