@@ -1,12 +1,14 @@
 // Terrain plan -> world.json geometry. Deterministic for a given plan and seed.
 //
-// Owns land[] and mountains[] (T2); rivers, lakes, biomes and sea features are added by later tasks
+// Owns land[], mountains[] (T2) and lakes[] (T3; volcanoes[] too when an archipelago is volcanic);
+// rivers, biomes and sea features are added by later tasks
 // (docs/design/terrain-first.md). Nations, cities, routes and labels are left untouched: territories
 // may extend past the coast, and autofix moves a city that ends up in the sea onto the nearest land.
 import { frameOf, normalize, seedOf } from '../core/schema.mjs';
 import { pointInPoly, polyArea, resample } from '../core/geometry.mjs';
 import { coastFromMask } from '../analysis/base-image.mjs';
 import { heightField, fbm, massSpine } from './height.mjs';
+import { featureMasses, carveBays, featureLakes, featureVolcanoes } from './features.mjs';
 
 /** Coastline detail: the same simplification as a traced base image. */
 const COAST = { minArea: 0.15, tolerance: 0.06 };
@@ -21,14 +23,23 @@ export function generateTerrain(world, { res = 4 } = {}) {
   if (!w.terrain) throw new Error('This world has no terrain plan (the "terrain" key).');
   const F = frameOf(w);
   const seed = seedOf(w);
-  const field = heightField(w.terrain, F, { res, seed });
+  const plan = w.terrain;
+  const field = heightField(plan, F, {
+    res,
+    seed,
+    extra: featureMasses(plan, seed),
+    carve: f => carveBays(f, plan, seed),
+  });
 
   const mask = new Uint8Array(field.w * field.h);
   for (let i = 0; i < mask.length; i++) mask[i] = field.land[i] > 0 ? 1 : 0;
   const { polygons } = coastFromMask(mask, field.w, field.h, F, { ...COAST, field: field.land });
   w.land = nameLand(polygons, w.terrain.masses, seed);
   w.islands = [];
-  w.mountains = rangesToMountains(w.terrain.ranges ?? [], seed);
+  w.mountains = rangesToMountains(plan.ranges ?? [], seed);
+  w.lakes = featureLakes(plan, seed);
+  if ((plan.features ?? []).some(f => f.type === 'archipelago' && f.volcanic))
+    w.volcanoes = featureVolcanoes(plan, seed);
   return { world: w, field };
 }
 

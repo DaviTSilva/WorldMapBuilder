@@ -77,12 +77,14 @@ const widthAt = (mass, spine, seg, u) => {
 /**
  * @param {object} plan  world.terrain
  * @param {{ W: number, H: number }} F  frame
- * @param {{ res?: number, seed?: number }} [options]  res = cells per map unit
+ * @param {{ res?: number, seed?: number, extra?: object[], carve?: (field: object) => void }} [options]
+ *   res = cells per map unit; extra = more masses (features); carve = edits the land field before
+ *   the ranges are added (bays)
  * @returns {{ w: number, h: number, cell: number, land: Float32Array, elev: Float32Array,
  *   point: (i: number) => [number, number] }}
  *   `land` is the field whose 0 level is the coast; `elev` is the height on land (0..1+).
  */
-export function heightField(plan, F, { res = 4, seed = 7 } = {}) {
+export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve } = {}) {
   const w = Math.round(F.W * res),
     h = Math.round(F.H * res),
     cell = F.W / w;
@@ -90,7 +92,7 @@ export function heightField(plan, F, { res = 4, seed = 7 } = {}) {
   const elev = new Float32Array(w * h);
   const point = i => [((i % w) + 0.5) * cell, (Math.floor(i / w) + 0.5) * cell];
 
-  const masses = plan.masses.map((m, k) => {
+  const masses = [...plan.masses, ...extra].map((m, k) => {
     const rough = m.rough ?? 0.5;
     return {
       m,
@@ -112,13 +114,16 @@ export function heightField(plan, F, { res = 4, seed = 7 } = {}) {
       const half = widthAt(m, spine, near.seg, near.u) / 2;
       if (near.d > half * 2.2) continue; // far outside: noise cannot reach the coast from here
       // detail is in map units (coves and headlands of 1-3 units whatever the size of the mass)
-      const d = near.d + (1.8 + 3 * rough) * detail(x, y);
+      // ...but never more than a share of a narrow mass, or it would cut an isthmus in two
+      const d = near.d + (1.8 + 3 * rough) * Math.min(1, half / 2.5) * detail(x, y);
       const v = 1 - d / half + (0.25 + 0.45 * rough) * noise(x, y);
       if (v > best) best = v;
     }
     land[i] = best;
     elev[i] = Math.max(0, best) * 0.35;
   }
+
+  carve?.({ w, h, cell, land, point });
 
   // ranges: ridged height along the spine, highest at the crest
   (plan.ranges ?? []).forEach((r, k) => {
