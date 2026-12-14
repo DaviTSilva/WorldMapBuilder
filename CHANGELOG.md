@@ -4,6 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- Reef belts take a `channel` (the path of one navigable passage, `channelWidth`) and `gaps: false` (no other passages), for a coast that has a single way in.
+- Autofix joins route ends to the place they stop short of: an end within 2.5 units of a city or landmark is moved onto it (under 1 unit) or given a last leg, keeping the drawn course. Ends at the map edge are left alone.
+- Validation warns about a volcano drawn on a named city or landmark (two symbols on one place).
+
+### Changed
+- Trenches are drawn as a soft gradient on the map and in the sketch: stacked faint strokes that fade to the sides and towards both ends, instead of a dark band with round caps.
+
 ## [0.2.0] — 2026-12-13
 
 ### Added

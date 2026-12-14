@@ -20,7 +20,7 @@ export const FEATURE_TYPES = {
   delta: { needs: ['river'], doc: 'river mouth split into channels; channels, width' },
   reef_belt: {
     needs: [],
-    doc: 'reefs around a mass (around) or along a path; distance, width, name',
+    doc: 'reefs around a mass (around) or along a path; distance, width, name; channel (path of the one passage, channelWidth) and gaps: false for an unbroken belt',
   },
   shoal: { needs: ['at'], doc: 'shallow sandbank; size, name' },
   current: {
@@ -160,6 +160,8 @@ export function validateTerrain(world) {
       errors.push(`${label}: temperature is "cold" or "warm".`);
     if (f.type === 'reef_belt' && !f.around && !f.path)
       errors.push(`${label}: give "around" (a mass id) or a "path".`);
+    if (f.channel !== undefined && !isPath(f.channel))
+      errors.push(`${label}: "channel" is a path of >= 2 points [x, y].`);
     if (f.around && !massIds.has(f.around) && !(keep && landIds.has(f.around)))
       errors.push(`${label}: "around" names no mass ("${f.around}").`);
   });

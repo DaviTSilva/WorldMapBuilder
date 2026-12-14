@@ -23,6 +23,8 @@ import {
 import { shapeReport } from './shape.mjs';
 import { validateTerrain } from '../terrain/plan.mjs';
 
+const VOLCANO_ON_PLACE = 0.6; // a volcano closer than this to a named place hides its symbol
+
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
   const w = normalize(world);
@@ -229,6 +231,16 @@ export function validateWorld(world) {
     const atSea = !T.inLand([l.x, l.y]) && T.coastDist([l.x, l.y]) > 0.6;
     if (atSea && !['battle', 'port', 'other'].includes(l.kind))
       warn(`landmark "${l.name}" at (${l.x},${l.y}) is in the sea.`);
+  }
+  // a volcano drawn on a town or a landmark reads as one place with two symbols
+  for (const v of w.volcanoes) {
+    const place = [...w.cities, ...w.landmarks].find(
+      p => p.name && Math.hypot(p.x - v.x, p.y - v.y) < VOLCANO_ON_PLACE,
+    );
+    if (place)
+      warn(
+        `volcano at (${v.x},${v.y}) sits on "${place.name}": the map draws both symbols on one spot. Drop the volcano, or give the place a landmark kind (mine, ruin...) if that is what it is.`,
+      );
   }
   for (const [i, r] of w.routes.entries()) {
     if (!okPoly(r.path, 2) || !r.path.every(inFrame)) {

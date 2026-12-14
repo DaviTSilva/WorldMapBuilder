@@ -165,10 +165,8 @@ export function seaFeatureSymbol(s, k = 1) {
       ? `<path d="${d}" fill-rule="evenodd" fill="#d9efe9" fill-opacity="0.35"/><path d="${d}" fill-rule="evenodd" fill="url(#reefMarks)"/>`
       : `<path d="${d}" fill-rule="evenodd" fill="#e8dcb4" fill-opacity="0.22" stroke="#f1e6c4" stroke-opacity="0.85" stroke-width="${f2(0.08 * k)}" stroke-dasharray="0.12 0.2"/><path d="${d}" fill-rule="evenodd" fill="url(#shoalDots)"/>`;
   }
-  const d = smoothPathD(s.path),
-    width = s.width ?? 1;
-  if (s.type === 'trench')
-    return `<path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.22" stroke-width="${f2(width * 1.5 * k)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.28" stroke-width="${f2(width * 0.6 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const width = s.width ?? 1;
+  if (s.type === 'trench') return softTrench(s.path, width * k, '#06182a', 0.07);
   // a wide current gets two parallel flow lines
   const lines = width >= 1.5 ? [-0.35, 0.35] : [0];
   const ink = CURRENT_INK[s.temperature] ?? '#eef8fa';
@@ -176,6 +174,22 @@ export function seaFeatureSymbol(s, k = 1) {
     .map(o => {
       const path = o ? offsetPath(s.path, o * width) : s.path;
       return `<path d="${smoothPathD(path)}" fill="none" stroke="${ink}" stroke-opacity="0.85" stroke-width="${f2(0.12 * k)}" stroke-dasharray="${f2(0.9 * k)} ${f2(0.45 * k)}" stroke-linecap="round"/>${currentArrows(path, k, ink)}`;
+    })
+    .join('');
+}
+
+/**
+ * A trench is depth, not an object: stacked strokes, wide and faint outside, narrow inside, each one
+ * shorter than the last, so the dark water fades out to the sides and towards both ends.
+ */
+export function softTrench(path, width, ink, alpha) {
+  const pts = resample(path, 0.25);
+  return [2.4, 1.9, 1.45, 1.05, 0.7, 0.4]
+    .map((w, j) => {
+      const cut = Math.floor(pts.length * 0.07 * j);
+      const part = pts.slice(cut, pts.length - cut);
+      if (part.length < 2) return '';
+      return `<path d="${smoothPathD(part)}" fill="none" stroke="${ink}" stroke-opacity="${alpha}" stroke-width="${f2(width * w)}" stroke-linecap="round" stroke-linejoin="round"/>`;
     })
     .join('');
 }

@@ -2,11 +2,15 @@
 // Small numeric slips (a vertex 0.2 units off, a port city a hair offshore) are common in LLM output;
 // fixing them in code is free, instant and exact, and leaves the model only the problems that need judgement.
 import { dist, pointInPoly } from '../core/geometry.mjs';
-import { normalize } from '../core/schema.mjs';
+import { frameOf, normalize } from '../core/schema.mjs';
 import { makeLandTest } from './validate.mjs';
 
 const SNAP_DISTANCE = 0.35; // nation vertices closer than this are treated as the same border point
 const MAX_CITY_NUDGE = 3; // how far (map units) a city in the sea may be moved onto land
+const ROUTE_END_OK = 0.3; // a route end this close to a place already reaches it
+const ROUTE_SNAP = 2.5; // a route end this close to a place is meant to reach it
+const ROUTE_MOVE = 1; // closer than this the end point moves; farther, a last leg is added
+const EDGE = 1; // a route end this close to the map edge leaves the map on purpose
 
 /** @returns {{ world: import('../core/schema.mjs').World, notes: string[] }} */
 export function autofix(input) {
@@ -17,6 +21,8 @@ export function autofix(input) {
   if (snapped) notes.push(`snapped ${snapped} nation vertices to shared coordinates`);
 
   for (const city of moveCitiesOntoLand(world)) notes.push(`moved city "${city}" onto land`);
+
+  for (const r of snapRouteEnds(world)) notes.push(`joined the end of route "${r}" to its place`);
 
   for (const n of world.nations) if (!n.status) n.status = 'sovereign';
   for (const c of world.cities) if (!c.id) c.id = c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -66,4 +72,43 @@ function moveCitiesOntoLand(world) {
     }
   }
   return moved;
+}
+
+/**
+ * A route that stops short of a city or a landmark reads as going nowhere. Each end within ROUTE_SNAP
+ * of a named place is joined to it: moved onto it when close, or given a last leg when farther, so
+ * the drawn course is kept. Ends at the map edge (routes that leave the map) are left alone.
+ * @returns {string[]} the routes that changed
+ */
+export function snapRouteEnds(world) {
+  const F = frameOf(world);
+  const places = [...world.cities, ...world.landmarks].filter(
+    p => p.name && Number.isFinite(p.x) && Number.isFinite(p.y),
+  );
+  const changed = [];
+  for (const [i, r] of world.routes.entries()) {
+    if (!Array.isArray(r.path) || r.path.length < 2) continue;
+    let moved = false,
+      first = null;
+    for (const head of [true, false]) {
+      const end = head ? 0 : r.path.length - 1;
+      const p = r.path[end];
+      if (p[0] < EDGE || p[1] < EDGE || p[0] > F.W - EDGE || p[1] > F.H - EDGE) continue;
+      let best = null;
+      for (const q of places) {
+        const d = dist(p, [q.x, q.y]);
+        if (!best || d < best.d) best = { q, d };
+      }
+      if (!best || best.d > ROUTE_SNAP || best.q === first) continue;
+      first = best.q; // both ends never join the same place
+      if (best.d <= ROUTE_END_OK) continue;
+      const at = [best.q.x, best.q.y];
+      if (best.d < ROUTE_MOVE) r.path[end] = at;
+      else if (head) r.path.unshift(at);
+      else r.path.push(at);
+      moved = true;
+    }
+    if (moved) changed.push(r.name || `#${i}`);
+  }
+  return changed;
 }

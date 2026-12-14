@@ -157,7 +157,7 @@ Each task appends what was done, what was measured and what is left.
 ### T6: sea features
 
 - `src/terrain/sea.mjs`. The plan's sea features become `seaFeatures[]` in world.json:
-  - `reef_belt` becomes `reef` with `polygons`: sea cells at `distance` (± `width`/2) from the named mass, measured with a chamfer distance transform from the cells inside its land polygon, or along a `path`. Noise makes the edge ragged and opens passages, so the belt breaks into pieces and is not a ruled ring.
+  - `reef_belt` becomes `reef` with `polygons`: sea cells at `distance` (± `width`/2) from the named mass, measured with a chamfer distance transform from the cells inside its land polygon, or along a `path`. Noise makes the edge ragged and opens passages, so the belt breaks into pieces and is not a ruled ring. A `channel` path cuts one navigable passage (`channelWidth`, default 1), and `gaps: false` closes the noise passages, so a coast reached by a single channel has exactly one way in.
   - `shoal` becomes `shoal`: a ragged blob of `size` at `at`. Only sea cells count.
   - `current` and `trench` keep their `path`, with slow bends added so they are not ruled lines, plus a `width`.
   - Reefs and shoals are traced with marching squares like the coast. A reef that finds no open sea is dropped, with a warning.
@@ -166,7 +166,7 @@ Each task appends what was done, what was measured and what is left.
   - reefs: pale band with crosses;
   - shoals: stipple with a dotted edge;
   - currents: dashed flow lines with arrowheads, two lines when wide;
-  - trenches: a band of dark water.
+  - trenches: a soft gradient of dark water, stacked faint strokes that fade to the sides and towards both ends (depth, not an object).
   - Currents and trenches are named along their line; reefs and shoals are named beside their largest piece.
   - Legend rows appear only for the kinds on the map, in all five languages.
   - A world without sea features renders byte-identical to before.
