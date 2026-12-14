@@ -25,7 +25,7 @@ import {
   warpPolygon,
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
-import { softTrench } from './svg.mjs';
+import { f2, softTrench } from './svg.mjs';
 import { heightField, applyHillshade, depthPixels } from './relief.mjs';
 import { regionMasks } from '../paint/regions.mjs';
 
