@@ -8,6 +8,7 @@
 // the coast parallel to the crest, a straight line); features (T3) carve into the field before the coast is
 // traced.
 import { valueNoise, rng } from '../core/geometry.mjs';
+import { rasterize, chamfer } from '../core/contour.mjs';
 
 /**
  * Fractal noise in about [-1, 1]: `octaves` layers of value noise, each half the size of the last and
@@ -84,7 +85,7 @@ const widthAt = (mass, spine, seg, u) => {
  *   point: (i: number) => [number, number] }}
  *   `land` is the field whose 0 level is the coast; `elev` is the height on land (0..1+).
  */
-export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve } = {}) {
+export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve, base } = {}) {
   const w = Math.round(F.W * res),
     h = Math.round(F.H * res),
     cell = F.W / w;
@@ -93,7 +94,26 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve } = 
   const ridge = new Float32Array(w * h); // the ranges' share of elev (climate: rain shadows)
   const point = i => [((i % w) + 0.5) * cell, (Math.floor(i / w) + 0.5) * cell];
 
-  const masses = [...plan.masses, ...extra].map((m, k) => {
+  if (base) {
+    // coast: "keep": the land is the world's own coast (an approved or imported one); the ground
+    // rises inland with the distance to the sea, roughened by noise, so rivers still run to the coast
+    const inside = rasterize(base, w, h, cell);
+    const toSea = chamfer(
+      inside.map(v => 1 - v),
+      w,
+      h,
+      cell,
+    );
+    const toLand = chamfer(inside, w, h, cell);
+    const noise = fbm(seed + 300, { octaves: 6, scale: 10, persistence: 0.6 });
+    for (let i = 0; i < w * h; i++) {
+      const [x, y] = point(i);
+      land[i] = inside[i] ? Math.min(1, toSea[i] / 6) : -Math.min(1, toLand[i] / 6);
+      if (inside[i])
+        elev[i] = Math.max(0.01, 0.35 * Math.min(1, toSea[i] / 14) * (1 + 0.5 * noise(x, y)));
+    }
+  }
+  const masses = (base ? [] : [...(plan.masses ?? []), ...extra]).map((m, k) => {
     const rough = m.rough ?? 0.5;
     return {
       m,
@@ -105,7 +125,7 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve } = 
       detail: fbm(seed + 400 + k, { octaves: 4, scale: 3, persistence: 0.6 }),
     };
   });
-  for (let i = 0; i < w * h; i++) {
+  for (let i = 0; i < w * h && !base; i++) {
     const [x, y] = point(i);
     let best = -1;
     for (const { m, spine, rough, warpX, warpY, noise, detail } of masses) {

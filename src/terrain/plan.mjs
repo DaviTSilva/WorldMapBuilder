@@ -50,7 +50,8 @@ export function terrainText() {
   "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true } ],
   "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river name"?, "major": true } ],
   "features": [ { "type": "<type>", "name": "string?", ... } ],
-  "climate":  { "latTop": 66, "latBottom": -5 }
+  "climate":  { "latTop": 66, "latBottom": -5 },
+  "coast":    "keep"?   (only when the world already has an approved land[]: draw on it, do not redraw the coast)
 }
 feature types (points are [x,y], paths [[x,y],...], sizes in map units):
 ${features}`;
@@ -80,7 +81,14 @@ export function validateTerrain(world) {
   };
 
   const masses = Array.isArray(t.masses) ? t.masses : [];
-  if (!masses.length) errors.push('terrain.masses is empty: describe at least one landmass.');
+  const keep = t.coast === 'keep';
+  if (t.coast !== undefined && !keep)
+    errors.push('terrain.coast: "keep" is the only value (omit it to draw the coast).');
+  const landIds = new Set((world.land ?? []).map(l => l.id).filter(Boolean));
+  if (keep && !(world.land ?? []).length)
+    errors.push('terrain.coast is "keep" but the world has no land[] to keep.');
+  if (!masses.length && !keep)
+    errors.push('terrain.masses is empty: describe at least one landmass.');
   const massIds = new Set();
   masses.forEach((m, i) => {
     const label = `terrain.masses[${i}] "${m.id ?? ''}"`;
@@ -150,7 +158,7 @@ export function validateTerrain(world) {
       errors.push(`${label}: temperature is "cold" or "warm".`);
     if (f.type === 'reef_belt' && !f.around && !f.path)
       errors.push(`${label}: give "around" (a mass id) or a "path".`);
-    if (f.around && !massIds.has(f.around))
+    if (f.around && !massIds.has(f.around) && !(keep && landIds.has(f.around)))
       errors.push(`${label}: "around" names no mass ("${f.around}").`);
   });
 

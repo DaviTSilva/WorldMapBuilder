@@ -211,3 +211,63 @@ function segDist(p, a, b) {
   const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
+
+/**
+ * Cells whose centre is inside the polygons (even-odd rule, scanline): 1 = inside.
+ * @param {number[][][]} polys  rings in map units
+ */
+export function rasterize(polys, w, h, cell) {
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const cy = (y + 0.5) * cell;
+    const xs = [];
+    for (const poly of polys)
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [x1, y1] = poly[j],
+          [x2, y2] = poly[i];
+        if (y1 > cy !== y2 > cy) xs.push(x1 + ((cy - y1) * (x2 - x1)) / (y2 - y1));
+      }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const from = Math.max(0, Math.ceil(xs[k] / cell - 0.5)),
+        to = Math.min(w - 1, Math.floor(xs[k + 1] / cell - 0.5));
+      for (let x = from; x <= to; x++) mask[y * w + x] = 1;
+    }
+  }
+  return mask;
+}
+
+/**
+ * Distance (map units) from every cell to the nearest cell where `source[i]` is set: a two-pass
+ * chamfer transform, within ~4 % of the Euclidean distance.
+ */
+export function chamfer(source, w, h, cell) {
+  const D = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) D[i] = source[i] ? 0 : Infinity;
+  const a = cell,
+    b = cell * Math.SQRT2;
+  const relax = (i, j, c) => {
+    if (D[j] + c < D[i]) D[i] = D[j] + c;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (x > 0) relax(i, i - 1, a);
+      if (y > 0) {
+        relax(i, i - w, a);
+        if (x > 0) relax(i, i - w - 1, b);
+        if (x < w - 1) relax(i, i - w + 1, b);
+      }
+    }
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      if (x < w - 1) relax(i, i + 1, a);
+      if (y < h - 1) {
+        relax(i, i + w, a);
+        if (x < w - 1) relax(i, i + w + 1, b);
+        if (x > 0) relax(i, i + w - 1, b);
+      }
+    }
+  return D;
+}
