@@ -10,6 +10,17 @@
     "riverSinuosity": 1.01,
     "rectangularBiomes": 2
   },
+  "ember-reach-terrain": {
+    "errors": 0,
+    "warnings": 7,
+    "forcedLabels": 17,
+    "shapePassed": 5,
+    "islandCircularity": 0.83,
+    "coastAxisShare": 20,
+    "coastStraightRun": 6.4,
+    "riverSinuosity": 1.26,
+    "rectangularBiomes": 0
+  },
   "vesper": {
     "errors": 0,
     "warnings": 5,
