@@ -6,6 +6,16 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ### Added
 - Endorheic lakes: a plan river may flow `into` a named lake; a river bound for a lake ends in it and never falls back to the sea. `wmb check` reports a salt lake that touches the coast (error) or lies within 3 % of the map's width of it (warning). The sketch paints a salt lake as water inside a salt crust instead of a pale disc that vanished on desert.
+- Composition QA (`src/render/qa.mjs`): `wmb compose` prints and writes `final/qa.json` with labels bent past the limit, names written twice, labels under the legend, compass, title or another label, borders, currents and routes through nation, sea or region names, route ends more than 0.3 units from a place, region names outside the biome they name, and named lakes the painting does not show.
+- `wmb check` warns when two features share a name.
+- `meta.legend: "full"` keeps the larger legend; the default is now compact.
+
+### Fixed
+- River and range names are written on a smoothed copy of their stretch, turned upright, and set straight beside a tight meander instead of breaking on its bends; a crowded name tries smaller sizes before colliding.
+- A name is written once: a region, sea, lake, nation, city or landmark keeps it over a range, river, route or current with the same name.
+- The legend, compass and title are placed where they cover the least (named seas, cities, sea features, named rivers and ranges, land), and the legend is compact; sea names are never left under them.
+- Sea, region and nation names keep clear of borders, currents and routes (regions also of named rivers) when they can, and a diagonal region or sea name no longer claims its whole bounding box.
+
 
 ## [0.2.0] — 2026-12-13
 
