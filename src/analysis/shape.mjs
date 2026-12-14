@@ -221,11 +221,28 @@ export function shapeReport(world) {
       `the delta of "${d.river}" has ${d.channels} channel(s) and its largest island is ${d.island.toFixed(1)} units²: raise "channels" and "width" of its delta feature.`,
     );
 
+  // ---- sea hazards: reefs, shoals, currents, trenches (drawn on the map with legend rows) ---------
+  // The map cannot know whether the story isolates a place; it checks that every sea feature the
+  // plan asks for was drawn. Without a plan, drawn sea features pass; with none at all, n/a.
+  const SEA_PLAN = ['reef_belt', 'shoal', 'current', 'trench'];
+  const planned = (w.terrain?.features ?? []).filter(f => SEA_PLAN.includes(f.type)).length;
+  const drawn = (w.seaFeatures ?? []).length;
+  const kinds = [...new Set((w.seaFeatures ?? []).map(s => s.type))];
+  add({
+    id: 'seaHazards',
+    label: 'Isolation shown by reefs, shoals or currents',
+    value: planned ? `${drawn}/${planned}` : drawn ? String(drawn) : '–',
+    limit: 'every planned one drawn',
+    ok: planned ? drawn >= planned : drawn ? true : null,
+    detail: kinds.length ? kinds.join(', ') : undefined,
+  });
+  if (planned > drawn)
+    warnings.push(
+      `only ${drawn} of the ${planned} sea features of the plan were drawn: move the missing ones into open sea.`,
+    );
+
   // ---- not measurable yet -----------------------------------------------------------------------
-  for (const [id, label] of [
-    ['seaHazards', 'Isolation shown by reefs, shoals or currents'],
-    ['schemaCoverage', 'Digest features with no place in the schema'],
-  ])
+  for (const [id, label] of [['schemaCoverage', 'Digest features with no place in the schema']])
     add({ id, label, value: 'n/a', limit: 'needs typed features', ok: null });
 
   return { metrics, warnings };

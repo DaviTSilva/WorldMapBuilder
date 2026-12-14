@@ -147,4 +147,34 @@ Each task appends what was done, what was measured and what is left.
 - Left:
   - Some belt edges still run roughly east-west for 10–20 units. That is plausible but recognisable.
   - The ranges of the plan are drawn as their straight spines (mountain symbols follow the spine). A plan with bent spines looks better, and T7 should ask the model for them.
+
 - **Fixed after review:** inside the ranges loop, the crest noise was named `ridge`, so it shadowed the `ridge` array, and the ranges' share of the height was never recorded. Every rain shadow measured above came from distance to the sea alone. A test now checks that the ridge field holds the ranges.
+
+### T6: sea features
+
+- `src/terrain/sea.mjs`. The plan's sea features become `seaFeatures[]` in world.json:
+  - `reef_belt` becomes `reef` with `polygons`: sea cells at `distance` (± `width`/2) from the named mass, measured with a chamfer distance transform from the cells inside its land polygon, or along a `path`. Noise makes the edge ragged and opens passages, so the belt breaks into pieces and is not a ruled ring.
+  - `shoal` becomes `shoal`: a ragged blob of `size` at `at`. Only sea cells count.
+  - `current` and `trench` keep their `path`, with slow bends added so they are not ruled lines, plus a `width`.
+  - Reefs and shoals are traced with marching squares like the coast. A reef that finds no open sea is dropped, with a warning.
+- **Schema and validation.** `seaFeatures[]` is a world.json list (`SEA_FEATURE_KINDS`: reef, shoal, current, trench). An unknown type is an error. A feature with more than 40 % of its points on land is a warning.
+- **Map** (`compose`). A `sea-features` layer sits between the art and the territories:
+  - reefs: pale band with crosses;
+  - shoals: stipple with a dotted edge;
+  - currents: dashed flow lines with arrowheads, two lines when wide;
+  - trenches: a band of dark water.
+  - Currents and trenches are named along their line; reefs and shoals are named beside their largest piece.
+  - Legend rows appear only for the kinds on the map, in all five languages.
+  - A world without sea features renders byte-identical to before.
+- **Sketch.** Reefs (pale turquoise) and shoals (light blue) are painted as shallow water and trenches as dark deep water, all blurred. Currents are map symbols only, because the painter would draw them as writing.
+- **Metric `seaHazards`.** It checks that every sea feature the plan asks for was drawn, and each drawn kind has a legend row by construction. Without a plan, drawn features pass. With none, the metric is `n/a`.
+- **Measured.** The game world: the story says one landmass is ringed by difficult seas and treacherous currents. Its plan got:
+  - a reef belt at 2.2 units;
+  - a shoal off its port;
+  - two unnamed currents;
+  - a trench to the west.
+  - All 5 were drawn (5/5), and the reef breaks into pieces with passages.
+- **Left:**
+  - There is no continental shelf yet beyond the existing coast halo. A depth gradient from the heightfield's sea values would read better.
+  - A current's path is not checked against the land, only warned about.
+  - The names of these features in the game plan are left empty (the story names none). T7 should let the model name them, as proposals.

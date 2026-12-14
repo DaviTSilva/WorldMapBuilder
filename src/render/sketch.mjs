@@ -223,6 +223,16 @@ export function sketchSvg(world) {
         `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}" fill="${l.salt ? '#e9e5d8' : WATER}" stroke="#25496b" stroke-width="0.08"/>`,
     )
     .join('');
+  // reefs and shoals are pale shallow water, trenches dark deep water; currents are map symbols only
+  const sea = w.seaFeatures
+    .map(s => {
+      if (s.polygons)
+        return `<path d="${s.polygons.map(p => polyD(p)).join(' ')}" fill-rule="evenodd" fill="${s.type === 'reef' ? '#7fb8b4' : '#5f97b2'}"/>`;
+      if (s.type === 'trench')
+        return `<path d="${smoothPathD(s.path)}" fill="none" stroke="#173a57" stroke-width="${(s.width ?? 1.6) * 1.4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      return '';
+    })
+    .join('');
   // Blurred coast halos suggest shallow water; everything on land is clipped to the roughened coast.
   return `${svgOpen(F)}
 <defs><clipPath id="land">${landShapes}</clipPath>
@@ -233,7 +243,7 @@ export function sketchSvg(world) {
 <rect width="${F.W}" height="${F.H}" fill="${SEA}"/>
 <g filter="url(#b1)" fill="none" stroke="#3b6d90" stroke-width="4" stroke-linejoin="round">${landShapes}</g>
 <g filter="url(#b2)" fill="none" stroke="#4f86a8" stroke-width="1.2" stroke-linejoin="round">${landShapes}</g>
-<g fill="${LAND_BASE}">${landShapes}</g>
+${sea ? `<g filter="url(#b3)">${sea}</g>\n` : ''}<g fill="${LAND_BASE}">${landShapes}</g>
 <g clip-path="url(#land)">
   <g filter="url(#b3)">${biomes}</g>
   <g filter="url(#b2)">${hills}</g>

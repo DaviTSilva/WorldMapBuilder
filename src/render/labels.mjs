@@ -268,6 +268,16 @@ export function riverLabel(placeOnPath, river, theme) {
   ]);
 }
 
+/** Currents and trenches are named along their line, in the sea-label colour. */
+export function seaLineLabel(placeOnPath, feature, theme) {
+  const style = { fill: theme.sea, halo: 'rgba(11,30,46,0.45)', italic: true, ls: 0.08 };
+  return placeOnPath(feature.path, feature.name, 0.72, style, [
+    [0.2, 0.8],
+    [0.05, 0.6],
+    [0.4, 0.95],
+  ]);
+}
+
 // ---- point labels: lakes, seas, regions -----------------------------------------------------------
 
 export function lakeLabel(layout, lake, theme) {
