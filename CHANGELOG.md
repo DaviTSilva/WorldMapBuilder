@@ -4,6 +4,17 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- Composition QA (`src/render/qa.mjs`): `wmb compose` prints and writes `final/qa.json` with labels bent past the limit, names written twice, labels under the legend, compass, title or another label, borders, currents and routes through nation, sea or region names, route ends more than 0.3 units from a place, region names outside the biome they name, and named lakes the painting does not show.
+- `wmb check` warns when two features share a name.
+- `meta.legend: "full"` keeps the larger legend; the default is now compact.
+
+### Fixed
+- River and range names are written on a smoothed copy of their stretch, turned upright, and set straight beside a tight meander instead of breaking on its bends; a crowded name tries smaller sizes before colliding.
+- A name is written once: a region, sea, lake, nation, city or landmark keeps it over a range, river, route or current with the same name.
+- The legend, compass and title are placed where they cover the least (named seas, cities, sea features, named rivers and ranges, land), and the legend is compact; sea names are never left under them.
+- Sea, region and nation names keep clear of borders, currents and routes (regions also of named rivers) when they can, and a diagonal region or sea name no longer claims its whole bounding box.
+
 ## [0.2.0] — 2026-12-13
 
 ### Added

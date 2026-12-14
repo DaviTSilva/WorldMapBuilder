@@ -268,6 +268,12 @@ export function validateWorld(world) {
     if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
   }
 
+  // one name, one feature: the map writes a name once (an area or place keeps it, a line loses it)
+  for (const [name, kinds] of duplicateNames(w))
+    warn(
+      `name "${name}" is used by ${kinds.join(' and ')}: the map writes it once (an area or a place keeps it over a range, river, route or current). Rename one, or leave the line feature unnamed.`,
+    );
+
   const emptiness = emptyLand(w, T, F);
   if (emptiness.largest && emptiness.largest.radius > EMPTY_RADIUS * 1.4)
     warn(
@@ -304,6 +310,44 @@ export function validateWorld(world) {
 
 export function formatReport({ errors, warnings }) {
   return [...errors.map(e => `ERROR: ${e}`), ...warnings.map(w => `warning: ${w}`)].join('\n');
+}
+
+/**
+ * Names given to more than one feature: [name, ["region", "mountain range", ...]]. Case, accents and
+ * spaces do not count. A city-state (a nation named like its own city) is one place, not a duplicate.
+ */
+export function duplicateNames(world) {
+  const w = normalize(world);
+  const key = s =>
+    String(s ?? '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .trim()
+      .toLowerCase();
+  const cityState = n => w.cities.some(c => c.nation === n.id && key(c.name) === key(n.name));
+  const groups = new Map();
+  const add = (items, kind) => {
+    for (const item of items) {
+      const k = key(item.name);
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, { name: item.name, kinds: [] });
+      groups.get(k).kinds.push(kind);
+    }
+  };
+  add(
+    w.nations.filter(n => !cityState(n)),
+    'nation',
+  );
+  add(w.cities, 'city');
+  add(w.regions, 'region');
+  add(w.seas, 'sea');
+  add(w.lakes, 'lake');
+  add(w.landmarks, 'landmark');
+  add(w.mountains, 'mountain range');
+  add(w.rivers, 'river');
+  add(w.routes, 'route');
+  add(w.seaFeatures, 'sea feature');
+  return [...groups.values()].filter(g => g.kinds.length > 1).map(g => [g.name, g.kinds]);
 }
 
 /** A point of land further than this from every named feature counts as "empty" (map units). */

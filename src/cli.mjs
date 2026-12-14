@@ -318,6 +318,9 @@ const COMMANDS = {
       `SVG: ${out.svg}\nPNG: ${out.png}\nOverlay only (labels/borders without art): ${out.overlay}`,
     );
     say(`Labels: ${out.stats.placed} placed, ${out.stats.forced} without a collision-free spot`);
+    const { formatQA } = await import('./render/qa.mjs');
+    say(formatQA(out.qa));
+    say(`QA: ${out.qa.total} issue(s) (details: ${out.qaFile})`);
   },
 
   build: (sources, o) => buildMap(sources, o, say),
