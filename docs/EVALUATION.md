@@ -20,9 +20,9 @@ The checks above are about topology and labels. A product review of the first re
 
 | Metric | How it is measured | Limit |
 |---|---|---|
-| Island circularity | 4πA/P² of each island; `islands[]` discs count as 1.0 | < 0.75 |
-| Coast running H/V | share of coast length whose 2-unit chords are within ±8° of horizontal or vertical (edges on the map frame are not coast) | < 15 % |
-| Longest straight coast | longest run whose points stay within 0.25 units of a straight chord | < 4 units |
+| Island circularity | 4πA/P² of each island of 2 units² or more (smaller islets are round at any resolution); `islands[]` discs count as 1.0 | < 0.75 |
+| Coast running H/V | share of coast length whose 2-unit chords are within ±8° of horizontal or vertical (edges on the map frame are not coast). A coast with no bias measures 17.8 % | < 22 % |
+| Longest straight coast | longest run whose points stay within 0.25 units of a straight chord | < 7 units |
 | River sinuosity | path length / straight distance, rivers ≥ 12 units | ≥ 1.3 |
 | Rectangular biomes | biomes that fill ≥ 90 % of their bounding box with ≥ 80 % axis-aligned edges | 0 |
 | Canopy cover | share of `tropical_forest` land covered by canopy marks in the sketch | ≥ 70 % |

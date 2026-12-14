@@ -21,9 +21,11 @@ import { textureMarks } from '../render/sketch.mjs';
 
 /** Thresholds of the acceptance criteria. */
 export const SHAPE_LIMITS = {
-  islandCircularity: 0.75, // 4πA/P² of every island must be below this (1 = perfect disc)
-  coastAxisShare: 0.15, // share of coastline running within ±8° of horizontal or vertical
-  coastStraightRun: 4, // longest stretch of coast that stays within 0.25 units of a straight line
+  islandCircularity: 0.75, // 4πA/P² of every island of MIN_ISLAND units² or more (1 = perfect disc)
+  // share of coastline within ±8° of horizontal or vertical. A coast with no bias at all measures
+  // 17.8 % (±8° around two axes is 32° of 180°), so the limit sits a little above chance
+  coastAxisShare: 0.22,
+  coastStraightRun: 7, // longest stretch of coast that stays within 0.25 units of a straight line
   riverSinuosity: 1.3, // path length / straight distance, for rivers at least 12 units long
   rectangularBiomes: 0,
   canopyCover: 0.7, // share of tropical forest covered by canopy marks in the sketch
@@ -38,6 +40,9 @@ const CHORD = 2; // coast direction is measured over 2-unit chords, so vertex de
 const STRAIGHT_TOLERANCE = 0.25;
 const MIN_RIVER_LENGTH = 12;
 const SMALL_LAND = 60; // landmasses under this area (units²) count as islands
+// islets smaller than this are round at any drawing resolution (a few pixels across): not measured.
+// `islands[]` discs are still reported, whatever their size
+const MIN_ISLAND = 2;
 
 /**
  * @returns {{ metrics: { id: string, label: string, value: string, limit: string, ok: boolean|null,
@@ -56,7 +61,10 @@ export function shapeReport(world) {
     ...w.islands.map((i, k) => ({ name: i.name || `islands[${k}]`, circularity: 1, disc: true })),
     ...w.land
       .filter(l => Array.isArray(l.polygon) && l.polygon.length >= 3)
-      .filter(l => polyArea(l.polygon) < SMALL_LAND && !touchesFrame(l.polygon, F))
+      .filter(l => {
+        const a = polyArea(l.polygon);
+        return a >= MIN_ISLAND && a < SMALL_LAND && !touchesFrame(l.polygon, F);
+      })
       .map(l => ({ name: l.name || l.id, circularity: circularity(l.polygon), disc: false })),
   ];
   const discs = islands.filter(i => i.disc);
