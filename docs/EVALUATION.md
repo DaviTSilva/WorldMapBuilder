@@ -37,6 +37,13 @@ Baseline before any fix (13/12/2026):
 | vesper | ✘ 1.00 | ✘ 21 % | ✘ 14.9 u | ✘ 1.00 | ✘ 6 | ✘ 22 % |
 | O Mundo em 2215 (game bible, 3 documents) | ✘ 1.00 | ✘ 23 % | ✘ 12.9 u | ✘ 1.00 | ✘ 12 | ✘ 14 % |
 
+Progress since the baseline:
+
+| Change | Criterion | Before → after |
+|---|---|---|
+| Canopy texture: crown clusters on a jittered grid, no fixed cap, darker tone for tropical forest | Canopy cover | vesper 22 % → 76 %, game map 14 % → 78 % |
+| Biome outlines domain-warped in the sketch | Rectangular biomes *as painted* | straight edges no longer reach the painter (the metric still measures `world.json`, so it keeps counting them) |
+
 Four criteria of the review cannot be measured yet because the schema has no word for the feature: isthmus width variation, delta channels, sea hazards (reefs, shoals, currents), and digest features with no place in the schema. `wmb metrics` lists them as `n/a`.
 
 ## 3. Analysis loop (mock LLM, `npm test`)

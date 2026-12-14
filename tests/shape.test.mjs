@@ -77,7 +77,7 @@ test('axis-aligned boxes are rectangular biomes, organic shapes are not', () => 
   assert.ok(!isRectangular(circle(20, 15, 6)));
 });
 
-test('the shape report flags disc islands, straight rivers and rectangles', () => {
+test('the shape report flags disc islands, straight rivers and rectangles, and measures canopy', () => {
   const world = {
     meta: { aspect: '16:9' },
     land: [
@@ -122,7 +122,7 @@ test('the shape report flags disc islands, straight rivers and rectangles', () =
   assert.ok(parseInt(by('coastAxisShare').value) > 90);
   assert.equal(by('riverSinuosity').ok, false);
   assert.equal(by('rectangularBiomes').value, '1');
-  assert.equal(by('canopyCover').ok, false);
+  assert.equal(by('canopyCover').ok, true); // the sketch draws a closed canopy
   assert.equal(by('delta').ok, null); // not measurable until the schema has typed features
   assert.ok(warnings.some(w => /perfect discs/.test(w)));
   assert.ok(warnings.some(w => /Ruler/.test(w)));
