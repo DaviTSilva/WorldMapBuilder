@@ -22,6 +22,7 @@ import {
 } from '../core/schema.mjs';
 import { shapeReport } from './shape.mjs';
 import { validateTerrain } from '../terrain/plan.mjs';
+import { offMapButDrawn } from './coverage.mjs';
 
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
@@ -283,6 +284,12 @@ export function validateWorld(world) {
     if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
   }
 
+  for (const e of offMapButDrawn(w))
+    warn(
+      `"${e.name}" is listed in meta.offMap (left off the map on purpose) but the map names it: remove it from offMap, or from the map.`,
+    );
+  if (w.meta.offMap !== undefined && !Array.isArray(w.meta.offMap))
+    error('meta.offMap: a list of place names, or of { "name": ..., "reason": ... }.');
   // one name, one feature: the map writes a name once (an area or place keeps it, a line loses it)
   for (const [name, kinds] of duplicateNames(w))
     warn(

@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- `meta.offMap`: story places left off the map on purpose (names or `{name, reason}`). Coverage lists them apart from the missing ones, the `schemaCoverage` metric accepts them, `wmb check` warns when one is on the map after all, and `wmb analyze` keeps the list across runs.
 - Endorheic lakes: a plan river may flow `into` a named lake; a river bound for a lake ends in it and never falls back to the sea. `wmb check` reports a salt lake that touches the coast (error) or lies within 3 % of the map's width of it (warning). The sketch paints a salt lake as water inside a salt crust instead of a pale disc that vanished on desert.
 - Composition QA (`src/render/qa.mjs`): `wmb compose` prints and writes `final/qa.json` with labels bent past the limit, names written twice, labels under the legend, compass, title or another label, borders, currents and routes through nation, sea or region names, route ends more than 0.3 units from a place, region names outside the biome they name, and named lakes the painting does not show.
 - `wmb check` warns when two features share a name.
