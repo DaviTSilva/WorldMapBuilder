@@ -112,6 +112,10 @@ node wmb.mjs new ember-reach --story examples/ember-reach/story.md --aspect 3:2
 # add more later:    node wmb.mjs add my-world new-chapter.md
 node wmb.mjs analyze ember-reach            # 1 · digest → design → world.json (+ validation)
 node wmb.mjs check   ember-reach            #   re-validate after hand edits
+node wmb.mjs metrics ember-reach            #   shape metrics: does it look like a place?
+# already have a shape you like? take the coast from it, then paint from it:
+#   node wmb.mjs import-base my-world approved-base.png --columns 1600
+#   node wmb.mjs art my-world --from-base --denoise 0.5
 node wmb.mjs sketch  ember-reach            # 2 · sketch.png + guide.png
 node wmb.mjs art     ember-reach --seeds 1,2,3 --style classic-atlas
 node wmb.mjs pick    ember-reach 1          # 3 · choose a variant

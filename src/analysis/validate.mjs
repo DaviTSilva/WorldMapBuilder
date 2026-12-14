@@ -19,6 +19,7 @@ import {
   frameOf,
   normalize,
 } from '../core/schema.mjs';
+import { shapeReport } from './shape.mjs';
 
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
@@ -65,9 +66,9 @@ export function validateWorld(world) {
       error(
         `land[${i}] "${l.name}": polygon crosses itself between edges ${x[0]} and ${x[1]} (near ${l.polygon[x[0]]}).`,
       );
-    if (polyArea(l.polygon) < 4)
+    if (polyArea(l.polygon) < 0.05)
       warn(
-        `land[${i}] "${l.name}": very small area (${polyArea(l.polygon).toFixed(1)} sq units); use "islands" for tiny islands.`,
+        `land[${i}] "${l.name}": ${polyArea(l.polygon).toFixed(2)} sq units is too small to see at map scale.`,
       );
   });
   const T = makeLandTest(w); // T.inLand / T.inLake / T.coastDist
@@ -249,6 +250,12 @@ export function validateWorld(world) {
       `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add towns, landmarks, a region or forest name, or a route there if the story allows (mark inventions as proposals).`,
     );
 
+  // Shape problems never block a build (they are judgement calls), but they are reported so the
+  // model and the user see them: see analysis/shape.mjs.
+  const shape = shapeReport(w);
+  shape.warnings.forEach(warn);
+  const measured = shape.metrics.filter(m => m.ok !== null);
+
   const stats = {
     landmasses: w.land.length,
     islands: w.islands.length,
@@ -260,6 +267,7 @@ export function validateWorld(world) {
     landmarks: w.landmarks.length,
     routes: w.routes.length,
     emptyLand: `${emptiness.percent.toFixed(0)}%`,
+    shape: `${measured.filter(m => m.ok).length}/${measured.length}`,
     size: `${F.W}x${F.H}`,
   };
   return { errors, warnings, stats };

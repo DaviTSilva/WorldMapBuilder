@@ -108,8 +108,8 @@ export const SCHEMA_TEXT = `
     "artDirection": "English, <= 25 words: mood/climate cues for the painter (e.g. 'misty industrial mountains in the north, humid jungle in the south')"
   },
   "frame": { "latTop": 66, "latBottom": -14, "windNote": "short note on prevailing winds / currents used in the design" },
-  "land": [ { "id": "string", "name": "string", "polygon": [[x,y],...], "roughness": 0.2 } ],
-  "islands": [ { "name": "string?", "x": 0, "y": 0, "r": 0.6 } ],
+  "land": [ { "id": "string", "name": "string", "polygon": [[x,y],...], "roughness": 0.2 } ],   // continents AND islands (small, elongated polygons)
+  "islands": [],   // legacy discs {x,y,r}: leave empty, they are painted as perfect circles
   "biomes": [ { "type": "<biome>", "polygon": [[x,y],...] } ],
   "mountains": [ { "name": "string", "path": [[x,y],...], "width": 1.6, "snow": true, "kind": "range|volcanic|old" } ],
   "volcanoes": [ { "name": "string?", "x": 0, "y": 0 } ],

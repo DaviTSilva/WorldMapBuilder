@@ -22,6 +22,16 @@ function progress(label) {
 
 const elapsed = since => ((Date.now() - since) / 1000).toFixed(0);
 
+/** The base image stored by `wmb import-base`. */
+function baseImage(project, world) {
+  const file = world.meta?.base?.image && project.file(...world.meta.base.image.split('/'));
+  if (!file || !existsSync(file))
+    throw new Error(
+      `--from-base needs a base image: run wmb import-base ${project.name} <image> first`,
+    );
+  return file;
+}
+
 /** Runs `work(comfy)` against a reachable ComfyUI (starting one if configured), then releases it. */
 async function withComfy(project, say, work) {
   const comfy = new Comfy(project.cfg.comfy);
@@ -45,9 +55,14 @@ export async function paintDrafts(
     world = project.world();
   const style = resolveStyle(world, styleId);
   return withComfy(project, say, async comfy => {
+    // --from-base: start from the imported base painting (wmb import-base) instead of the sketch, so
+    // the painter restyles an image that already looks natural; the guide still pins the coast.
+    const initFile = opts.fromBase
+      ? baseImage(project, world)
+      : project.file('sketch', 'sketch.png');
     const sketchName = await comfy.upload(
-      project.file('sketch', 'sketch.png'),
-      `wmb-${project.name}-sketch.png`,
+      initFile,
+      `wmb-${project.name}-${opts.fromBase ? 'base' : 'sketch'}.png`,
     );
     const guideName = await comfy.upload(
       project.file('sketch', 'guide.png'),
