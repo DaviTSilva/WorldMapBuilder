@@ -4,6 +4,10 @@
 // world.json had no field for them. Every place of the digest (01-digest.json) is looked up by name in
 // every named list of the world and of its terrain plan; what is not found is listed, with its kind,
 // in meta.coverage. The `schemaCoverage` shape metric reads it.
+//
+// A place can be left off the map on purpose (a sea beyond the frame, a city the story removed):
+// `meta.offMap` lists those decisions, as names or { name, reason }. Coverage reports them apart
+// (`offMap`) instead of as missing, so the metric is green by decision, not by oversight.
 
 /** Lower case, no accents, single spaces: "Río  Grande" and "rio grande" are the same name. */
 export const normName = s =>
@@ -74,10 +78,30 @@ function found(place, names) {
   });
 }
 
+/** meta.offMap as [{ name, reason }]: places left off the map on purpose. */
+export function offMapList(world) {
+  const list = world?.meta?.offMap;
+  return (Array.isArray(list) ? list : [])
+    .map(e => (typeof e === 'string' ? { name: e } : e))
+    .filter(e => e && typeof e.name === 'string' && e.name.trim());
+}
+
+/** Entries of meta.offMap that are on the map after all (a stale decision). */
+export const offMapButDrawn = world => {
+  const names = mapNames(world);
+  return offMapList(world).filter(e => found(e.name, names));
+};
+
+/** The off-map decision for a place, or undefined. */
+export const offMapEntry = (world, name) =>
+  offMapList(world).find(e => normName(e.name) === normName(name));
+
 /**
  * @param {object} digest  01-digest.json
  * @param {object} world
- * @returns {{ places: number, onMap: number, missing: { name: string, kind: string }[] }}
+ * @returns {{ places: number, onMap: number, missing: { name: string, kind: string }[],
+ *   offMap: { name: string, kind: string, reason?: string }[] }}
+ *   offMap: places the world leaves off the map on purpose (meta.offMap); they are not missing
  */
 export function schemaCoverage(digest, world) {
   const names = mapNames(world);
@@ -85,6 +109,13 @@ export function schemaCoverage(digest, world) {
     ...(digest?.nations ?? []).map(n => ({ name: n.name, kind: 'nation' })),
     ...(digest?.places ?? []).map(p => ({ name: p.name, kind: p.kind ?? 'other' })),
   ].filter(p => p.name);
-  const missing = wanted.filter(p => !found(p.name, names));
-  return { places: wanted.length, onMap: wanted.length - missing.length, missing };
+  const absent = wanted.filter(p => !found(p.name, names));
+  const offMap = [],
+    missing = [];
+  for (const p of absent) {
+    const decision = offMapEntry(world, p.name);
+    if (decision) offMap.push({ ...p, ...(decision.reason ? { reason: decision.reason } : {}) });
+    else missing.push(p);
+  }
+  return { places: wanted.length, onMap: wanted.length - absent.length, missing, offMap };
 }

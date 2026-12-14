@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { EXAMPLE_DIR, exampleWorld } from './helpers.mjs';
 import { schemaCoverage, normName } from '../src/analysis/coverage.mjs';
 import { shapeReport } from '../src/analysis/shape.mjs';
+import { validateWorld } from '../src/analysis/validate.mjs';
 import { analyze } from '../src/analysis/analyze.mjs';
 import { terrainText } from '../src/terrain/plan.mjs';
 import { Project } from '../src/core/project.mjs';
@@ -59,6 +60,46 @@ test('coverage: every place of the digest is looked up by name on the map and in
   assert.equal(metric.value, '2');
   assert.match(metric.detail, /Fossa Escura \(trench\)/);
   assert.equal(shapeReport(world).metrics.find(m => m.id === 'schemaCoverage').ok, null);
+});
+
+test('coverage: a place left off the map on purpose (meta.offMap) is not missing', () => {
+  const world = { ...exampleWorld(), terrain: PLAN };
+  world.meta = {
+    ...world.meta,
+    offMap: [{ name: 'Northern Sea', reason: 'beyond the top edge' }, 'Old Capital'],
+  };
+  const digest = {
+    places: [
+      { name: 'Northern Sea', kind: 'sea' },
+      { name: 'old capital', kind: 'city' },
+      { name: 'Lost Trench', kind: 'trench' },
+    ],
+  };
+  const c = schemaCoverage(digest, world);
+  assert.deepEqual(
+    c.missing.map(m => m.name),
+    ['Lost Trench'],
+  );
+  assert.deepEqual(c.offMap, [
+    { name: 'Northern Sea', kind: 'sea', reason: 'beyond the top edge' },
+    { name: 'old capital', kind: 'city' },
+  ]);
+  const metricOf = w => shapeReport(w).metrics.find(m => m.id === 'schemaCoverage');
+  // coverage measured before the decision was written down: the metric applies meta.offMap itself
+  const stale = { places: 3, onMap: 0, missing: digest.places };
+  const metric = metricOf({ ...world, meta: { ...world.meta, coverage: stale } });
+  assert.equal(metric.value, '1');
+  assert.match(metric.detail, /off the map by decision: Northern Sea, old capital/);
+  const green = metricOf({
+    ...world,
+    meta: { ...world.meta, offMap: ['Lost Trench'], coverage: c },
+  });
+  assert.equal(green.ok, true);
+  // a decision that is out of date (the place is on the map) is reported
+  const drawn = { ...world, meta: { ...world.meta, offMap: ['Aldrenor'] } };
+  assert.ok(
+    validateWorld(drawn).warnings.some(w => w.includes('"Aldrenor" is listed in meta.offMap')),
+  );
 });
 
 test('analysis: the model writes a terrain plan and the code draws the land from it', async () => {
