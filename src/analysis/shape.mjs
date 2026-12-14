@@ -29,6 +29,8 @@ export const SHAPE_LIMITS = {
   canopyCover: 0.7, // share of tropical forest covered by canopy marks in the sketch
   isthmusRatio: 3, // widest / narrowest cross-section of an isthmus
   isthmusInflections: 2, // changes of bend direction along its centre line
+  deltaChannels: 4, // channels that reach the sea, the main one included
+  deltaIsland: 6, // largest land (units²) between two neighbouring channels
 };
 
 const AXIS_TOLERANCE = 8; // degrees
@@ -197,9 +199,30 @@ export function shapeReport(world) {
         : `the isthmus is too regular (width ratio ${m.ratio.toFixed(1)}, ${m.inflections} inflections): give it a wider maxWidth and more bends.`,
     );
 
+  // ---- deltas (terrain plan features) ------------------------------------------------------------
+  const deltas = (w.terrain?.features ?? [])
+    .filter(f => f.type === 'delta' && f.river)
+    .map(f => ({ river: f.river, ...deltaShape(w, f.river) }));
+  const weak = deltas.filter(
+    d => d.channels < SHAPE_LIMITS.deltaChannels || d.island < SHAPE_LIMITS.deltaIsland,
+  );
+  add({
+    id: 'delta',
+    label: 'Delta channels and largest river island',
+    value: deltas.length
+      ? deltas.map(d => `${d.channels}ch/${d.island.toFixed(1)}u²`).join(' ')
+      : '–',
+    limit: `≥ ${SHAPE_LIMITS.deltaChannels} ch, ≥ ${SHAPE_LIMITS.deltaIsland} u²`,
+    ok: deltas.length ? weak.length === 0 : null,
+    detail: weak.length ? `weak: ${weak.map(d => d.river).join(', ')}` : undefined,
+  });
+  for (const d of weak)
+    warnings.push(
+      `the delta of "${d.river}" has ${d.channels} channel(s) and its largest island is ${d.island.toFixed(1)} units²: raise "channels" and "width" of its delta feature.`,
+    );
+
   // ---- not measurable yet -----------------------------------------------------------------------
   for (const [id, label] of [
-    ['delta', 'Delta channels and river islands'],
     ['seaHazards', 'Isolation shown by reefs, shoals or currents'],
     ['schemaCoverage', 'Digest features with no place in the schema'],
   ])
@@ -272,6 +295,35 @@ function isthmusShape(w, f) {
     sign = Math.sign(d2);
   }
   return { ratio: Math.max(...widths) / Math.min(...widths), inflections, cut: null };
+}
+
+/**
+ * Channels of a delta (distributaries carry `delta: <river>`; the river itself is the main one) and
+ * the largest land area enclosed between two neighbouring channels, sampled every 0.2 units.
+ */
+function deltaShape(w, river) {
+  const main = w.rivers.find(r => r.name === river && Array.isArray(r.path));
+  const arms = w.rivers.filter(
+    r => r.delta === river && Array.isArray(r.path) && r.path.length > 1,
+  );
+  if (!main || !arms.length) return { channels: main ? 1 : 0, island: 0 };
+  const start = arms[0].path[0];
+  const from = main.path.findIndex(p => dist(p, start) < 0.05);
+  const lines = [main.path.slice(Math.max(0, from)), ...arms.map(a => a.path)];
+  const angle = l => Math.atan2(l.at(-1)[1] - start[1], l.at(-1)[0] - start[0]);
+  lines.sort((a, b) => angle(a) - angle(b));
+  const polys = w.land.filter(l => Array.isArray(l.polygon)).map(l => l.polygon);
+  let island = 0;
+  for (let k = 0; k < lines.length - 1; k++) {
+    const wedge = [...lines[k], ...lines[k + 1].slice().reverse()];
+    const b = bounds(wedge);
+    let cells = 0;
+    for (let y = b.y0; y <= b.y1; y += 0.2)
+      for (let x = b.x0; x <= b.x1; x += 0.2)
+        if (pointInPoly([x, y], wedge) && polys.some(poly => pointInPoly([x, y], poly))) cells++;
+    island = Math.max(island, cells * 0.04);
+  }
+  return { channels: lines.length, island };
 }
 
 // ---- helpers ------------------------------------------------------------------------------------
