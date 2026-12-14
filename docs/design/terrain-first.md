@@ -35,7 +35,7 @@ terrain plan ──► heightmap ──► coast (level curve) ──► rivers 
     { "id": "north", "spine": [[30,10],[55,8],[80,12]], "width": [9, 12, 8], "rough": 0.5 },
     { "id": "westland", "spine": [[14,29]], "width": 16 }            // one point: a round core, made irregular by noise
   ],
-  "ranges": [ { "name": "Spine Range", "spine": [[62,1],[62,20]], "height": 0.9, "width": 3, "kind": "range", "snow": true } ],
+  "ranges": [ { "name": "Spine Range", "spine": [[62,1],[62,20]], "height": 0.9, "width": 3, "kind": "range", "snow": true, "rock": "dark", "mist": true } ],
   "rivers": [ { "name": "Great River", "source": [50,38], "mouth": [96,44], "major": true },
               { "name": "Sun River", "source": [76,53], "into": "Great River" } ],
   "features": [          // typed, so nothing the story names can fall through
