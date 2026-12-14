@@ -18,7 +18,7 @@ HARD RULES (a validator will check them and reject violations):
 - "meta.suggestedStyle" must be one of: {{STYLES}}. "meta.language" is the story's language. Keep "meta.title" short and evocative, in the story's language.
 - "rationale": 4-8 short lines of markdown explaining the physical/political logic.
 
-FORMAT EXAMPLE (a different world; do not copy its shapes or names):
+{{TERRAIN}}FORMAT EXAMPLE (a different world; do not copy its shapes or names):
 {{EXAMPLE}}
 
 GEOGRAPHY DESIGN (follow it; fix its geometric mistakes silently):

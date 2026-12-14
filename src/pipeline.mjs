@@ -41,7 +41,12 @@ export async function buildMap(sources, o = {}, say = console.log) {
 
   say(`\n[1/5] Analysing story -> map geometry   (project: ${project.name})`);
   try {
-    const { report } = await analyze(project, { redo: o.redo, aspect: o.aspect, say });
+    const { report } = await analyze(project, {
+      redo: o.redo,
+      aspect: o.aspect,
+      terrain: !o['no-terrain'],
+      say,
+    });
     printReport(report, say);
   } catch (e) {
     if (!(e instanceof ManualStep)) throw e;

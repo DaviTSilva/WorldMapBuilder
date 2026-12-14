@@ -178,3 +178,19 @@ Each task appends what was done, what was measured and what is left.
   - There is no continental shelf yet beyond the existing coast halo. A depth gradient from the heightfield's sea values would read better.
   - A current's path is not checked against the land, only warned about.
   - The names of these features in the game plan are left empty (the story names none). T7 should let the model name them, as proposals.
+
+### T7: the model writes the plan; schema coverage
+
+- **Prompt.** The world prompt gets a `TERRAIN PLAN` section (`prompts/terrain.md`). It holds:
+  - the plan format, generated from `FEATURE_TYPES` (`terrainText()` in `plan.mjs`), so the prompt and the validator never disagree;
+  - how to write a good plan: bent spines, one-point masses for islets, a typed feature for everything the story names, sea features for isolation;
+  - an example.
+  - The model leaves `land`, `mountains`, `rivers`, `lakes`, `volcanoes`, `biomes` and `seaFeatures` empty, and still writes nations, cities, routes and labels.
+- **Analysis.** After the world answer, and after every repair answer, a valid plan is drawn (`generateTerrain`). A plan with errors is left as it is: the validator reports them and the repair round fixes the plan. Repair prompts carry the plan without the generated geometry (thousands of points that the model must not edit), with a note to fix land through the plan. `wmb analyze --no-terrain` (and `wmb build --no-terrain`) asks for drawn geometry as before.
+- **Digest.** New place kinds: archipelago, peninsula, isthmus, bay, strait, delta, reef, shoal, current, trench and volcano. Before them, the digest had nowhere to put a reef either.
+- **Coverage** (`src/analysis/coverage.mjs`). Every nation and place of the digest is looked up in every named list of the world, city subtitles included, and in the plan's masses, ranges, rivers and features. Names are compared without case or accents, and a map name covers a longer story name ("Great River" covers "Great River (the Old One)"). A delta counts for "Delta do <river>". The result is stored in `meta.coverage` by `wmb analyze` and by `wmb terrain` when the project has a digest. The `schemaCoverage` metric ("Story places missing from the map", limit 0) reads it.
+- **Measured.** On the game world, with the digest of the first analysis, 2 places are missing from the generated map. One is a range that the hand-written terrain plan had left out, although the approved map has it. The other is a sea that the story names and no version of the map labels. (A first version of this log blamed the old map for both, which was wrong.)
+- **Left:**
+  - The analysis has only run against the mock LLM. A real run with a strong model is needed to see how good its plans are. No API key is configured here, so it waits for the joint test.
+  - The few-shot example (`examples/vesper`) has no terrain plan. A real plan in the example would teach the format better than the text.
+  - Studio has no `--no-terrain` switch.

@@ -241,9 +241,26 @@ export function shapeReport(world) {
       `only ${drawn} of the ${planned} sea features of the plan were drawn: move the missing ones into open sea.`,
     );
 
-  // ---- not measurable yet -----------------------------------------------------------------------
-  for (const [id, label] of [['schemaCoverage', 'Digest features with no place in the schema']])
-    add({ id, label, value: 'n/a', limit: 'needs typed features', ok: null });
+  // ---- schema coverage: every place the story names is on the map (meta.coverage, analysis/coverage.mjs)
+  const coverage = w.meta?.coverage;
+  const missing = coverage?.missing ?? [];
+  add({
+    id: 'schemaCoverage',
+    label: 'Story places missing from the map',
+    value: coverage ? String(missing.length) : 'n/a',
+    limit: coverage ? '0' : 'needs the digest (wmb analyze)',
+    ok: coverage ? missing.length === 0 : null,
+    detail: missing.length
+      ? missing
+          .slice(0, 6)
+          .map(m => `${m.name} (${m.kind})`)
+          .join(', ') + (missing.length > 6 ? ', ...' : '')
+      : undefined,
+  });
+  if (missing.length)
+    warnings.push(
+      `${missing.length} place(s) of the story are not on the map: ${missing.map(m => `"${m.name}" (${m.kind})`).join(', ')}. Add each one where its kind belongs (a city, landmark, region or sea label, or a terrain feature).`,
+    );
 
   return { metrics, warnings };
 }

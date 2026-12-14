@@ -71,7 +71,8 @@ src/
     shape.mjs           shape metrics: does world.json look like a place (wmb metrics)
     base-image.mjs      coastline traced from an image (wmb import-base)
     critique.mjs        vision critic of the painting + repair from its findings (wmb critique)
-    prompts/*.md        system, digest, design, world, repair, critique, critique-repair
+    coverage.mjs        is every place of the digest on the map (meta.coverage)
+    prompts/*.md        system, digest, design, world, terrain, repair, critique, critique-repair
   terrain/              terrain plan -> world.json geometry (wmb terrain, docs/design/terrain-first.md)
     plan.mjs            plan schema and validation (masses, ranges, rivers, typed features, climate)
     height.mjs          heightfield: warped distance fields + rotated fbm; ranges
@@ -108,8 +109,8 @@ A single prompt ("draw me a map of this story") fails in predictable ways: the m
 
 1. **Digest** → `01-digest.json`. Pure extraction: nations and their relations, every named place with a short quote as evidence, *testable* constraints ("A reached B by land through a jungle"), contradictions and **gaps** the map will have to invent. Nothing is invented here.
 2. **Geography design** → `02-geography.md`. The model reasons in the order causality runs: framing (latitude, winds) → tectonics → landmass outlines → climate and biomes (rain shadow) → water → resources → nations and *why* each border runs where it does → cities and *why* each one is there → narrative reading (chokepoints, invasion routes). Inventions are marked *(proposal)*. It is Markdown on purpose: a human can read it, argue with it and edit it.
-3. **Geometry** → `world.json`: the design converted into the numeric contract.
-4. **Validate → autofix → repair.** `validate.mjs` finds concrete problems (self-crossing polygons, sampled land coverage and overlap per nation, cities in the sea or outside their nation, rivers ending inland...). `autofix.mjs` repairs the mechanical ones in code (snapping near-identical vertices, pulling a port 2 units offshore back onto land). What remains goes back to the model *as a list of precise errors*; up to 3 rounds; the best attempt is kept.
+3. **Geometry** → `world.json`. The model writes a **terrain plan**: masses as spines with widths, ranges, rivers by source, typed features (isthmus, delta, reef belt, current...) and climate. It also writes the political layer: nations, cities, routes and labels. The code draws land, rivers, biomes and sea features from the plan (`src/terrain/`, [design](design/terrain-first.md)). Models are good at deciding *where* a delta goes and bad at drawing it as numbers. With `--no-terrain`, the model draws the land itself, as before.
+4. **Validate → autofix → repair.** When the world has a terrain plan, the repair round gets it without the generated geometry and fixes the plan, never the drawn coast. `validate.mjs` finds concrete problems (self-crossing polygons, sampled land coverage and overlap per nation, cities in the sea or outside their nation, rivers ending inland...). `autofix.mjs` repairs the mechanical ones in code (snapping near-identical vertices, pulling a port 2 units offshore back onto land). What remains goes back to the model *as a list of precise errors*; up to 3 rounds; the best attempt is kept.
 
 Details that matter:
 
