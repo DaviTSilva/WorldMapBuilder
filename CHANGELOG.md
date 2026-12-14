@@ -6,6 +6,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ### Added
 - `meta.offMap`: story places left off the map on purpose (names or `{name, reason}`). Coverage lists them apart from the missing ones, the `schemaCoverage` metric accepts them, `wmb check` warns when one is on the map after all, and `wmb analyze` keeps the list across runs.
+
+## [0.2.0] — 2026-12-13
+
+### Added
+- Example `ember-reach-terrain`: the Ember Reach story analysed end to end by Claude through the Claude Code CLI (no API key) into a terrain plan, with its digest, design and world; README and the quality baseline include it.
 - Terrain plan (`terrain` key, stage 4 of the review, [design](docs/design/terrain-first.md)): schema with masses, ranges, rivers, 11 typed features and climate, validated by `wmb check`; unknown feature types are errors.
 - `wmb terrain`: draws the land (heightmap, coast as its level curve, fractal and rotation-free noise) and the ranges from the terrain plan.
 - Terrain features: winding isthmus, peninsula, archipelago (age gradient, volcanic), bay and lake; new `isthmus` shape metric (width ratio and inflections).
