@@ -14,6 +14,9 @@ import {
   pointAlong,
   pathLength,
   distToPolyline,
+  resample,
+  dist,
+  polylineHitsBox,
 } from '../core/geometry.mjs';
 import { esc, f2, textWidth, textAttrs, citySymbol, landmarkSymbol } from './svg.mjs';
 
@@ -26,24 +29,66 @@ export class LabelLayout {
     this.height = height;
     this.margin = margin;
     this.boxes = [];
+    // lines drawn on the map (borders, currents, routes, rivers) that area labels should not sit on
+    this.lines = [];
     // forced: labels that collide with something placed earlier; overflow: nation names wider than their land
-    this.stats = { placed: 0, forced: 0, forcedLabels: [], overflow: [] };
+    // labels: every label's boxes (and line, for text on a path); furniture: legend, compass, title
+    this.stats = {
+      placed: 0,
+      forced: 0,
+      forcedLabels: [],
+      overflow: [],
+      labels: [],
+      furniture: [],
+    };
+  }
+
+  inside(box) {
+    const m = this.margin;
+    return box.x0 >= m && box.y0 >= m && box.x1 <= this.width - m && box.y1 <= this.height - m;
   }
 
   isFree(box) {
-    const m = this.margin;
-    return (
-      box.x0 >= m &&
-      box.y0 >= m &&
-      box.x1 <= this.width - m &&
-      box.y1 <= this.height - m &&
-      !this.boxes.some(other => overlaps(other, box))
-    );
+    return this.inside(box) && !this.boxes.some(other => overlaps(other, box));
+  }
+
+  /** How many reserved boxes `box` overlaps (Infinity when it leaves the map or covers furniture). */
+  hits(box) {
+    if (!this.inside(box) || this.underFurniture(box)) return Infinity;
+    return this.boxes.filter(other => overlaps(other, box)).length;
+  }
+
+  underFurniture(box) {
+    return this.stats.furniture.some(f => overlaps(f.box, box));
   }
 
   reserve(box) {
     this.boxes.push(box);
     return box;
+  }
+
+  /** Legend, compass and title: reserved like any box and remembered for the QA. */
+  reserveFurniture(name, box) {
+    this.stats.furniture.push({ name, box });
+    return this.reserve(box);
+  }
+
+  /** Registers a drawn line (`kind`: border, current, route, river) for area labels to avoid. */
+  addLine(points, kind) {
+    if (points?.length >= 2) this.lines.push({ points, kind, bb: bounds(points) });
+  }
+
+  /** The registered lines (of the given kinds) that pass through `box`. */
+  linesThrough(box, kinds) {
+    return this.lines.filter(
+      l =>
+        (!kinds || kinds.includes(l.kind)) && overlaps(l.bb, box) && polylineHitsBox(l.points, box),
+    );
+  }
+
+  /** Remembers what was written where, for the composition QA (render/qa.mjs). */
+  note(text, kind, boxes, extra = {}) {
+    this.stats.labels.push({ text, kind, boxes, ...extra });
   }
 
   /** Records the outcome of placing one label (`clean` = no collision with anything placed before). */
@@ -87,6 +132,7 @@ function placeBeside(layout, item, { width, height, size, gap = 0.75 }) {
   layout.count(!!pick, item.name);
   pick ??= boxFor(sides[0]);
   layout.reserve(pick.box);
+  layout.note(item.name, item.kind || 'point', [pick.box]);
 
   const { box, anchor } = pick;
   const x = anchor === 'start' ? box.x0 : anchor === 'end' ? box.x1 : (box.x0 + box.x1) / 2;
@@ -141,11 +187,18 @@ export function routeLabel(placeOnPath, route, theme) {
   const style = sea
     ? { fill: theme.sea, halo: 'rgba(20,40,60,0.45)', italic: true, ls: 0.06 }
     : { fill: '#4a3420', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 };
-  return placeOnPath(route.path, route.name, 0.62, style, [
-    [0.3, 0.7],
-    [0.1, 0.5],
-    [0.5, 0.9],
-  ]);
+  return placeOnPath(
+    route.path,
+    route.name,
+    0.62,
+    style,
+    [
+      [0.3, 0.7],
+      [0.1, 0.5],
+      [0.5, 0.9],
+    ],
+    'route',
+  );
 }
 
 // ---- text along a path (mountain ranges, rivers) ------------------------------------------------
@@ -166,60 +219,238 @@ function subPath(pts, a, b) {
 }
 
 /**
- * Creates a path-label placer. Labels are curved along the feature: the placer scans windows of the
- * path (preferred ones first, then sliding windows of several lengths) and keeps the one whose 10
- * sample boxes hit the fewest reserved boxes. If every window on the feature collides, the label is
- * tried slightly above and then below it, like a cartographer would. The chosen curve goes to `defs`.
+ * How far text on a path may bend before it reads as broken: the largest turn between two
+ * neighbouring glyphs and the total turn under the whole name, in degrees.
+ */
+export const LABEL_BEND = { perGlyph: 22, total: 70 };
+
+/** Turning of a polyline sampled every `step` units: { perGlyph: max turn, total: sum of |turns| }. */
+export function bendOf(line, step) {
+  const pts = resample(line, step);
+  if (dist(pts.at(-1), line.at(-1)) > step * 0.3) pts.push(line.at(-1));
+  let perGlyph = 0,
+    total = 0;
+  for (let i = 2; i < pts.length; i++) {
+    const a = Math.atan2(pts[i - 1][1] - pts[i - 2][1], pts[i - 1][0] - pts[i - 2][0]),
+      b = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
+    let turn = Math.abs(b - a);
+    if (turn > Math.PI) turn = 2 * Math.PI - turn;
+    perGlyph = Math.max(perGlyph, turn);
+    total += turn;
+  }
+  return { perGlyph: (perGlyph * 180) / Math.PI, total: (total * 180) / Math.PI };
+}
+
+/**
+ * The line a name is written on: the feature's own stretch, averaged over `radius` units. A meandering
+ * river keeps its loops on the map, but its name follows the river's general course, the way a
+ * cartographer letters it.
+ */
+export function smoothLabelLine(line, radius) {
+  const step = 0.2,
+    pts = resample(line, step);
+  if (dist(pts.at(-1), line.at(-1)) > 0.05) pts.push(line.at(-1));
+  // the window is measured along the line: a meander packs more line into the same distance, so the
+  // window grows with the stretch's sinuosity (up to 4x) to average over the same ground
+  const sinuosity = Math.min(4, Math.max(1, pathLength(pts) / (dist(pts[0], pts.at(-1)) || 1)));
+  const k = Math.max(1, Math.round((radius * sinuosity) / step)),
+    sigma = k / 2,
+    reach = Math.ceil(sigma * 3),
+    n = pts.length;
+  // beyond its ends the line is mirrored through the end point, so the ends stay on the feature and
+  // are smoothed as much as the middle
+  const at = j =>
+    j < 0
+      ? [2 * pts[0][0] - pts[Math.min(n - 1, -j)][0], 2 * pts[0][1] - pts[Math.min(n - 1, -j)][1]]
+      : j >= n
+        ? [
+            2 * pts[n - 1][0] - pts[Math.max(0, 2 * n - 2 - j)][0],
+            2 * pts[n - 1][1] - pts[Math.max(0, 2 * n - 2 - j)][1],
+          ]
+        : pts[j];
+  return pts.map((_, i) => {
+    let sx = 0,
+      sy = 0,
+      sw = 0;
+    for (let j = i - reach; j <= i + reach; j++) {
+      const wgt = Math.exp(-((j - i) ** 2) / (2 * sigma * sigma)),
+        p = at(j);
+      sx += p[0] * wgt;
+      sy += p[1] * wgt;
+      sw += wgt;
+    }
+    return [sx / sw, sy / sw];
+  });
+}
+
+/**
+ * Text should never be upside down: left to right, or bottom to top when the line is close to
+ * vertical (rotated text on a map reads upwards).
+ */
+export function upright(line) {
+  const dx = line.at(-1)[0] - line[0][0],
+    dy = line.at(-1)[1] - line[0][1];
+  const flip = Math.abs(dx) < Math.abs(dy) * 0.3 ? dy > 0 : dx < 0;
+  return flip ? [...line].reverse() : line;
+}
+
+/**
+ * Creates a path-label placer. The placer scans windows of the path (preferred ones first, then sliding
+ * windows of several lengths). Each window is smoothed (see smoothLabelLine) and turned upright; a window
+ * whose smoothed line still bends more than LABEL_BEND is not used for curved text. Among the rest it
+ * keeps the one whose 10 sample boxes hit the fewest reserved boxes, trying the line slightly above and
+ * below the feature as well. When no window is smooth enough (a tight meander), the name is set straight,
+ * parallel to the stretch, beside the feature. Every label's line, bend and boxes go to layout.stats.labels
+ * so the composition can be measured (render/qa.mjs).
  *
  * Curved text is emitted in a x10 coordinate space inside scale(0.1): resvg mis-spaces glyphs on a
  * textPath when font sizes are tiny user units (~1), which map units are.
  */
 export function pathLabeler(layout, defs) {
   let nextId = 0;
-  return (path, text, size, style, preferredWindows) => {
-    let pts = path.map(p => p.slice());
-    if (pts[0][0] > pts.at(-1)[0]) pts.reverse(); // always read left to right
-    const width = textWidth(text, size, style.ls || 0, 0.6);
-    // A feature shorter than its name would clip the text at the path's end: extend it straight
-    // out at both ends so the whole name fits.
-    if (pathLength(pts) < width * 1.1) pts = extendEnds(pts, (width * 1.1 - pathLength(pts)) / 2);
-    const total = pathLength(pts);
-
-    const windows = [...preferredWindows];
-    for (const span of [0.9, 0.7, 0.55, 0.45, 0.35])
-      for (let a = 0; a + span <= 1.001; a += 0.05)
-        windows.push([+a.toFixed(2), +(a + span).toFixed(2)]);
-
-    const fits = win => total * (win[1] - win[0]) >= width * 1.05;
-    const fallback = fits(preferredWindows[0]) ? preferredWindows[0] : [0, 1];
-    let best = { line: subPath(pts, ...fallback), hits: Infinity, boxes: [] };
-    search: for (const offset of [0, -size * 1.4, size * 1.6, -size * 2.6, size * 3]) {
-      for (const win of windows) {
-        if (!fits(win) && win !== fallback) continue;
-        const line = subPath(pts, win[0], win[1]).map(p => [p[0], p[1] + offset]);
-        const boxes = [];
-        for (let i = 0; i <= 9; i++) {
-          const q = pointAlong(line, i / 9).p;
-          boxes.push({
-            x0: q[0] - width / 18 - 0.2,
-            y0: q[1] - size * 1.1,
-            x1: q[0] + width / 18 + 0.2,
-            y1: q[1] + size * 0.4,
-          });
-        }
-        const hits = boxes.filter(b => !layout.isFree(b)).length;
-        if (hits < best.hits) best = { line, hits, boxes };
-        if (!hits) break search;
-      }
+  return (path, text, fullSize, style, preferredWindows, kind = 'line') => {
+    // the full size first; a smaller one when the name finds no free stretch at full size
+    let best = null,
+      size = fullSize;
+    for (const scale of [1, 0.85, 0.72]) {
+      const found = placeAlong(layout, path, text, fullSize * scale, style, preferredWindows);
+      if (!best || found.hits < best.hits) [best, size] = [found, fullSize * scale];
+      if (!found.hits) break;
     }
     best.boxes.forEach(b => layout.reserve(b));
     layout.count(best.hits === 0, text);
+    layout.stats.labels.push({
+      text,
+      kind,
+      line: best.line,
+      bend: best.bend,
+      boxes: best.boxes,
+      straight: !!best.straight,
+    });
 
     const id = `p${nextId++}`;
     const curve = best.line.map(p => [p[0] * 10, p[1] * 10]);
     defs.push(`<path id="${id}" d="${smoothPathD(curve)}"/>`);
     return `<g transform="scale(0.1)"><text ${textAttrs(size, { ...style, k: 10 })}><textPath href="#${id}" startOffset="50%" text-anchor="middle"><tspan dy="${f2(-size * 2.5)}">${esc(text)}</tspan></textPath></text></g>`;
   };
+}
+
+/**
+ * The best stretch of `path` for `text` at one size: { line, bend, boxes, hits, straight }. Nothing
+ * is reserved; see pathLabeler.
+ */
+function placeAlong(layout, path, text, size, style, preferredWindows) {
+  let pts = resample(path, 0.2);
+  if (dist(pts.at(-1), path.at(-1)) > 0.05) pts.push(path.at(-1).slice());
+  const width = textWidth(text, size, style.ls || 0, 0.6),
+    glyph = width / Math.max(1, [...text].length);
+  // A feature shorter than its name would clip the text at the path's end: extend it straight
+  // out at both ends so the whole name fits (with room for the smoothing to shorten it).
+  if (pathLength(pts) < width * 1.3) pts = extendEnds(pts, (width * 1.3 - pathLength(pts)) / 2);
+  const total = pathLength(pts);
+
+  const windows = [...preferredWindows];
+  for (const span of [0.9, 0.7, 0.55, 0.45, 0.35, 0.25, 0.18])
+    for (let a = 0; a + span <= 1.001; a += 0.05)
+      windows.push([+a.toFixed(2), +(a + span).toFixed(2)]);
+
+  const radius = Math.max(size * 1.5, width * 0.18);
+  const candidates = [],
+    seen = new Set();
+  for (const win of windows) {
+    if (total * (win[1] - win[0]) < width * 1.08) continue;
+    const smoothed = smoothLabelLine(subPath(pts, win[0], win[1]), radius),
+      length = pathLength(smoothed);
+    if (length < width * 1.02) continue;
+    // the stretch under the text: the middle of the smoothed window, a little longer than the name
+    const keep = Math.min(1, (width * 1.1) / length);
+    const line = upright(subPath(smoothed, 0.5 - keep / 2, 0.5 + keep / 2));
+    const key =
+      line[0].map(v => Math.round(v * 2)).join() +
+      line
+        .at(-1)
+        .map(v => Math.round(v * 2))
+        .join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const bend = bendOf(line, glyph);
+    candidates.push({
+      line,
+      bend,
+      smooth: bend.perGlyph <= LABEL_BEND.perGlyph && bend.total <= LABEL_BEND.total,
+    });
+  }
+  // straight fallbacks: the chord of each window, so a tight meander is named beside it
+  const straight = candidates.map(c => {
+    const mid = pointAlong(c.line, 0.5).p,
+      a = c.line[0],
+      b = c.line.at(-1),
+      len = dist(a, b) || 1,
+      ux = (b[0] - a[0]) / len,
+      uy = (b[1] - a[1]) / len,
+      half = (width * 1.04) / 2;
+    return {
+      line: [
+        [mid[0] - ux * half, mid[1] - uy * half],
+        [mid[0] + ux * half, mid[1] + uy * half],
+      ],
+      bend: { perGlyph: 0, total: 0 },
+      smooth: true,
+      straight: true,
+    };
+  });
+
+  const tryLine = (c, offset) => {
+    // offset perpendicular to the line's general direction (up on a horizontal line)
+    const a = c.line[0],
+      b = c.line.at(-1),
+      len = dist(a, b) || 1,
+      nx = (b[1] - a[1]) / len,
+      ny = -(b[0] - a[0]) / len;
+    const line = c.line.map(p => [p[0] + nx * offset, p[1] + ny * offset]);
+    // ten squares along the name, centred on the glyphs (which sit above the line on its upper side)
+    const boxes = [],
+      half = Math.max(width / 18, size * 0.5) + 0.15;
+    for (let i = 0; i <= 9; i++) {
+      const { p: q, angle } = pointAlong(line, 0.03 + (i / 9) * 0.94),
+        t = (angle * Math.PI) / 180,
+        up = [Math.sin(t), -Math.cos(t)];
+      const cx = q[0] + up[0] * size * 0.55,
+        cy = q[1] + up[1] * size * 0.55;
+      boxes.push({ x0: cx - half, y0: cy - half, x1: cx + half, y1: cy + half });
+    }
+    return { ...c, line, boxes, hits: boxes.filter(bx => !layout.isFree(bx)).length };
+  };
+
+  let best = null;
+  const consider = c => {
+    if (!best || c.hits < best.hits) best = c;
+    return c.hits === 0;
+  };
+  const smooth = candidates.filter(c => c.smooth);
+  search: {
+    for (const offset of [
+      0,
+      size * 1.4,
+      -size * 1.6,
+      size * 2.6,
+      -size * 3,
+      size * 3.8,
+      -size * 4.2,
+    ])
+      for (const c of smooth) if (consider(tryLine(c, offset))) break search;
+    for (const offset of [size * 1.2, -size * 1.4, size * 2.4, -size * 2.8])
+      for (const c of straight) if (consider(tryLine(c, offset))) break search;
+  }
+  if (!best) {
+    // nothing fits at all (a very short feature): the least bent window, as it is
+    const c = candidates.sort((x, y) => x.bend.total - y.bend.total)[0] ?? {
+      line: upright(pts),
+      bend: bendOf(pts, glyph),
+    };
+    best = tryLine(c, 0);
+  }
+  return best;
 }
 
 /** Prolongs a polyline by `by` units at each end, along its first and last segments. */
@@ -251,6 +482,7 @@ export function mountainLabel(placeOnPath, range, theme) {
       [0, 0.6],
       [0.4, 1],
     ],
+    'range',
   );
 }
 
@@ -259,23 +491,37 @@ export function riverLabel(placeOnPath, river, theme) {
   const halfLength = pathLength(river.path) * 0.5,
     size = Math.max(0.55, Math.min(0.85, halfLength / (river.name.length * 0.52)));
   const style = { fill: theme.river, halo: 'rgba(255,255,255,0.7)', italic: true, ls: 0.04 };
-  return placeOnPath(river.path, river.name, size, style, [
-    [0.25, 0.75],
-    [0.05, 0.5],
-    [0.5, 0.95],
-    [0.35, 0.85],
-    [0.1, 0.6],
-  ]);
+  return placeOnPath(
+    river.path,
+    river.name,
+    size,
+    style,
+    [
+      [0.25, 0.75],
+      [0.05, 0.5],
+      [0.5, 0.95],
+      [0.35, 0.85],
+      [0.1, 0.6],
+    ],
+    'river',
+  );
 }
 
 /** Currents and trenches are named along their line, in the sea-label colour. */
 export function seaLineLabel(placeOnPath, feature, theme) {
   const style = { fill: theme.sea, halo: 'rgba(11,30,46,0.45)', italic: true, ls: 0.08 };
-  return placeOnPath(feature.path, feature.name, 0.72, style, [
-    [0.2, 0.8],
-    [0.05, 0.6],
-    [0.4, 0.95],
-  ]);
+  return placeOnPath(
+    feature.path,
+    feature.name,
+    0.72,
+    style,
+    [
+      [0.2, 0.8],
+      [0.05, 0.6],
+      [0.4, 0.95],
+    ],
+    'sea-line',
+  );
 }
 
 // ---- point labels: lakes, seas, regions -----------------------------------------------------------
@@ -297,6 +543,7 @@ export function lakeLabel(layout, lake, theme) {
   layout.count(!!free, lake.name);
   const [anchor, x, y] = free || options[0];
   layout.reserve(boxOf(free || options[0]));
+  layout.note(lake.name, 'lake', [boxOf(free || options[0])]);
   return `<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, { fill: theme.river, halo: 'rgba(255,255,255,0.7)', italic: true })}>${esc(lake.name)}</text>`;
 }
 
@@ -313,30 +560,121 @@ const SEA_NUDGES = [
   [4, -3],
   [0, -6],
   [0, 6],
+  [-8, 0],
+  [8, 0],
+  [-8, -6],
+  [8, -6],
+  [-8, 6],
+  [8, 6],
+  [0, -9],
+  [0, 9],
 ];
 
-/** Sea names stay at sea: the requested point, or the nearest nudge that is off land and free. */
+/** Lines an area label (sea, region, nation) should not be crossed by. */
+const AREA_LINES = ['border', 'current', 'route'];
+/** At sea only currents and sea lanes show: borders are clipped to the land. */
+const SEA_LINES = ['current', 'route'];
+
+/**
+ * The boxes covered by a straight label of length `width` and height `height` centred on `at` and
+ * rotated by `degrees`: one box when it is (nearly) horizontal or vertical, otherwise a row of small
+ * boxes along the slanted baseline, so a diagonal name does not claim its whole bounding box.
+ */
+export function labelBoxes(at, width, height, degrees = 0) {
+  const a = (((degrees % 180) + 180) % 180) * (Math.PI / 180);
+  if (Math.abs(Math.sin(a)) < 0.1) return [boxAround(at, width, height)];
+  if (Math.abs(Math.cos(a)) < 0.1) return [boxAround(at, height, width)];
+  const n = Math.max(2, Math.ceil(width / height)),
+    step = width / n,
+    side = Math.max(step, height) * 1.05;
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i + 0.5) * step - width / 2;
+    return boxAround([at[0] + Math.cos(a) * t, at[1] + Math.sin(a) * t], side, side);
+  });
+}
+
+/**
+ * Picks the best of `nudges` around `origin` for an area label (`boxesAt(at)` gives its boxes): the
+ * first one that is valid, free and crossed by no line; otherwise the one with the fewest collisions
+ * and crossing lines. A spot under the legend, compass or title, or off the map, is never taken.
+ * @returns {{ at: Point, boxes: object[], clean: boolean } | null}
+ */
+function bestNudge(
+  layout,
+  origin,
+  nudges,
+  boxesAt,
+  { valid = () => true, lines = AREA_LINES, penalty = () => 0 } = {},
+) {
+  let best = null;
+  for (const [i, [dx, dy]] of nudges.entries()) {
+    const at = [origin[0] + dx, origin[1] + dy],
+      boxes = boxesAt(at);
+    if (!valid(at, boxes)) continue;
+    const hits = boxes.reduce((sum, b) => sum + layout.hits(b), 0);
+    if (hits === Infinity) continue;
+    const crossed = new Set(boxes.flatMap(b => layout.linesThrough(b, lines))).size,
+      cost = penalty(at, boxes);
+    if (!hits && !crossed && !cost) return { at, boxes, clean: true };
+    const score = hits * 20 + crossed * 3 + cost + i * 0.01;
+    if (!best || score < best.score) best = { at, boxes, clean: !hits, score };
+  }
+  return best;
+}
+
+/** A wider ring of nudges, for when none of the near ones is usable. */
+const ring = (rx, ry) => {
+  const out = [];
+  for (let r = 1; r <= 4; r++)
+    for (let a = 0; a < 16; a++) {
+      const t = (a / 16) * 2 * Math.PI;
+      out.push([+(Math.cos(t) * rx * r).toFixed(2), +(Math.sin(t) * ry * r).toFixed(2)]);
+    }
+  return out;
+};
+const SEA_RING = ring(3.5, 2.5);
+
+/**
+ * Sea names stay at sea and in the open: the requested point, or the nearest nudge that is off land,
+ * free and not crossed by a current, route or border. A sea name is never left under the legend,
+ * compass or title.
+ */
 export function seaLabel(layout, sea, theme, landTest) {
   const [size, ls] = SEA_TYPE[sea.size] || SEA_TYPE.medium,
-    vertical = Math.abs(sea.rotation || 0) % 180 === 90,
     width = textWidth(sea.name, size, ls, 0.5);
-  const [w, h] = vertical ? [size * 0.8, width] : [width, size * 0.8];
-  let at = null;
-  for (const [dx, dy] of SEA_NUDGES) {
-    const q = [sea.x + dx, sea.y + dy];
-    if (!landTest.inLand(q) && layout.isFree(boxAround(q, w, h))) {
-      at = q;
-      break;
-    }
-  }
-  layout.count(!!at, sea.name);
-  at ??= [sea.x, sea.y];
-  layout.reserve(boxAround(at, w, h));
+  const boxesAt = at => labelBoxes(at, width, size * 0.8, sea.rotation || 0);
+  // off land: the centre and all but one of the boxes' corners are at sea
+  const valid = (q, boxes) =>
+    !landTest.inLand(q) &&
+    boxes
+      .flatMap(b => [
+        [b.x0, b.y0],
+        [b.x1, b.y0],
+        [b.x0, b.y1],
+        [b.x1, b.y1],
+      ])
+      .filter(p => landTest.inLand(p)).length <= 1;
+  const nudges = [...SEA_NUDGES, ...SEA_RING];
+  const pick =
+    bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { valid, lines: SEA_LINES }) ??
+    bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { lines: SEA_LINES });
+  layout.count(!!pick?.clean, sea.name);
+  const at = pick?.at ?? [sea.x, sea.y],
+    boxes = pick?.boxes ?? boxesAt(at);
+  boxes.forEach(b => layout.reserve(b));
+  layout.note(sea.name, 'sea', boxes);
   const rotate = sea.rotation
     ? ` transform="rotate(${sea.rotation} ${f2(at[0])} ${f2(at[1])})"`
     : '';
   return `<text x="${f2(at[0])}" y="${f2(at[1])}" text-anchor="middle" dominant-baseline="middle"${rotate} ${textAttrs(size, { fill: theme.sea, italic: true, ls, w: 500, shadow: true })}>${esc(sea.name)}</text>`;
 }
+
+/** Region type: [size, letter-spacing], preferred first. */
+const REGION_TYPE = [
+  [1.05, 0.4],
+  [1.0, 0.25],
+  [0.92, 0.12],
+];
 
 const REGION_NUDGES = [
   [0, 0],
@@ -350,23 +688,44 @@ const REGION_NUDGES = [
   [5, 0],
   [-3, -2],
   [3, 2],
+  [-3, 2],
+  [3, -2],
+  [0, -4.5],
+  [0, 4.5],
+  [-7, 0],
+  [7, 0],
 ];
 
-export function regionLabel(layout, region, theme) {
-  const size = 1.05,
-    ls = 0.4,
-    width = textWidth(region.name, size, ls, 0.5);
-  let at = null;
-  for (const [dx, dy] of REGION_NUDGES) {
-    const q = [region.x + dx, region.y + dy];
-    if (layout.isFree(boxAround(q, width, 1.4))) {
-      at = q;
-      break;
-    }
+/**
+ * Region names: at the requested point or the nearest free nudge, clear of borders, routes, currents
+ * and named rivers. `penalty(at, boxes)` adds a cost to a spot (the composer uses it to keep a name
+ * like "... Forest" over forest).
+ */
+export function regionLabel(layout, region, theme, { penalty } = {}) {
+  // wide letter-spacing first; tighter (and a little smaller) when the wide name finds no clean spot
+  let pick = null;
+  for (const [size, ls] of REGION_TYPE) {
+    const width = textWidth(region.name, size, ls, 0.5);
+    const boxesAt = at => labelBoxes(at, width, 1.4, region.rotation || 0);
+    const found = bestNudge(layout, [region.x, region.y], REGION_NUDGES, boxesAt, {
+      lines: [...AREA_LINES, 'river'],
+      penalty,
+    });
+    if (!found) continue;
+    found.size = size;
+    found.ls = ls;
+    found.score ??= 0;
+    if (!pick || found.score < pick.score) pick = found;
+    if (!found.score) break;
   }
-  layout.count(!!at, region.name);
-  at ??= [region.x, region.y];
-  layout.reserve(boxAround(at, width, 1.4));
+  const [size, ls] = pick ? [pick.size, pick.ls] : REGION_TYPE[0];
+  layout.count(!!pick?.clean, region.name);
+  const at = pick?.at ?? [region.x, region.y],
+    boxes =
+      pick?.boxes ??
+      labelBoxes(at, textWidth(region.name, size, ls, 0.5), 1.4, region.rotation || 0);
+  boxes.forEach(b => layout.reserve(b));
+  layout.note(region.name, 'region', boxes, { at, rotation: region.rotation || 0 });
   const rotate = region.rotation ? ` transform="rotate(${region.rotation} ${at[0]} ${at[1]})"` : '';
   return `<text x="${f2(at[0])}" y="${f2(at[1])}" text-anchor="middle" dominant-baseline="middle"${rotate} ${textAttrs(size, { fill: theme.relief, halo: theme.reliefHalo, italic: true, ls })}>${esc(region.name)}</text>`;
 }
@@ -440,7 +799,9 @@ export function nationLabel(layout, nation, theme, landTest) {
     for (const c of candidates.filter((_, i) => i % 3 === 0).slice(0, 320)) {
       const f = fit(c.p);
       if (!layout.isFree(f.box)) continue;
-      const score = f.size * (f.fits ? 1 : 0.55) + c.clearance * 0.02;
+      // a border, route or current through the name reads as a crossed-out word
+      const crossed = layout.linesThrough(f.box, AREA_LINES).length > 0;
+      const score = f.size * (f.fits ? 1 : 0.55) * (crossed ? 0.5 : 1) + c.clearance * 0.02;
       if (!best || score > best.score) best = { ...f, score };
     }
     chosen = best || (candidates[0] && fit(candidates[0].p));
@@ -449,6 +810,7 @@ export function nationLabel(layout, nation, theme, landTest) {
   layout.count(chosen.score !== undefined || !!nation.labelAt, nation.name); // fallback = collision
   if (!chosen.fits) layout.stats.overflow.push(nation.name);
   layout.reserve(chosen.box);
+  layout.note(nation.name, 'nation', [chosen.box]);
 
   const style = { fill: theme.land, halo: theme.landHalo, ls, w: 600 };
   const top = chosen.p[1] - chosen.height / 2;
