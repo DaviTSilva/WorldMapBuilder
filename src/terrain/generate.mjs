@@ -63,7 +63,7 @@ export function generateTerrain(world, { res = 4 } = {}) {
     w.land = nameLand(polygons, w.terrain.masses, seed);
     w.islands = [];
   }
-  w.mountains = rangesToMountains(plan.ranges ?? [], seed);
+  w.mountains = rangesToMountains(field.ranges, seed); // the curved spines the relief was built on
   if (!keep || (plan.features ?? []).some(f => f.type === 'lake'))
     w.lakes = featureLakes(plan, seed);
   if (plan.rivers?.length) {

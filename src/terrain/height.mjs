@@ -6,8 +6,9 @@
 // detail at every scale and no straight or axis-aligned runs, which hand-written outlines always had.
 // Ranges add ridged height along their spine (they never move the coast: a boost there would make
 // the coast parallel to the crest, a straight line); features (T3) carve into the field before the coast is
-// traced.
-import { valueNoise, rng } from '../core/geometry.mjs';
+// traced. A range is drawn along a curved version of its spine (`curveSpine`) unless it says
+// `straight: true`: real ranges bow and wander (the Andes, the Alps, every island arc).
+import { valueNoise, rng, resample } from '../core/geometry.mjs';
 import { rasterize, chamfer } from '../core/contour.mjs';
 
 /**
@@ -146,8 +147,14 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve, bas
 
   carve?.({ w, h, cell, land, point });
 
-  // ranges: ridged height along the spine, highest at the crest
-  (plan.ranges ?? []).forEach((r, k) => {
+  // ranges: curved over the land just made, then ridged height along the spine, highest at the crest
+  const at = ([x, y]) =>
+    Math.min(h - 1, Math.max(0, Math.floor(y / cell))) * w +
+    Math.min(w - 1, Math.max(0, Math.floor(x / cell)));
+  const ranges = (plan.ranges ?? []).map((r, k) =>
+    r.straight ? r : { ...r, spine: curveSpine(r.spine, seed + 900 + k, p => land[at(p)] > 0) },
+  );
+  ranges.forEach((r, k) => {
     const crestNoise = fbm(seed + 500 + k, { octaves: 4, scale: 4 });
     const height = r.height ?? 0.8,
       half = (r.width ?? 3) / 2;
@@ -162,5 +169,49 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve, bas
       ridge[i] += add;
     }
   });
-  return { w, h, cell, land, elev, ridge, point };
+  return { w, h, cell, land, elev, ridge, point, ranges };
+}
+
+/**
+ * A range spine as mountains run: one broad bow (an arc, as island arcs and fold belts are) plus a
+ * slower wander, both zero at the ends, so the range still runs from where the plan says to where
+ * it says. `onLand(p)` keeps a bent crest from leaving the land (a narrow isthmus): there the bend
+ * is halved until it fits. Returns points every half unit.
+ */
+export function curveSpine(spine, seed, onLand = () => true) {
+  const pts = resample(spine, 0.5);
+  if (pts.length < 4) return spine;
+  const along = [0];
+  for (let i = 1; i < pts.length; i++)
+    along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const L = along.at(-1);
+  const random = rng(seed);
+  const bow = (random() < 0.5 ? -1 : 1) * Math.min(4, 0.07 * L);
+  const wander = fbm(seed + 1, { octaves: 2, scale: Math.max(3, L / 3) });
+  const amp = Math.min(1.5, 0.04 * L) * 2;
+  const out = pts.map((p, i) => {
+    if (i === 0 || i === pts.length - 1) return p;
+    const q = pts[Math.min(pts.length - 1, i + 2)],
+      o = pts[Math.max(0, i - 2)];
+    const len = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1;
+    const nrm = [-(q[1] - o[1]) / len, (q[0] - o[0]) / len];
+    const s = along[i] / L;
+    const fade = Math.min(1, along[i] / 3, (L - along[i]) / 3);
+    let d = bow * Math.sin(Math.PI * s) + amp * wander(p[0], p[1]) * fade;
+    let r = [p[0] + nrm[0] * d, p[1] + nrm[1] * d];
+    while (!onLand(r) && Math.abs(d) > 0.05) {
+      d *= 0.5;
+      r = [p[0] + nrm[0] * d, p[1] + nrm[1] * d];
+    }
+    return r;
+  });
+  // a light smoothing: the halving above can leave a kink
+  return out.map((p, i) =>
+    i === 0 || i === out.length - 1
+      ? p
+      : [
+          (out[i - 1][0] + 2 * p[0] + out[i + 1][0]) / 4,
+          (out[i - 1][1] + 2 * p[1] + out[i + 1][1]) / 4,
+        ],
+  );
 }
