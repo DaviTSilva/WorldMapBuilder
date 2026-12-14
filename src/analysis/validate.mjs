@@ -197,6 +197,20 @@ export function validateWorld(world) {
   }
   for (const [i, l] of w.lakes.entries())
     if (!T.inLand([l.x, l.y])) error(`lakes[${i}] "${l.name}" is not on land.`);
+  // a salt lake is endorheic: its river dies in it, in the bottom of an inland basin, so it cannot
+  // touch the sea and should sit well inland (3 % of the map's width from the coast, shore to shore)
+  const inland = +(0.03 * F.W).toFixed(2);
+  for (const l of w.lakes.filter(l => l.salt && T.inLand([l.x, l.y]))) {
+    const shore = T.coastDist([l.x, l.y]) - Math.max(l.rx ?? 1, l.ry ?? 0.6);
+    if (shore <= 0.3)
+      error(
+        `lake "${l.name}" is a salt (endorheic) lake but touches the coast at (${l.x},${l.y}): move it inland, at least ${inland} units from the coast, into the low ground its river flows to.`,
+      );
+    else if (shore < inland)
+      warn(
+        `salt lake "${l.name}" is ${shore.toFixed(1)} units from the coast; an endorheic lake lies in an inland basin, at least ${inland} units (3 % of the map's width) from the coast.`,
+      );
+  }
   for (const [i, m] of w.mountains.entries()) {
     if (!okPoly(m.path, 2)) {
       error(`mountains[${i}] "${m.name}": path needs >= 2 points.`);
