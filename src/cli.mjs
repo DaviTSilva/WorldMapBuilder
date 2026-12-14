@@ -25,9 +25,9 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
   wmb terrain <name> [--res 4]      draw land, ranges, rivers, biomes and sea features from the terrain plan
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
-  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base] [--depth-strength .5] [--region-strength 1.5]
+  wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base] [--depth-strength .5] [--region-strength 1.5] [--region-end .6]
   wmb pick <name> <seed>            choose which painted variant to use
-  wmb refine <name> [--scale 1.5]   upscale + add detail to the chosen variant
+  wmb refine <name> [--scale 1.5] [--refine-regions]   upscale + add detail to the chosen variant
   wmb compose <name> [--width 3840] [--no-embed]   final labelled SVG + PNG
   wmb critique <name> [--image f] [--reference f] [--saved] [--apply] [--proposed f]
                                     a vision model reviews the painting; --apply sends its geometry
