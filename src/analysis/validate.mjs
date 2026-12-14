@@ -22,6 +22,7 @@ import {
 } from '../core/schema.mjs';
 import { shapeReport } from './shape.mjs';
 import { validateTerrain } from '../terrain/plan.mjs';
+import { offMapButDrawn } from './coverage.mjs';
 
 const VOLCANO_ON_PLACE = 0.6; // a volcano closer than this to a named place hides its symbol
 
@@ -199,6 +200,21 @@ export function validateWorld(world) {
   }
   for (const [i, l] of w.lakes.entries())
     if (!T.inLand([l.x, l.y])) error(`lakes[${i}] "${l.name}" is not on land.`);
+  // a salt lake is endorheic: its river dies in it, in the bottom of an inland basin, so it cannot
+  // touch the sea, and its centre should lie well inland (3 % of the map's width from the coast)
+  const inland = +(0.03 * F.W).toFixed(2);
+  for (const l of w.lakes.filter(l => l.salt && T.inLand([l.x, l.y]))) {
+    const centre = T.coastDist([l.x, l.y]),
+      shore = centre - Math.max(l.rx ?? 1, l.ry ?? 0.6);
+    if (shore <= 0.3)
+      error(
+        `lake "${l.name}" is a salt (endorheic) lake but touches the coast at (${l.x},${l.y}): move it inland, at least ${inland} units from the coast, into the low ground its river flows to.`,
+      );
+    else if (centre < inland)
+      warn(
+        `salt lake "${l.name}" lies ${centre.toFixed(1)} units from the coast; an endorheic lake lies in an inland basin, at least ${inland} units (3 % of the map's width) from the coast.`,
+      );
+  }
   for (const [i, m] of w.mountains.entries()) {
     if (!okPoly(m.path, 2)) {
       error(`mountains[${i}] "${m.name}": path needs >= 2 points.`);
@@ -280,6 +296,18 @@ export function validateWorld(world) {
     if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
   }
 
+  for (const e of offMapButDrawn(w))
+    warn(
+      `"${e.name}" is listed in meta.offMap (left off the map on purpose) but the map names it: remove it from offMap, or from the map.`,
+    );
+  if (w.meta.offMap !== undefined && !Array.isArray(w.meta.offMap))
+    error('meta.offMap: a list of place names, or of { "name": ..., "reason": ... }.');
+  // one name, one feature: the map writes a name once (an area or place keeps it, a line loses it)
+  for (const [name, kinds] of duplicateNames(w))
+    warn(
+      `name "${name}" is used by ${kinds.join(' and ')}: the map writes it once (an area or a place keeps it over a range, river, route or current). Rename one, or leave the line feature unnamed.`,
+    );
+
   const emptiness = emptyLand(w, T, F);
   if (emptiness.largest && emptiness.largest.radius > EMPTY_RADIUS * 1.4)
     warn(
@@ -316,6 +344,44 @@ export function validateWorld(world) {
 
 export function formatReport({ errors, warnings }) {
   return [...errors.map(e => `ERROR: ${e}`), ...warnings.map(w => `warning: ${w}`)].join('\n');
+}
+
+/**
+ * Names given to more than one feature: [name, ["region", "mountain range", ...]]. Case, accents and
+ * spaces do not count. A city-state (a nation named like its own city) is one place, not a duplicate.
+ */
+export function duplicateNames(world) {
+  const w = normalize(world);
+  const key = s =>
+    String(s ?? '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .trim()
+      .toLowerCase();
+  const cityState = n => w.cities.some(c => c.nation === n.id && key(c.name) === key(n.name));
+  const groups = new Map();
+  const add = (items, kind) => {
+    for (const item of items) {
+      const k = key(item.name);
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, { name: item.name, kinds: [] });
+      groups.get(k).kinds.push(kind);
+    }
+  };
+  add(
+    w.nations.filter(n => !cityState(n)),
+    'nation',
+  );
+  add(w.cities, 'city');
+  add(w.regions, 'region');
+  add(w.seas, 'sea');
+  add(w.lakes, 'lake');
+  add(w.landmarks, 'landmark');
+  add(w.mountains, 'mountain range');
+  add(w.rivers, 'river');
+  add(w.routes, 'route');
+  add(w.seaFeatures, 'sea feature');
+  return [...groups.values()].filter(g => g.kinds.length > 1).map(g => [g.name, g.kinds]);
 }
 
 /** A point of land further than this from every named feature counts as "empty" (map units). */

@@ -132,6 +132,8 @@ export async function analyze(
     DESIGN: design,
   });
   let world = drawTerrain(finalize(extractJson(await ask('world', worldPrompt)), aspectKey), say);
+  // places the user decided to leave off the map survive a new world
+  const offMap = previousOffMap(project);
 
   // ---- 4. validate -> autofix -> repair loop ------------------------------------------------------
   let best = null;
@@ -160,6 +162,7 @@ export async function analyze(
       break;
     }
   }
+  if (offMap) best.world.meta.offMap = offMap;
   best.world.meta.coverage = schemaCoverage(digest, best.world);
   const { missing } = best.world.meta.coverage;
   if (missing.length)
@@ -167,6 +170,15 @@ export async function analyze(
       `  ${missing.length} place(s) of the story are not on the map: ${missing.map(m => m.name).join(', ')}`,
     );
   return saveResult(project, best.world, best.report);
+}
+
+/** meta.offMap of the project's current world.json, if any (a user decision, kept across runs). */
+function previousOffMap(project) {
+  try {
+    return project.world().meta?.offMap ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

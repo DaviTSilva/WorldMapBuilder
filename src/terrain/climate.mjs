@@ -9,19 +9,25 @@
 //                the subtropical highs), wet again at 40-60°, dry near the poles
 //   trades       below 35°, fresh trade-wind air still rains on the windward coast: east coasts in
 //                the trades are wet (Brazil, Madagascar), interiors and lee sides dry (Sahara, Atacama)
+//   inland seas  a sea closed by land (80 % of the rays from it reach a shore within 30 units, and
+//                no opening wider than 45°) is an inland sea. In the trades, air that crossed a warm one (water above 18 °C) rains on
+//                the shore downwind, as the trades off the Caribbean wet Central America: the
+//                wind is taken from the east to the pole-side diagonal (NE trades in the north, SE in
+//                the south). Between 30° and 42°, its coasts are mediterranean, like the real one.
 //   currents     `current` features with temperature "cold" dry and cool the coast they pass
 //                (coastal deserts with fog: Atacama, Namib); "warm" ones wet and warm it (monsoon
 //                coasts: Brazil's east coast, Florida)
 //   biome        Whittaker-style table of temperature and rain, plus highland and ice on high ground
 //                and wetland along the low course of major rivers; `biome` features of the plan force
-//                a type in an area (farmland around a capital, salt flats, badlands...)
+//                a type in an area: a disc (`at`, `size`), a polygon, or a band along a coast
+//                (`coast` path, `width`), for farmland around a capital, salt flats, badlands...
 //   rivers       gallery forest: wherever it is warm and wet enough for trees, a band of forest follows
 //                every river and stream, so in a savanna the forest traces the drainage network
 //
 // The class grid is cleaned with a majority filter and traced like the coast, so biome edges follow
 // rain shadows, coasts and rivers instead of straight lines.
 import { components, marchingSquares, chaikin, simplifyRing } from '../core/contour.mjs';
-import { polyArea, dist, distToPolyline } from '../core/geometry.mjs';
+import { polyArea, dist, distToPolyline, pointInPoly } from '../core/geometry.mjs';
 import { fbm } from './height.mjs';
 
 /** Latitude belts of rainfall (Hadley, Ferrel and polar cells), linearly interpolated. */
@@ -95,12 +101,142 @@ export function climateField(field, plan, F, seed = 7) {
     }
   }
   oceanCurrents(field, plan, temp, rain);
+  const inland = inlandSeas(field, F, lat);
+  inlandSeaRain(field, inland, rain, lat);
   // the sweep runs row by row, so a rain shadow would stop dead on the row where its range ends;
   // air spreads, so the rain is blurred over ~2.5 units (two box passes each way)
   const r = Math.max(1, Math.round(2.5 / cell));
   for (let pass = 0; pass < 2; pass++) boxBlur(rain, land, w, h, r);
-  return { temp, rain, lat };
+  return { temp, rain, lat, inland };
 }
+
+/** Rays cast from a sea cell to decide whether it is enclosed, and how far they look (units). */
+const ENCLOSURE_RAYS = 32,
+  ENCLOSURE_REACH = 30,
+  /** Share of rays that must reach land for the sea to count as inland... */
+  ENCLOSED = 0.8,
+  /** ...and its widest opening to the ocean, in neighbouring rays (45°): a gulf is not inland. */
+  MAX_OPENING = 4,
+  /** Sea surface warm enough to feed rain (°C, from latitude: about 35° and closer to the equator). */
+  WARM_SEA = 18;
+
+/**
+ * Inland seas on a 1-unit grid: { at(p) -> 0 (land or open sea), 1 (inland sea), 2 (warm inland sea),
+ * distance(p) -> units to the nearest inland sea, up to 6 (Infinity beyond) }. A sea cell is inland
+ * when at least ENCLOSED of ENCLOSURE_RAYS rays reach land within ENCLOSURE_REACH units and at most
+ * MAX_OPENING neighbouring rays find open sea; rays that leave the map find open sea.
+ */
+export function inlandSeas(field, F, lat) {
+  const W = Math.ceil(F.W),
+    H = Math.ceil(F.H);
+  const landAt = (x, y) => {
+    const cx = Math.floor(x / field.cell),
+      cy = Math.floor(y / field.cell);
+    if (cx < 0 || cy < 0 || cx >= field.w || cy >= field.h) return null; // off the map
+    return field.land[cy * field.w + cx] > 0;
+  };
+  const kind = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const px = x + 0.5,
+        py = y + 0.5;
+      if (landAt(px, py) !== false) continue;
+      const open = [];
+      for (let r = 0; r < ENCLOSURE_RAYS; r++) {
+        const a = (r / ENCLOSURE_RAYS) * 2 * Math.PI,
+          dx = Math.cos(a),
+          dy = Math.sin(a);
+        let hit = false;
+        for (let d = 1; d <= ENCLOSURE_REACH && !hit; d += 1) {
+          const at = landAt(px + dx * d, py + dy * d);
+          if (at === null) break;
+          hit = at;
+        }
+        open.push(!hit);
+      }
+      let run = 0,
+        widest = 0;
+      for (const o of [...open, ...open]) widest = Math.max(widest, (run = o ? run + 1 : 0));
+      const closed = open.filter(o => !o).length;
+      if (closed >= ENCLOSED * ENCLOSURE_RAYS && widest <= MAX_OPENING)
+        kind[y * W + x] = tempAt(lat(py)) >= WARM_SEA ? 2 : 1;
+    }
+  // distance (in cells, 8-neighbour) to the nearest inland sea cell, up to 6
+  const near = new Uint8Array(W * H).fill(255);
+  let frontier = [];
+  for (let i = 0; i < W * H; i++) if (kind[i]) ((near[i] = 0), frontier.push(i));
+  for (let d = 1; d <= 6 && frontier.length; d++) {
+    const next = [];
+    for (const i of frontier)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = (i % W) + dx,
+            y = Math.floor(i / W) + dy;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const j = y * W + x;
+          if (near[j] === 255) ((near[j] = d), next.push(j));
+        }
+    frontier = next;
+  }
+  const index = p => {
+    const x = Math.floor(p[0]),
+      y = Math.floor(p[1]);
+    return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
+  };
+  return {
+    at: p => (index(p) < 0 ? 0 : kind[index(p)]),
+    distance: p => (index(p) < 0 ? Infinity : near[index(p)] === 255 ? Infinity : near[index(p)]),
+  };
+}
+
+/**
+ * Trade-wind rain off warm inland seas: a land cell in the trades (below 30°) whose upwind side, within
+ * 12 units, is a warm inland sea gets up to 0.45 more rain, by the fetch of warm water the air crossed
+ * (full at 8 units) and fading with the distance it has since travelled over land (e-folding 6 units).
+ */
+function inlandSeaRain(field, inland, rain, lat) {
+  const { land } = field;
+  for (let i = 0; i < land.length; i++) {
+    if (land[i] <= 0) continue;
+    const p = field.point(i),
+      la = lat(p[1]);
+    if (Math.abs(la) >= 30) continue;
+    const pole = la >= 0 ? -1 : 1; // the trades blow from the east and from the pole side
+    let best = 0;
+    for (const [ux, uy] of [
+      [1, 0],
+      [0.89, 0.45 * pole],
+      [0.71, 0.71 * pole],
+    ]) {
+      let overLand = 0,
+        fetch = 0;
+      for (let d = 0.5; d <= 27; d += 0.5) {
+        const q = [p[0] + ux * d, p[1] + uy * d];
+        const at = cellIndex(field, q);
+        if (at < 0) break;
+        const kind = inland.at(q),
+          sea = field.land[at] <= 0;
+        if (!sea) {
+          if (fetch) break; // the far shore of the sea
+          overLand = d;
+          if (overLand > 12) break;
+          continue;
+        }
+        if (kind !== 2) break; // open ocean or a cold sea: the usual sweep already counts it
+        fetch += 0.5;
+        if (fetch >= 15) break;
+      }
+      if (fetch) best = Math.max(best, Math.min(1, fetch / 8) * Math.exp(-overLand / 6));
+    }
+    rain[i] += 0.45 * best;
+  }
+}
+
+const cellIndex = (field, [x, y]) => {
+  const cx = Math.floor(x / field.cell),
+    cy = Math.floor(y / field.cell);
+  return cx < 0 || cy < 0 || cx >= field.w || cy >= field.h ? -1 : cy * field.w + cx;
+};
 
 /**
  * Coasts within 5 units of a current feature with a `temperature`: a cold one takes up to 65 % of
@@ -200,7 +336,7 @@ const TYPES = [
  */
 export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
   const { w, h, land, elev, cell, point } = field;
-  const { temp, rain, lat } = climate ?? climateField(field, plan, F, seed);
+  const { temp, rain, lat, inland } = climate ?? climateField(field, plan, F, seed);
   const jitter = fbm(seed + 6000, { octaves: 4, scale: 6 }); // edges are transitions, not lines
   // the snow line and the tree line are ragged too: a straight crest must not give a ruled ice strip
   const snow = fbm(seed + 6300, { octaves: 3, scale: 1.5 });
@@ -214,22 +350,29 @@ export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
       rain[i] * (1 + 0.3 * j),
       km(elev[i]) + 0.6 * snow(p[0], p[1]),
     );
-    // west coasts at 30-42°: dry summers, mild winters
+    // west coasts (6 units deep) and the shores of inland seas (2.5 units) at 30-42°: dry summers,
+    // mild winters; an inland sea's winter storms reach 2 units into a coast that would be desert.
+    // The interior behind such a shore keeps its steppe or desert
     const la = Math.abs(lat(p[1]));
-    if (la > 30 && la < 42 && ['grassland', 'semi_arid'].includes(type) && coastalWest(field, i))
-      type = 'mediterranean';
+    if (la > 30 && la < 42) {
+      const toInland = inland?.distance(p) ?? Infinity;
+      if (
+        (['grassland', 'semi_arid', 'savanna'].includes(type) &&
+          (coastalWest(field, i) || toInland <= 2.5)) ||
+        (type === 'desert' && toInland <= 2)
+      )
+        type = 'mediterranean';
+    }
     cls[i] = TYPES.indexOf(type);
   }
   markWetlands(field, cls, rivers);
   for (const f of (plan.features ?? []).filter(
     f => f.type === 'biome' && TYPES.includes(f.biome),
   )) {
-    const r = f.size ?? 3;
-    const edge = fbm(seed + 6100, { octaves: 3, scale: r, persistence: 0.6 });
+    const inside = biomeArea(f, seed);
     for (let i = 0; i < w * h; i++) {
       if (land[i] <= 0) continue;
-      const p = point(i);
-      if (dist(p, f.at) + 0.4 * r * edge(p[0], p[1]) < r) cls[i] = TYPES.indexOf(f.biome);
+      if (inside(point(i))) cls[i] = TYPES.indexOf(f.biome);
     }
   }
 
@@ -256,6 +399,27 @@ export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
   }
   // big patches first, so small ones (an oasis, a city's farmland) are painted on top of them
   return out.sort((a, b) => polyArea(b.polygon) - polyArea(a.polygon));
+}
+
+/**
+ * The area of a `biome` feature, with ragged edges: a band `width` units (3) each side of a `coast`
+ * path (a coastal strip: the sea side is not land anyway), a `polygon`, or a disc of radius `size`
+ * (3) around `at`.
+ */
+export function biomeArea(f, seed) {
+  if (f.coast?.length >= 2) {
+    const width = f.width ?? 3;
+    const edge = fbm(seed + 6110, { octaves: 3, scale: Math.max(1.5, width), persistence: 0.6 });
+    return p => distToPolyline(p, f.coast) + 0.35 * width * edge(p[0], p[1]) < width;
+  }
+  if (f.polygon?.length >= 3) {
+    const warp = fbm(seed + 6120, { octaves: 3, scale: 2.5, persistence: 0.6 });
+    return p =>
+      pointInPoly([p[0] + 0.8 * warp(p[0], p[1]), p[1] + 0.8 * warp(p[1], p[0])], f.polygon);
+  }
+  const r = f.size ?? 3;
+  const edge = fbm(seed + 6100, { octaves: 3, scale: r, persistence: 0.6 });
+  return p => dist(p, f.at) + 0.4 * r * edge(p[0], p[1]) < r;
 }
 
 /**
