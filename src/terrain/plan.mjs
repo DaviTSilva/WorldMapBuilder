@@ -48,7 +48,7 @@ export function terrainText() {
   return `"terrain": {
   "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5 } ],
   "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true, "straight": false } ],
-  "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river name"?, "major": true } ],
+  "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river or lake name"?, "major": true } ],
   "features": [ { "type": "<type>", "name": "string?", ... } ],
   "climate":  { "latTop": 66, "latBottom": -5 },
   "coast":    "keep"?   (only when the world already has an approved land[]: draw on it, do not redraw the coast)
@@ -127,10 +127,13 @@ export function validateTerrain(world) {
       else r.via.forEach((v, k) => where(`${label}.via[${k}]`, v));
     }
   });
+  const lakeNames = new Set(
+    (t.features ?? []).filter(f => f.type === 'lake' && f.name).map(f => f.name),
+  );
   (t.rivers ?? []).forEach((r, i) => {
-    if (r.into && !riverNames.has(r.into))
+    if (r.into && !riverNames.has(r.into) && !lakeNames.has(r.into))
       errors.push(
-        `terrain.rivers[${i}] "${r.name}": flows into "${r.into}", which is not in terrain.rivers.`,
+        `terrain.rivers[${i}] "${r.name}": flows into "${r.into}", which is neither in terrain.rivers nor a named lake feature.`,
       );
   });
 

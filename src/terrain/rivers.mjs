@@ -259,6 +259,14 @@ function byParent(rivers) {
   return out;
 }
 
+/** The lake feature a plan river ends in: named by `into`, or holding its `mouth`. */
+export function lakeOf(plan, r) {
+  const lakes = (plan.features ?? []).filter(f => f.type === 'lake' && f.at);
+  if (r.into) return lakes.find(f => f.name && f.name === r.into) ?? null;
+  if (!r.mouth) return null;
+  return lakes.find(f => dist(f.at, r.mouth) <= (f.size ?? 1.5) * 1.2) ?? null;
+}
+
 /**
  * Routes every river of the plan over the field and grows delta lobes into `field.land` (call it
  * before the coast is traced). Returns the routed lines, still unmeandered, and the warnings.
@@ -276,24 +284,20 @@ export function routeRivers(field, plan, { lobes = true } = {}) {
     }
     let isTarget = i => field.land[i] <= 0;
     const parent = r.into && routed.find(o => o.name === r.into);
+    const lake = lakeOf(plan, r);
     if (parent) {
       const near = new Set(parent.path.map(q => cellOf(field, q)));
       isTarget = i => near.has(i);
+    } else if (lake) {
+      // a river that ends in a lake (`into` names it, or `mouth` is inside it) ends there and
+      // nowhere else: an endorheic river never reaches the sea
+      isTarget = i => dist(field.point(i), lake.at) <= (lake.size ?? 1.5) * 0.6;
+      r = { ...r, lake: lake.at };
     } else if (r.mouth) {
-      const m = r.mouth;
-      // a mouth inside a lake of the plan ends the river in that lake
-      const lake = (plan.features ?? []).find(
-        f => f.type === 'lake' && dist(f.at, m) <= (f.size ?? 1.5) * 1.2,
-      );
-      if (lake) {
-        isTarget = i => dist(field.point(i), lake.at) <= (lake.size ?? 1.5) * 0.6;
-        r = { ...r, lake: lake.at };
-      } else {
-        // the mouth the plan asks for may sit a little inland or offshore of the generated coast:
-        // aim at the coastal sea nearest to it
-        const sea = nearestSea(field, m);
-        isTarget = i => field.land[i] <= 0 && dist(field.point(i), sea) <= 1.5;
-      }
+      // the mouth the plan asks for may sit a little inland or offshore of the generated coast:
+      // aim at the coastal sea nearest to it
+      const sea = nearestSea(field, r.mouth);
+      isTarget = i => field.land[i] <= 0 && dist(field.point(i), sea) <= 1.5;
     }
     // `via`: places the story says the river passes (a city on its bank, a confluence), in order
     let start = r.source,
@@ -312,6 +316,12 @@ export function routeRivers(field, plan, { lobes = true } = {}) {
       start = leg.at(-1);
     }
     let path = route(field, start, isTarget);
+    if (!path && r.lake) {
+      warnings.push(
+        `river "${r.name}": no way over land from [${start}] to its lake at [${r.lake}]; it was skipped rather than sent to the sea.`,
+      );
+      continue;
+    }
     if (!path && (r.mouth || parent)) path = route(field, start, i => field.land[i] <= 0);
     if (path && head.length) path = [...head, ...path.slice(1)];
     if (!path) {

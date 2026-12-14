@@ -90,7 +90,9 @@ If ComfyUI is not running, WorldMapBuilder starts it and keeps it warm for the n
 - river, range, lake, sea and region names
 - the legend, compass and title
 
-Labels are placed so that they avoid one another and the map symbols. The terminal prints how many could not find a free spot.
+Labels are placed so that they avoid one another and the map symbols. River and range names follow a smoothed line, so a meandering river is not written letter by letter around its bends. A name is written once: when a region and a range share it, the region keeps it. The legend, compass and title go where they cover the least (named seas, cities and sea features cost the most).
+
+The terminal then prints the **composition QA** and writes it to `final/qa.json`: labels bent past the limit, names written twice, labels under the legend or another label, borders, currents or routes through a nation, sea or region name, route ends more than 0.3 units from the place they link, region names outside the biome they name ("... Forest" over desert), and named lakes that the painting does not show. Each line names the label or feature to fix.
 
 ![Final map tab](images/studio-final.jpg)
 
