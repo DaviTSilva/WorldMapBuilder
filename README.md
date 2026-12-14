@@ -14,6 +14,28 @@ WorldMapBuilder reads any text that describes a world (a game bible, a novel cha
 
 ---
 
+## New in 0.2: terrain first
+
+The language model no longer draws coastlines. It writes a **terrain plan** (land masses, mountain ranges, rivers, features such as isthmuses, deltas and reefs, and the climate), and deterministic code draws the land from it: a heightmap whose level curve is the coast, rivers routed downhill with meanders and deltas, a drainage network, and biomes from latitude, winds, rain shadows and ocean currents.
+
+![The same story, analysed by Claude and drawn from a terrain plan: sketch (left) and painting (right)](docs/images/terrain-ember-reach-sketch-paint.jpg)
+
+<sub>The Ember Reach story again, this time analysed end to end by a real model (Claude, through the Claude Code CLI, no API key) into a terrain plan. Left: the sketch drawn from the plan. Right: the painting. The full run is kept in [`examples/ember-reach-terrain/`](examples/ember-reach-terrain/).</sub>
+
+![Painted terrain of the Ember Reach, version 0.2](docs/images/terrain-ember-reach-painted.jpg)
+
+Measured on the same story with `wmb metrics` (shape criteria from the [evaluation](docs/EVALUATION.md)):
+
+| Criterion | 0.1 (model draws polygons) | 0.2 (terrain plan) | Limit |
+|---|---|---|---|
+| Island circularity (max) | 1.00 | 0.83 | < 0.75 |
+| Longest straight stretch of coast | 18 u | **6.4 u** | < 7 u |
+| River sinuosity (min) | 1.01 | 1.26 | ≥ 1.3 |
+| Rectangular biomes | 2 | **0** | 0 |
+| Delta channels / largest river island | – | **5 / 13.4 u²** | ≥ 4 / ≥ 6 u² |
+
+The painter changed too: a closed forest canopy in the sketch, a depth ControlNet for relief instead of drawn peaks, and regional prompts per biome family (released at 60 % of the schedule, so they cost about 30 s per variant). A vision critic (`wmb critique`) reviews the painted map.
+
 ## Why it is interesting
 
 Asking an image model for "a fantasy map of my world" fails in predictable ways: the coastline changes every time, the text is gibberish, and nothing guarantees that the capital is on the river the story says it is on. WorldMapBuilder treats the problem as **structured generation plus deterministic rendering**:
@@ -83,12 +105,15 @@ node wmb.mjs build my-world.md --style dark-fantasy        # everything in one c
 node wmb.mjs new my-world bible.md plot.md lore/ --aspect 16:9   # many files or folders
 node wmb.mjs add my-world new-chapter.md                   # later: analysis is redone
 node wmb.mjs import-base my-world approved.png              # optional: coast from an image you like
-node wmb.mjs analyze my-world                              # story → world.json (validated)
+node wmb.mjs analyze my-world                              # story → terrain plan + world.json (validated)
+node wmb.mjs terrain my-world                              # redraw land, rivers and biomes after editing the plan
+node wmb.mjs metrics my-world                              # shape metrics: coast, islands, rivers, biomes, forest
 node wmb.mjs sketch  my-world
 node wmb.mjs art     my-world --seeds 1,2,3,4              # several painted variants
 node wmb.mjs pick    my-world 3
 node wmb.mjs refine  my-world
 node wmb.mjs compose my-world --width 4800                 # final/map.svg + map.png
+node wmb.mjs critique my-world                             # a vision model reviews the painting
 ```
 
 **Output.** You get `map.svg` with named layers (art, territories, borders, labels, cities, legend) that opens in Inkscape, Illustrator or Figma, plus `map.png` and `map-overlay-only.svg`, which has the borders and labels without the painting.
@@ -101,6 +126,7 @@ There are five built-in styles (`fantasy-parchment`, `dark-fantasy`, `classic-at
 flowchart LR
     S[story] --> A[Analyse<br/>LLM, 3 stages] --> W[(world.json)]
     W --> V{validate} -- errors --> F[autofix + repair prompt] --> W
+    A --> T[Terrain plan] --> G[Terrain<br/>heightmap, rivers, climate] --> W
     V -- clean --> K[Sketch + guide<br/>deterministic]
     K --> P[Paint<br/>SDXL + ControlNet] --> R[Refine]
     R --> C[Compose<br/>vector overlay]
@@ -125,16 +151,16 @@ npm run check     # eslint + prettier --check + node --test
 npm run eval      # metrics table for the bundled examples
 ```
 
-- **80 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
+- **81 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
 - **Golden-output snapshots** (SHA-256) of the sketch, guide, heightfield and overlay catch any unintended change in rendering. `UPDATE_SNAPSHOTS=1` refreshes them and writes a diff for review.
 - **CI** runs lint, format and tests on Ubuntu and Windows with Node 20 and 22, and posts the eval table to the job summary.
 
 ## Limitations and roadmap
 
-- Label layout is greedy: one crowded valley on *vesper* still forces a collision. A simulated-annealing pass is the next step.
+- Label layout is greedy. On a dense world such as the 0.2 Ember Reach (117 labels) about a quarter of the labels collide, and names on tight meanders can break. Smoothed river labels, a legend that avoids named seas and a composition QA report are the next release.
 - Nation names are set straight. Curving them along the territory's medial axis would fix the four that overflow narrow land.
 - The painter sometimes invents an islet or turns a river into a lake. Painting several seeds and picking one mitigates this, and the vector layer is never affected.
-- The quality of the analysis depends on the model. Strong models validate within one repair round, while small local models may need hand fixes in `world.json`.
+- The quality of the analysis depends on the model. In the 0.2 Ember Reach run, Claude needed three repair rounds to reach zero errors, and the coverage check still lists three story places that are not on the map. Small local models may need hand fixes in `world.json`.
 
 ## How this project was built
 

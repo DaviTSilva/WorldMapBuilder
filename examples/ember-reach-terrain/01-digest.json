@@ -1,0 +1,458 @@
+{
+  "worldName": "The Ember Reach",
+  "language": "en",
+  "tone": "Low-fantasy maritime and political saga; weathered, grounded, quietly melancholic",
+  "scale": "Continent: a single continent and its southern offshore islands. The implied extent is a few thousand km north to south, comparable to a large real-world subcontinent.",
+  "nations": [
+    {
+      "id": "vael",
+      "name": "Vael",
+      "status": "sovereign",
+      "summary": "Kingdom of cedar and rain east of the Cinder Teeth. It is famous for shipbuilding, and Tessaly is its vassal.",
+      "landscape": "Wet, green cedar forests on the eastern coast, between the Cinder Teeth and the Pale Ocean. Storms from the east empty here. There are highlands with waterfalls.",
+      "resources": ["cedar", "ship hulls / keels", "rain-fed forests"],
+      "relations": [
+        {
+          "with": "free-city-of-brask",
+          "type": "trade",
+          "evidence": "Gate controlled all trade between the wet east and the dry west"
+        },
+        {
+          "with": "khaganate-of-oruun",
+          "type": "trade",
+          "evidence": "trade between the wet east and the dry west"
+        },
+        {
+          "with": "tessaly",
+          "type": "protector",
+          "evidence": "a vassal of Vael since the Treaty of Salt"
+        }
+      ]
+    },
+    {
+      "id": "khaganate-of-oruun",
+      "name": "Khaganate of Oruun",
+      "status": "sovereign",
+      "summary": "Confederation of horse clans ruling the Ashen Steppe. It has no walls and its capital is a moving tent city that winters at Qarakum Ford.",
+      "landscape": "Dry grassland in the rain shadow west of the Teeth. It turns gold in summer and grey with volcanic dust. Its only reliable water is the river Ulm.",
+      "resources": ["grass / pasture", "horses", "Ulm river water"],
+      "relations": [
+        {
+          "with": "margravate-of-hollin",
+          "type": "rival",
+          "evidence": "clans of Oruun had contested that claim"
+        },
+        {
+          "with": "free-city-of-brask",
+          "type": "trade",
+          "evidence": "both great powers found more useful alive than conquered"
+        },
+        {
+          "with": "vael",
+          "type": "trade",
+          "evidence": "trade between the wet east and the dry west"
+        },
+        {
+          "with": "reedmouth-marsh-people",
+          "type": "borders",
+          "evidence": "Ulm reached the sea... spread into the Reedmouth"
+        }
+      ]
+    },
+    {
+      "id": "free-city-of-brask",
+      "name": "Free City of Brask",
+      "status": "sovereign",
+      "summary": "Merchant republic of four thousand people. It is a fortress-town built into the Cinder Gate pass and has held it for two hundred years. Its banners are black and copper.",
+      "landscape": "Mountain pass beneath the active volcano Mount Kesh, in the volcanic Cinder Teeth.",
+      "resources": ["control of the Cinder Gate trade", "tolls / commerce"],
+      "relations": [
+        {
+          "with": "vael",
+          "type": "trade",
+          "evidence": "more useful alive than conquered"
+        },
+        {
+          "with": "khaganate-of-oruun",
+          "type": "trade",
+          "evidence": "more useful alive than conquered"
+        }
+      ]
+    },
+    {
+      "id": "margravate-of-hollin",
+      "name": "Margravate of Hollin",
+      "status": "sovereign",
+      "summary": "Northern power ruling the cold Frostmark from Kellgrim. It claims the northern steppe strip that Oruun contests.",
+      "landscape": "Cold pine forest and tundra. Its fjord freezes four months a year.",
+      "resources": ["pine", "tundra"],
+      "relations": [
+        {
+          "with": "khaganate-of-oruun",
+          "type": "rival",
+          "evidence": "claimed the northern half of the steppe for a century"
+        }
+      ]
+    },
+    {
+      "id": "tessaly",
+      "name": "Tessaly",
+      "status": "protectorate",
+      "summary": "Warm southern island and vassal of Vael under the Treaty of Salt. It produces wine and figs, and exiles gather there.",
+      "landscape": "Warm island across the Amber Shallows, with vineyards and fig orchards.",
+      "resources": ["wine", "figs"],
+      "relations": [
+        {
+          "with": "vael",
+          "type": "protector",
+          "evidence": "a vassal of Vael since the Treaty of Salt"
+        }
+      ]
+    },
+    {
+      "id": "reedmouth-marsh-people",
+      "name": "The marsh people",
+      "status": "sovereign",
+      "summary": "Hidden, unaligned inhabitants of the Reedmouth delta. They pay tribute to nobody and are left alone.",
+      "landscape": "Maze of marsh and channels at the Ulm's mouth on the southern coast.",
+      "resources": ["marsh", "reeds"],
+      "relations": [
+        {
+          "with": "khaganate-of-oruun",
+          "type": "isolated",
+          "evidence": "paid tribute to nobody... nobody could find them"
+        }
+      ]
+    }
+  ],
+  "places": [
+    {
+      "name": "Cinder Teeth",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "volcanic chain ran like a broken spine down the eastern side",
+      "implied": "North–south volcanic range near the east coast, separating Vael (east) from the Ashen Steppe (west)"
+    },
+    {
+      "name": "Pale Ocean",
+      "kind": "sea",
+      "nation": null,
+      "evidence": "Storms rolled in from the Pale Ocean in the east",
+      "implied": "Ocean off the continent's eastern coast"
+    },
+    {
+      "name": "Harrowmere",
+      "kind": "capital",
+      "nation": "vael",
+      "evidence": "sat on a sheltered bay at the foot of the Teeth",
+      "implied": "East coast, on a sheltered bay directly below the Teeth, at the mouth of the Senn"
+    },
+    {
+      "name": "Senn",
+      "kind": "river",
+      "nation": "vael",
+      "evidence": "came down from the highlands in a series of white falls",
+      "implied": "Short, steep river flowing east from the Teeth highlands into Harrowmere's bay, with waterfalls"
+    },
+    {
+      "name": "Gullhaven",
+      "kind": "port",
+      "nation": "vael",
+      "evidence": "Further north along the same coast lay Gullhaven",
+      "implied": "Fishing and smuggling town on the east coast, north of Harrowmere"
+    },
+    {
+      "name": "Ashen Steppe",
+      "kind": "region",
+      "nation": "khaganate-of-oruun",
+      "evidence": "In the rain shadow the land dried into the Ashen Steppe",
+      "implied": "Large dry grassland west of the Teeth, occupying the continental interior"
+    },
+    {
+      "name": "Qarakum Ford",
+      "kind": "capital",
+      "nation": "khaganate-of-oruun",
+      "evidence": "the one place where the river Ulm could be crossed",
+      "implied": "On the Ulm, roughly midway between its northern source and southern mouth; winter site of the moving capital"
+    },
+    {
+      "name": "Ulm",
+      "kind": "river",
+      "nation": "khaganate-of-oruun",
+      "evidence": "slow course from the northern hills to the southern marshes",
+      "implied": "Long, slow river flowing north to south across the steppe and ending in the Reedmouth"
+    },
+    {
+      "name": "Reedmouth",
+      "kind": "delta",
+      "nation": "reedmouth-marsh-people",
+      "evidence": "a maze of marsh and channels that no army had ever crossed",
+      "implied": "Marshy delta of the Ulm on the southern coast"
+    },
+    {
+      "name": "Cinder Gate",
+      "kind": "pass",
+      "nation": "free-city-of-brask",
+      "evidence": "the only road through the Teeth climbed the Cinder Gate",
+      "implied": "Only pass through the Teeth, directly beneath Mount Kesh, linking Vael and the steppe"
+    },
+    {
+      "name": "Mount Kesh",
+      "kind": "volcano",
+      "nation": "free-city-of-brask",
+      "evidence": "a pass beneath the active cone of Mount Kesh",
+      "implied": "Active volcano in the Teeth, overlooking the Cinder Gate"
+    },
+    {
+      "name": "Brask",
+      "kind": "fort",
+      "nation": "free-city-of-brask",
+      "evidence": "a fortress-town built into the pass itself",
+      "implied": "Inside the Cinder Gate pass, under Mount Kesh"
+    },
+    {
+      "name": "Frostmark",
+      "kind": "region",
+      "nation": "margravate-of-hollin",
+      "evidence": "a cold country of pine and tundra",
+      "implied": "Northern part of the continent, north of the steppe"
+    },
+    {
+      "name": "Kellgrim",
+      "kind": "capital",
+      "nation": "margravate-of-hollin",
+      "evidence": "stood at the head of a long fjord that froze",
+      "implied": "At the inland head of a long northern fjord"
+    },
+    {
+      "name": "Stone Hills",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "strip of grassland between the Stone Hills and the Ulm's headwaters",
+      "implied": "Hills in the northern steppe that bound the disputed strip; possibly the 'northern hills' that are the Ulm's source"
+    },
+    {
+      "name": "Disputed strip (unnamed)",
+      "kind": "region",
+      "nation": null,
+      "evidence": "marked... as Hollin, and on every Oruun saddle-map as Oruun",
+      "implied": "Grassland between the Stone Hills and the Ulm headwaters, on the Frostmark–steppe boundary; never surveyed"
+    },
+    {
+      "name": "Amber Shallows",
+      "kind": "sea",
+      "nation": null,
+      "evidence": "a warm sea called the Amber Shallows",
+      "implied": "Warm, shallow sea south of the continent, beyond the Reedmouth, between it and Tessaly"
+    },
+    {
+      "name": "Tessaly",
+      "kind": "island",
+      "nation": "tessaly",
+      "evidence": "separated the continent from the island of Tessaly",
+      "implied": "Island south of the continent, across the Amber Shallows"
+    },
+    {
+      "name": "Port Lumen",
+      "kind": "port",
+      "nation": "tessaly",
+      "evidence": "its harbour town of Port Lumen",
+      "implied": "Harbour town on Tessaly"
+    },
+    {
+      "name": "Corrin's Rock",
+      "kind": "island",
+      "nation": null,
+      "evidence": "held nothing but a lighthouse and a garrison",
+      "implied": "Small island, presumably in or near the Amber Shallows close to Tessaly"
+    },
+    {
+      "name": "Corrin's Rock lighthouse",
+      "kind": "tower",
+      "nation": null,
+      "evidence": "nothing but a lighthouse and a garrison",
+      "implied": "On Corrin's Rock"
+    },
+    {
+      "name": "Northern hills",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "from the northern hills to the southern marshes",
+      "implied": "Source of the Ulm in the north of the steppe; possibly the same as the Stone Hills"
+    }
+  ],
+  "routes": [
+    {
+      "name": "Cinder Gate road",
+      "kind": "road",
+      "stops": ["Harrowmere", "Cinder Gate", "Brask", "Ashen Steppe"],
+      "evidence": "the only road through the Teeth climbed the Cinder Gate"
+    },
+    {
+      "name": "Crossing of the Reach",
+      "kind": "sea",
+      "stops": ["Pale Ocean", "Cinder Teeth coast"],
+      "evidence": "crossed the Reach eleven times... Cinder Teeth rose out of the morning fog"
+    }
+  ],
+  "events": [
+    {
+      "what": "Ilse Varro's eleven sea crossings, each approaching the Teeth through sulphurous fog",
+      "where": "Pale Ocean toward the Cinder Teeth",
+      "evidence": "had crossed the Reach eleven times"
+    },
+    {
+      "what": "Brask has held the Cinder Gate for two hundred years",
+      "where": "Cinder Gate",
+      "evidence": "for two hundred years that had been the Free City"
+    },
+    {
+      "what": "Century-long contested claim to the northern steppe",
+      "where": "Strip between the Stone Hills and the Ulm headwaters",
+      "evidence": "Margraves had claimed the northern half of the steppe for a century"
+    },
+    {
+      "what": "Treaty of Salt makes Tessaly a vassal of Vael",
+      "where": "Tessaly",
+      "evidence": "a vassal of Vael since the Treaty of Salt"
+    },
+    {
+      "what": "Clans fight over access to the Ulm",
+      "where": "Ulm river",
+      "evidence": "the clans fought over it as other nations fought over gold"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The Cinder Teeth run north–south along the eastern side of the continent",
+      "evidence": "ran like a broken spine down the eastern side"
+    },
+    {
+      "kind": "climate",
+      "strength": "hard",
+      "statement": "Land east of the Teeth (Vael) is wet and forested; land west (Ashen Steppe) is dry grassland in a rain shadow",
+      "evidence": "the mountains were the reason the east was always green"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The Pale Ocean lies east of the continent and prevailing storms come from the east",
+      "evidence": "Storms rolled in from the Pale Ocean in the east"
+    },
+    {
+      "kind": "adjacency",
+      "strength": "hard",
+      "statement": "Harrowmere lies on a sheltered coastal bay at the foot of the Teeth, at the Senn's mouth",
+      "evidence": "sat on a sheltered bay at the foot of the Teeth"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "Gullhaven is on the same east coast, north of Harrowmere",
+      "evidence": "Further north along the same coast lay Gullhaven"
+    },
+    {
+      "kind": "route",
+      "strength": "hard",
+      "statement": "The Cinder Gate is the only land road through the Teeth between Vael and Oruun",
+      "evidence": "the only road through the Teeth climbed the Cinder Gate"
+    },
+    {
+      "kind": "adjacency",
+      "strength": "hard",
+      "statement": "The Cinder Gate lies directly beneath the active volcano Mount Kesh, and Brask is built inside the pass",
+      "evidence": "a pass beneath the active cone of Mount Kesh"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The Ulm flows from the northern hills south to the sea, ending in the Reedmouth marsh delta",
+      "evidence": "from the northern hills to the southern marshes"
+    },
+    {
+      "kind": "distance",
+      "strength": "soft",
+      "statement": "Qarakum Ford is roughly halfway along the Ulm's course",
+      "evidence": "halfway along its slow course"
+    },
+    {
+      "kind": "route",
+      "strength": "hard",
+      "statement": "Qarakum Ford is the only place the Ulm can be crossed on horseback",
+      "evidence": "the one place where the river Ulm could be crossed"
+    },
+    {
+      "kind": "resource",
+      "strength": "hard",
+      "statement": "The Ulm is the steppe's only reliable water source",
+      "evidence": "The Ulm was the steppe's only reliable water"
+    },
+    {
+      "kind": "isolation",
+      "strength": "hard",
+      "statement": "The Reedmouth is an impassable maze of marsh and channels",
+      "evidence": "no army had ever crossed"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The Frostmark (Hollin) occupies the north of the continent",
+      "evidence": "The north of the continent was the Frostmark"
+    },
+    {
+      "kind": "adjacency",
+      "strength": "hard",
+      "statement": "Kellgrim lies at the head of a long fjord that freezes four months a year",
+      "evidence": "at the head of a long fjord that froze"
+    },
+    {
+      "kind": "adjacency",
+      "strength": "hard",
+      "statement": "A disputed grassland strip lies between the Stone Hills and the Ulm headwaters, claimed by both Hollin and Oruun",
+      "evidence": "strip of grassland between the Stone Hills and the Ulm's headwaters"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The Amber Shallows lie south of the continent, beyond the Reedmouth, separating it from Tessaly",
+      "evidence": "beyond the Reedmouth, a warm sea called the Amber Shallows"
+    },
+    {
+      "kind": "climate",
+      "strength": "soft",
+      "statement": "The far south (Amber Shallows, Tessaly) is warm and Mediterranean-like (wine, figs)",
+      "evidence": "a warm sea... Tessaly grew wine, figs"
+    },
+    {
+      "kind": "other",
+      "strength": "soft",
+      "statement": "Corrin's Rock is a small island, smaller than Tessaly, presumably near it",
+      "evidence": "A smaller island, Corrin's Rock"
+    },
+    {
+      "kind": "other",
+      "strength": "soft",
+      "statement": "The Oruun have no walls or fixed fortifications anywhere on the steppe",
+      "evidence": "never built a wall in their history"
+    }
+  ],
+  "contradictions": [],
+  "gaps": [
+    "Overall coastline and landmass shape, including whether the west coast exists and what lies there",
+    "Name of the western ocean or sea, if any, and of the northern sea that Kellgrim's fjord opens onto",
+    "Which coast Kellgrim's fjord is on (north, east or west)",
+    "Exact boundary between Vael and the Frostmark along the east coast north of Gullhaven",
+    "Whether the Stone Hills are the same as the 'northern hills' where the Ulm rises",
+    "Southern extent of the Teeth, and whether Vael reaches the southern coast or the Amber Shallows",
+    "Where Corrin's Rock is relative to Tessaly and the continent, and who garrisons it",
+    "Western limit of the Ashen Steppe and of Oruun's territory",
+    "Latitude and absolute scale; distances between cities are not given",
+    "Exact positions of the Cinder Gate and Brask along the Teeth (north, center or south) relative to Harrowmere",
+    "Whether Vael and Hollin share a land border",
+    "What sits between the Reedmouth and the Teeth on the southern coast"
+  ],
+  "suggestedStyle": "classic-atlas",
+  "artDirection": "Rain-soaked green cedar coast, smoking volcanic spine, gold-grey dusty steppe, frozen pine north, and warm amber southern sea with islands."
+}

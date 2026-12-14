@@ -6,6 +6,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ### Added
 - Climate of inland seas ([design T12](docs/design/terrain-first.md)): a sea closed by land is detected by rays; in the trades, air that crossed a warm inland sea rains on the shore downwind (NE/SE trades, not just zonal wind), and the shores of inland seas at 30-42° are mediterranean. `biome` features also take a `polygon` or a coastal band (`coast` path, `width`).
+
+## [0.2.0] — 2026-12-13
+
+### Added
+- Example `ember-reach-terrain`: the Ember Reach story analysed end to end by Claude through the Claude Code CLI (no API key) into a terrain plan, with its digest, design and world; README and the quality baseline include it.
 - Terrain plan (`terrain` key, stage 4 of the review, [design](docs/design/terrain-first.md)): schema with masses, ranges, rivers, 11 typed features and climate, validated by `wmb check`; unknown feature types are errors.
 - `wmb terrain`: draws the land (heightmap, coast as its level curve, fractal and rotation-free noise) and the ranges from the terrain plan.
 - Terrain features: winding isthmus, peninsula, archipelago (age gradient, volcanic), bay and lake; new `isthmus` shape metric (width ratio and inflections).
