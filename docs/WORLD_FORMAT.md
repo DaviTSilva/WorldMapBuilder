@@ -14,7 +14,7 @@ The contract between the analysis step (LLM) and everything downstream (validato
 | `mountains[]` | `{name,path,width,snow,kind}` | `path` is a polyline along the crest; `kind`: `range` (high, jagged), `old` (low, rounded), `volcanic` |
 | `volcanoes[]` / `hills[]` | `{x,y}` / `{x,y,rx,ry}` | |
 | `rivers[]` | `{name,path,major,stream?}` | `path` goes **source → mouth**; the mouth must end at the sea (just past the coast), in a lake, or exactly on the path of the river it flows into (a tributary). `stream: true` marks the unnamed streams `wmb terrain` adds to every basin (drawn thinner) |
-| `lakes[]` | `{name,x,y,rx,ry,salt}` | ellipses |
+| `lakes[]` | `{name,x,y,rx,ry,salt}` | ellipses. `salt: true` is an endorheic lake (its river ends there): it may not touch the coast (error) and should lie at least 3 % of the map's width inland (warning). The sketch paints it as water inside a white salt crust |
 | `nations[]` | `{id,name,color,status,polygon,labelAt?}` | `status`: `sovereign protectorate colony disputed`. Territories **tile the land**: neighbours share the exact same vertices on their common border and may extend past the coast (clipped to land). Borders are **derived** from shared edges |
 | `cities[]` | `{id,name,x,y,capital,nation,side,sub?,reason}` | `side`: preferred label side; labels move automatically if they collide |
 | `passes[]` | `{name?,x,y}` | mountain-pass marker |
@@ -27,7 +27,7 @@ The contract between the analysis step (LLM) and everything downstream (validato
 | `rationale` | markdown | why the map is the way it is |
 | `terrain` | object | optional **terrain plan**: masses, ranges, rivers, typed features and climate from which `wmb terrain` draws the land, rivers and biomes. See below |
 
-Validation (`wmb check`) catches: self-crossing polygons, land with no nation / overlapping nations, cities in the sea or outside their nation, rivers with inland mouths, lakes off land, unknown biome or landmark/route kinds, land routes drawn over water (and sea lanes over land), bad colours, duplicate ids, colliding cities.
+Validation (`wmb check`) catches: self-crossing polygons, land with no nation / overlapping nations, cities in the sea or outside their nation, rivers with inland mouths, lakes off land, salt (endorheic) lakes on or near the coast, names used by two features, unknown biome or landmark/route kinds, land routes drawn over water (and sea lanes over land), bad colours, duplicate ids, colliding cities.
 
 **Density.** The validator also reports `emptyLand`: the share of land farther than 9 units from any named feature (city, landmark, region label, lake, volcano, pass, or a river, mountain or route path). A map that reads as "empty" usually scores above 15 %. When one empty patch is large (no feature within ~12.6 units), `check` warns and says where, so you can add a landmark, a region or a road there.
 
