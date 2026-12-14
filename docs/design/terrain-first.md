@@ -82,3 +82,16 @@ Each task appends what was done, what was measured and what is left.
 - `validateWorld` reports plan errors and warnings; worlds without `terrain` are unchanged.
 - Tests: `tests/terrain-plan.test.mjs`.
 - Left: nothing; the generator starts in T2.
+
+### T2: heightmap and coastline
+
+- `src/terrain/height.mjs`: `heightField(plan, frame, { res, seed })` on a grid of `res` cells per unit (4 by default: 400 × 225 for 16:9, ~0.15 s).
+  - Each mass is a distance field around its spine, scaled by the width profile: 1 on the spine, 0 at half the width. The sample point is domain-warped first, so the spine bends.
+  - Two noises shape the coast. Relative fractal noise (persistence 0.62, 7 octaves) gives the large bays and capes. A detail noise in map units gives coves and headlands of 1–3 units, whatever the size of the mass. A one-point mass becomes a short spine in a seeded direction, so it is never a disc.
+  - Every noise octave is rotated by a different angle. Value noise sits on a square lattice and would otherwise line features up with x and y.
+  - Ranges add ridged height along their spine, highest at the crest. They do not move the coast: an early version pushed land out around coastal ranges, and the coast came out parallel to the crest, which is a straight line.
+- `src/core/contour.mjs`: `marchingSquares` takes an optional field and places each outline point where the field crosses 0, not half way between cells. This removed the 0°/45°/90° stair steps of a binary mask.
+- `src/terrain/generate.mjs`: `generateTerrain(world)` traces the 0 level with the coast tracer of `import-base`. Polygons take the id and name of the mass whose spine they hold, and the rest are islets. Range spines become `mountains[]` with a slightly wandering crest. `wmb terrain <name>` runs it, autofixes, saves, and prints the validation and the shape metrics.
+- **Measured** (test plan, seeds 1–8): coast H/V 16–26 %, longest straight run 4.4–6.3 u. The approved base image of the review measures 19 % and 5.6 u. Game-world plan: 18 % and 5.3 u.
+- **Calibration note for the review limits.** A coast whose directions are spread at random measures 17.8 % on the H/V criterion, because ±8° around two axes is 32° of 180°. The limit of 15 % is therefore stricter than a coast with no bias at all. The approved base also fails the 4-unit straight-run limit, and islets under 1 u² are round at any resolution. Suggested limits: H/V < 22 %, straight run < 7 u, circularity only for islands ≥ 2 u². This is the PO's decision, so the limits are unchanged.
+- Left: masses can still meet badly at the joins (the isthmus of the game world was cut off from the north continent); typed features in T3 fix that. Rivers and biomes are still the old ones until T4 and T5.

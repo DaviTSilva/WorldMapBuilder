@@ -57,7 +57,13 @@ export function landMask({ w, h, data }, { water = isWater, smooth = 2 } = {}) {
  * Coastline polygons (map units) from a land mask.
  * @returns {{ polygons: number[][][], dropped: number }} dropped = land specks under minArea
  */
-export function coastFromMask(mask, w, h, F, { minArea = 0.08, tolerance = 0.06 } = {}) {
+export function coastFromMask(
+  mask,
+  w,
+  h,
+  F,
+  { minArea = 0.08, tolerance = 0.06, field = null } = {},
+) {
   const cell = F.W / w;
   // drop specks before tracing so they cannot merge into a coast
   const { labels, sizes } = components(mask, w, h, 1);
@@ -69,7 +75,7 @@ export function coastFromMask(mask, w, h, F, { minArea = 0.08, tolerance = 0.06 
 
   const e = cell * 0.01;
   const onFrame = p => p[0] <= e || p[1] <= e || p[0] >= F.W - e || p[1] >= F.H - e;
-  const polygons = marchingSquares(clean, w, h, cell)
+  const polygons = marchingSquares(clean, w, h, cell, field)
     .map(ring => simplifyRing(chaikin(chaikin(ring, onFrame), onFrame), tolerance, onFrame))
     .map(ring => ring.map(([x, y]) => [round(x), round(y)]))
     .filter(ring => ring.length >= 3 && polyArea(ring) >= minArea)

@@ -22,6 +22,7 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb check <name>                  validate world.json (geometry + consistency)
   wmb import-base <name> <image> [--columns 800]   take the coastline from an image (PNG/JPEG/WebP covering the map)
   wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
+  wmb terrain <name> [--res 4]      draw land, ranges, rivers and biomes from the terrain plan in world.json
   wmb sketch <name>                 world.json -> sketch/sketch.png + guide.png
   wmb art <name> [--style id] [--seeds 1,2,3] [--denoise .6] [--prompt "extra words"] [--from-base] [--depth-strength .5] [--region-strength 1.5]
   wmb pick <name> <seed>            choose which painted variant to use
@@ -232,6 +233,23 @@ const COMMANDS = {
     } catch (e) {
       manual(e);
     }
+  },
+
+  async terrain([name], o) {
+    const project = openProject(name);
+    const { generateTerrain } = await import('./terrain/generate.mjs');
+    const { autofix } = await import('./analysis/autofix.mjs');
+    const { validateWorld } = await import('./analysis/validate.mjs');
+    const { shapeReport, formatShapeReport } = await import('./analysis/shape.mjs');
+    const res = Number(o.res) || 4;
+    const { world } = generateTerrain(project.world(), { res });
+    const fixed = autofix(world);
+    fixed.notes.forEach(note => say(`  autofix: ${note}`));
+    project.saveWorld(fixed.world);
+    say(`land: ${fixed.world.land.length} polygon(s), ranges: ${fixed.world.mountains.length}`);
+    printReport(validateWorld(fixed.world));
+    say('\n' + formatShapeReport(shapeReport(fixed.world)));
+    say(`\nworld.json updated. Next: wmb sketch ${project.name}`);
   },
 
   async sketch([name]) {
