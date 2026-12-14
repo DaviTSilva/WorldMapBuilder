@@ -25,7 +25,7 @@ import {
   warpPolygon,
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
-import { f2 } from './svg.mjs';
+import { f2, softTrench } from './svg.mjs';
 import { heightField, applyHillshade, depthPixels } from './relief.mjs';
 import { regionMasks } from '../paint/regions.mjs';
 
@@ -236,8 +236,7 @@ export function sketchSvg(world) {
     .map(s => {
       if (s.polygons)
         return `<path d="${s.polygons.map(p => polyD(p)).join(' ')}" fill-rule="evenodd" fill="${s.type === 'reef' ? '#7fb8b4' : '#5f97b2'}"/>`;
-      if (s.type === 'trench')
-        return `<path d="${smoothPathD(s.path)}" fill="none" stroke="#173a57" stroke-width="${(s.width ?? 1.6) * 1.4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if (s.type === 'trench') return softTrench(s.path, s.width ?? 1.6, '#173a57', 0.16);
       return '';
     })
     .join('');

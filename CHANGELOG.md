@@ -5,6 +5,12 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Reef belts take a `channel` (the path of one navigable passage, `channelWidth`) and `gaps: false` (no other passages), for a coast that has a single way in.
+- Autofix joins route ends to the place they stop short of: an end within 2.5 units of a city or landmark is moved onto it (under 1 unit) or given a last leg, keeping the drawn course. Ends at the map edge are left alone.
+- Validation warns about a volcano drawn on a named city or landmark (two symbols on one place).
+
+### Changed
+- Trenches are drawn as a soft gradient on the map and in the sketch: stacked faint strokes that fade to the sides and towards both ends, instead of a dark band with round caps.
 - Climate of inland seas ([design T12](docs/design/terrain-first.md)): a sea closed by land is detected by rays; in the trades, air that crossed a warm inland sea rains on the shore downwind (NE/SE trades, not just zonal wind), and the shores of inland seas at 30-42° are mediterranean. `biome` features also take a `polygon` or a coastal band (`coast` path, `width`).
 - `meta.offMap`: story places left off the map on purpose (names or `{name, reason}`). Coverage lists them apart from the missing ones, the `schemaCoverage` metric accepts them, `wmb check` warns when one is on the map after all, and `wmb analyze` keeps the list across runs.
 - Endorheic lakes: a plan river may flow `into` a named lake; a river bound for a lake ends in it and never falls back to the sea. `wmb check` reports a salt lake that touches the coast (error) or lies within 3 % of the map's width of it (warning). The sketch paints a salt lake as water inside a salt crust instead of a pale disc that vanished on desert.

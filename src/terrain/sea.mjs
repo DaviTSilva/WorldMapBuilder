@@ -4,7 +4,8 @@
 // that carries ships away. The plan types become world.json `seaFeatures[]`:
 //
 //   reef_belt -> { type: 'reef',    name, polygons }  a broken band of sea at `distance` from a mass
-//                                                     (`around`) or along a `path`, `width` wide
+//                                                     (`around`) or along a `path`, `width` wide;
+//                                                     `channel` cuts one passage, `gaps: false` closes the rest
 //   shoal     -> { type: 'shoal',   name, polygons }  a sandbank: a noisy blob of `size` at `at`
 //   current   -> { type: 'current', name, path, width }  flow lines, drawn with arrows on the map
 //   trench    -> { type: 'trench',  name, path, width }  a band of dark, deep water
@@ -82,6 +83,9 @@ function reefBand(field, f, land, seed) {
     half = (f.width ?? 0.8) / 2;
   const edge = fbm(seed, { octaves: 3, scale: 2.5 }),
     gaps = fbm(seed + 2, { octaves: 2, scale: 4 });
+  // a navigable channel: the belt is cut open along its path (and, with gaps: false, only there)
+  const channel = f.channel?.length >= 2 ? resample(f.channel, 0.25) : null,
+    channelHalf = (f.channelWidth ?? 1) / 2;
   let distance;
   if (f.around) {
     const polys = land.filter(l => l.id === f.around).map(l => l.polygon);
@@ -95,7 +99,8 @@ function reefBand(field, f, land, seed) {
   for (let i = 0; i < w * h; i++) {
     if (field.land[i] > 0) continue;
     const [x, y] = field.point(i);
-    if (gaps(x, y) < -0.32) continue; // passages through the reef
+    if (f.gaps !== false && gaps(x, y) < -0.32) continue; // passages through the reef
+    if (channel && distToPolyline([x, y], channel) < channelHalf) continue;
     if (Math.abs(distance(i) - d) < half * (1 + 0.6 * edge(x, y))) mask[i] = 1;
   }
   return trace(mask, w, h, cell, 0.3);
