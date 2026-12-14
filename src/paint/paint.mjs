@@ -22,6 +22,12 @@ function progress(label) {
 
 const elapsed = since => ((Date.now() - since) / 1000).toFixed(0);
 
+/** Uploads sketch/depth.png when the sketch has one (sketches made before depth guidance do not). */
+async function uploadDepth(comfy, project) {
+  const file = project.file('sketch', 'depth.png');
+  return existsSync(file) ? comfy.upload(file, `wmb-${project.name}-depth.png`) : null;
+}
+
 /** The base image stored by `wmb import-base`. */
 function baseImage(project, world) {
   const file = world.meta?.base?.image && project.file(...world.meta.base.image.split('/'));
@@ -68,6 +74,7 @@ export async function paintDrafts(
       project.file('sketch', 'guide.png'),
       `wmb-${project.name}-guide.png`,
     );
+    const depthName = await uploadDepth(comfy, project);
     mkdirSync(project.file('art'), { recursive: true });
 
     // Queue every variant up front: ComfyUI runs them back to back and reuses the loaded models,
@@ -77,7 +84,7 @@ export async function paintDrafts(
       jobs.push({
         seed,
         id: await comfy.queue(
-          draftGraph({ cfg, style, world, sketchName, guideName, seed, extra, opts }),
+          draftGraph({ cfg, style, world, sketchName, guideName, depthName, seed, extra, opts }),
         ),
       });
 
@@ -116,6 +123,7 @@ export async function refine(project, { seed, scale = 1.5, opts = {}, say = cons
       project.file('sketch', 'guide.png'),
       `wmb-${project.name}-guide.png`,
     );
+    const depthName = await uploadDepth(comfy, project);
     const since = Date.now();
     const graph = refineGraph({
       cfg,
@@ -123,6 +131,7 @@ export async function refine(project, { seed, scale = 1.5, opts = {}, say = cons
       world,
       draftName,
       guideName,
+      depthName,
       seed: pick,
       extra: state.extra,
       scale,
