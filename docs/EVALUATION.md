@@ -46,6 +46,12 @@ Progress since the baseline:
 
 Four criteria of the review cannot be measured yet because the schema has no word for the feature: isthmus width variation, delta channels, sea hazards (reefs, shoals, currents), and digest features with no place in the schema. `wmb metrics` lists them as `n/a`.
 
+### Quality gate (`npm run quality`, checked by `npm test` in CI)
+
+The examples do not meet the criteria yet. The gate makes sure they never get *worse*: `tests/quality-baseline.json` holds, per example, the validator's errors and warnings, labels that found no free spot, the number of shape criteria met and each shape value. `npm test` fails when any of them moves the wrong way beyond a small tolerance, or when a measured criterion stops being measurable. Improvements always pass; lock them in with `npm run quality -- --write` and say why in the PR.
+
+`npm run quality -- path/to/world.json` (or `WMB_ACCEPTANCE_WORLD=path`) checks any world against the absolute limits above and exits 1 if one fails. That is how a private reference world, such as the game map of the review, can be tested locally without committing it.
+
 ## 3. Analysis loop (mock LLM, `npm test`)
 
 `tests/analysis.test.mjs` runs the full analysis against a local fake OpenAI-compatible server whose geometry answer is deliberately broken: a capital moved into the sea, a city placed 4 units offshore, a river whose mouth is moved inland. The test asserts that:

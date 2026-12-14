@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "eval": "node scripts/eval.mjs",
-    "check": "npm run lint && npm run format:check && npm test"
+    "check": "npm run lint && npm run format:check && npm test",
+    "quality": "node scripts/quality-gate.mjs"
   },
   "engines": {
     "node": ">=20"
