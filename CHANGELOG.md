@@ -6,6 +6,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ### Added
 - Endorheic lakes: a plan river may flow `into` a named lake; a river bound for a lake ends in it and never falls back to the sea. `wmb check` reports a salt lake that touches the coast (error) or lies within 3 % of the map's width of it (warning). The sketch paints a salt lake as water inside a salt crust instead of a pale disc that vanished on desert.
+
+## [0.2.0] — 2026-12-13
+
+### Added
+- Example `ember-reach-terrain`: the Ember Reach story analysed end to end by Claude through the Claude Code CLI (no API key) into a terrain plan, with its digest, design and world; README and the quality baseline include it.
 - Terrain plan (`terrain` key, stage 4 of the review, [design](docs/design/terrain-first.md)): schema with masses, ranges, rivers, 11 typed features and climate, validated by `wmb check`; unknown feature types are errors.
 - `wmb terrain`: draws the land (heightmap, coast as its level curve, fractal and rotation-free noise) and the ranges from the terrain plan.
 - Terrain features: winding isthmus, peninsula, archipelago (age gradient, volcanic), bay and lake; new `isthmus` shape metric (width ratio and inflections).
