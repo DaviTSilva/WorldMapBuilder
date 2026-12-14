@@ -75,10 +75,10 @@ test('a salt lake on the coast is an error; one close to it is a warning', () =>
     validateWorld(world).errors.join(' '),
     /"Brine" is a salt \(endorheic\) lake but touches the coast/,
   );
-  world.lakes[0].x = 23.5;
+  world.lakes[0].x = 22;
   const report = validateWorld(world);
   assert.ok(!report.errors.some(e => e.includes('Brine')));
-  assert.match(report.warnings.join(' '), /salt lake "Brine" is 2\.3 units from the coast/);
+  assert.match(report.warnings.join(' '), /salt lake "Brine" lies 2\.0 units from the coast/);
   world.lakes[0].x = 30;
   assert.ok(!validateWorld(world).warnings.some(w => w.includes('Brine')));
   world.lakes[0].salt = false;
