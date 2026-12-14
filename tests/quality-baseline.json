@@ -1,0 +1,36 @@
+{
+  "ember-reach": {
+    "errors": 0,
+    "warnings": 6,
+    "forcedLabels": 0,
+    "shapePassed": 1,
+    "islandCircularity": 1,
+    "coastAxisShare": 21,
+    "coastStraightRun": 18,
+    "riverSinuosity": 1.01,
+    "rectangularBiomes": 2
+  },
+  "ember-reach-terrain": {
+    "errors": 0,
+    "warnings": 7,
+    "forcedLabels": 30,
+    "shapePassed": 5,
+    "islandCircularity": 0.83,
+    "coastAxisShare": 20,
+    "coastStraightRun": 6.4,
+    "riverSinuosity": 1.26,
+    "rectangularBiomes": 0
+  },
+  "vesper": {
+    "errors": 0,
+    "warnings": 5,
+    "forcedLabels": 2,
+    "shapePassed": 2,
+    "islandCircularity": 1,
+    "coastAxisShare": 21,
+    "coastStraightRun": 14.9,
+    "riverSinuosity": 1,
+    "rectangularBiomes": 6,
+    "canopyCover": 76
+  }
+}

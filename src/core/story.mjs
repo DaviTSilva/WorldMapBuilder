@@ -1,6 +1,6 @@
 // Reads a story / lore file into plain text: .md .txt .html .docx (dependency-free; PDF is rejected with advice).
-import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 
 function unzipEntry(buf, wanted) {
@@ -66,4 +66,48 @@ export function readStory(path) {
         .replace(/<[^>]+>/g, ''),
     );
   return raw;
+}
+
+/** Extensions read when a folder is given as a story source. */
+export const STORY_EXTENSIONS = ['.md', '.markdown', '.txt', '.html', '.htm', '.docx'];
+
+/**
+ * Expands story sources into a sorted list of files: files are kept as given, folders contribute every
+ * supported file inside them (recursively, skipping hidden folders and node_modules).
+ * @param {string[]} sources
+ * @returns {string[]}
+ */
+export function expandSources(sources) {
+  const files = [];
+  const walk = dir => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (STORY_EXTENSIONS.includes(extname(entry.name).toLowerCase())) files.push(full);
+    }
+  };
+  for (const source of sources) {
+    if (!existsSync(source)) throw new Error(`Story source not found: ${source}`);
+    if (statSync(source).isDirectory()) walk(source);
+    else files.push(source);
+  }
+  if (!files.length) throw new Error(`No story files (${STORY_EXTENSIONS.join(' ')}) found.`);
+  return [...new Set(files)];
+}
+
+/**
+ * Joins several documents into one story. Each part is introduced by a heading naming its file, so the
+ * language model can tell a world bible from a chapter or a geography note.
+ * @param {{ name: string, text: string }[]} parts
+ */
+export function joinStories(parts) {
+  if (parts.length === 1) return parts[0].text;
+  return parts
+    .map(
+      ({ name, text }) => `<!-- source: ${name} -->\n# [Source file: ${name}]\n\n${text.trim()}\n`,
+    )
+    .join('\n---\n\n');
 }

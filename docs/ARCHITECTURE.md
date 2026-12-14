@@ -14,6 +14,7 @@ flowchart LR
     subgraph K[2 · Sketch — deterministic]
         SK[sketch.png<br/>colour + hillshade]
         GU[guide.png<br/>line art]
+        DP[depth.png<br/>height]
     end
     K --> P
     subgraph P[3-4 · Paint — ComfyUI]
@@ -38,7 +39,9 @@ projects/<name>/
   world.json                1c  map geometry (docs/WORLD_FORMAT.md)          <- single source of truth
   validation.txt            last validator report
   sketch/sketch.png|svg     2   colour layout with synthetic relief
-  sketch/guide.png          2   white-on-black line art for ControlNet
+  sketch/guide.png          2   white-on-black line art for ControlNet (lineart)
+  sketch/depth.png          2   greyscale height for ControlNet (depth)
+  sketch/regions/           2   one soft mask per biome family + regions.json (prompt for each)
   art/draft-s<seed>.png     3   painted variants
   art/refined.png           4   upscaled + detailed chosen variant
   final/map.svg|png         5   labelled map (+ map-overlay-only.svg)
@@ -56,15 +59,28 @@ src/
   core/                 no network, no knowledge of the stages
     schema.mjs          world.json contract, frame sizes, biome palette, schema text for the LLM
     geometry.mjs        pure 2-D geometry (point-in-polygon, roughening, border derivation...)
+    contour.mjs         grid components, majority filter, marching squares, ring smoothing
     project.mjs         project folder + state
     config.mjs          defaults < wmb.config.json < environment
     story.mjs           .md/.txt/.html/.docx -> text (dependency-free zip reader)
   analysis/             story -> world.json
     analyze.mjs         stage orchestration, resumable, validate/repair loop
-    llm.mjs             provider abstraction (Anthropic, OpenAI-compatible, Ollama, claude CLI, manual)
+    llm.mjs             provider abstraction (Anthropic, OpenAI-compatible, Ollama, claude CLI, manual), text + images
     validate.mjs        geometric + consistency checks, messages written for an LLM to act on
     autofix.mjs         deterministic repairs applied before asking the model
-    prompts/*.md        system, digest, design, world, repair
+    shape.mjs           shape metrics: does world.json look like a place (wmb metrics)
+    base-image.mjs      coastline traced from an image (wmb import-base)
+    critique.mjs        vision critic of the painting + repair from its findings (wmb critique)
+    coverage.mjs        is every place of the digest on the map (meta.coverage)
+    prompts/*.md        system, digest, design, world, terrain, repair, critique, critique-repair
+  terrain/              terrain plan -> world.json geometry (wmb terrain, docs/design/terrain-first.md)
+    plan.mjs            plan schema and validation (masses, ranges, rivers, typed features, climate)
+    height.mjs          heightfield: warped distance fields + rotated fbm; ranges
+    features.mjs        isthmus, peninsula, archipelago, bay, lake, volcanoes
+    rivers.mjs          routing over the heightfield, meanders, deltas
+    climate.mjs         temperature, winds, rain shadow -> biomes
+    sea.mjs             reefs, shoals, currents, trenches -> seaFeatures[]
+    generate.mjs        runs the steps, keeps nations, cities and labels
   render/               world.json (+ painting) -> images
     sketch.mjs          sketch + guide
     relief.mjs          height field + hillshade
@@ -75,6 +91,7 @@ src/
     raster.mjs          resvg rasterisation + minimal PNG encoder
   paint/                ComfyUI
     workflows.mjs       draft and refine graphs (API format), built in code
+    regions.mjs         biome-family masks + prompts for regional conditioning
     paint.mjs           queue variants, refine, choose
     comfy.mjs           HTTP client + server lifecycle (keep-alive)
     styles.mjs          styles/styles.json loader
@@ -92,8 +109,8 @@ A single prompt ("draw me a map of this story") fails in predictable ways: the m
 
 1. **Digest** → `01-digest.json`. Pure extraction: nations and their relations, every named place with a short quote as evidence, *testable* constraints ("A reached B by land through a jungle"), contradictions and **gaps** the map will have to invent. Nothing is invented here.
 2. **Geography design** → `02-geography.md`. The model reasons in the order causality runs: framing (latitude, winds) → tectonics → landmass outlines → climate and biomes (rain shadow) → water → resources → nations and *why* each border runs where it does → cities and *why* each one is there → narrative reading (chokepoints, invasion routes). Inventions are marked *(proposal)*. It is Markdown on purpose: a human can read it, argue with it and edit it.
-3. **Geometry** → `world.json`: the design converted into the numeric contract.
-4. **Validate → autofix → repair.** `validate.mjs` finds concrete problems (self-crossing polygons, sampled land coverage and overlap per nation, cities in the sea or outside their nation, rivers ending inland...). `autofix.mjs` repairs the mechanical ones in code (snapping near-identical vertices, pulling a port 2 units offshore back onto land). What remains goes back to the model *as a list of precise errors*; up to 3 rounds; the best attempt is kept.
+3. **Geometry** → `world.json`. The model writes a **terrain plan**: masses as spines with widths, ranges, rivers by source, typed features (isthmus, delta, reef belt, current...) and climate. It also writes the political layer: nations, cities, routes and labels. The code draws land, rivers, biomes and sea features from the plan (`src/terrain/`, [design](design/terrain-first.md)). Models are good at deciding *where* a delta goes and bad at drawing it as numbers. With `--no-terrain`, the model draws the land itself, as before.
+4. **Validate → autofix → repair.** When the world has a terrain plan, the repair round gets it without the generated geometry and fixes the plan, never the drawn coast. `validate.mjs` finds concrete problems (self-crossing polygons, sampled land coverage and overlap per nation, cities in the sea or outside their nation, rivers ending inland...). `autofix.mjs` repairs the mechanical ones in code (snapping near-identical vertices, pulling a port 2 units offshore back onto land). What remains goes back to the model *as a list of precise errors*; up to 3 rounds; the best attempt is kept.
 
 Details that matter:
 
@@ -110,11 +127,13 @@ An image model paints what it is given, so the quality of the input decides the 
 - Biomes are flat colours blurred at the edges and clipped to land; forests and tundra get a light stipple. (Dune and wave textures were tried and removed: the painter read them as ridges and handwriting.)
 - Ranges become rows of lit/shaded peaks along the crest.
 - **Synthetic relief**: a height field from ranges, hills, volcanoes and value noise is hill-shaded from the north-west and multiplied into the sketch. This single step turns a flat, plastic result into painted shaded relief.
-- **guide.png**: coast, peaks, rivers and lakes as white lines on black, fed to ControlNet. (A Canny edge map of the coloured sketch picks up texture noise instead.)
+- **guide.png**: coast, rivers and lakes as white lines on black, fed to ControlNet in lineart mode. (A Canny edge map of the coloured sketch picks up texture noise instead.) Peaks used to be drawn here too, as Λ outlines; lineart then forced the painter to reproduce rows of chevrons, so they were removed.
+- **depth.png**: the height field as greyscale (sea black, crests white), fed to a second ControlNet pass in depth mode. It says *where* the land is high and how it falls into foothills, without dictating how to draw it.
+- **regions/**: one blurred white-on-black mask per biome family that has its own prompt (`src/paint/regions.mjs`: rainforest, taiga, desert, ice, wetland; families under 1 % of the map are skipped) and `regions.json` with the text for each.
 
 ## 3–4. Paint and refine
 
-- SDXL img2img from the sketch (denoise 0.58–0.72 depending on the style) with **ControlNet Union ProMax in lineart mode** fed the guide (strength ~0.8 until 85–95 % of the steps). Low denoise keeps the biome colours and the relief lighting; ControlNet keeps every coastline and range in place.
+- SDXL img2img from the sketch (denoise 0.58–0.72 depending on the style) with **ControlNet Union ProMax in lineart mode** fed the guide (strength ~0.8 until 85–95 % of the steps), then the same model **in depth mode** fed the height map (strength 0.5, released at 60 % of the steps; `--depth-strength 0` turns it off). Before ControlNet, each region's text is encoded, masked with `ConditioningSetMask` (strength 1.5: at 0.8 the effect was barely visible in A/B) and combined with the style prompt, so the painter gets "dense dark canopy" over the jungle and "dunes" over the desert instead of one averaged prompt (`--region-strength 0` turns it off). Each region costs one more model pass per step, so the regional prompts are released at 60 % of the schedule (`--region-end`): on a 5-region map that is 71 s per draft instead of 127 s (42 s without regions), with no visible difference. The refine pass leaves them out (236 s against 72 s, nothing visible gained); `--refine-regions` puts them back. Low denoise keeps the biome colours and the relief lighting; ControlNet keeps every coastline and range in place.
 - Style prompts describe *"an imaginary continent seen from above, empty open sea, no writing"* and avoid the words *map / atlas / cartography*, which make SDXL scribble pseudo-text and sprinkle mountains everywhere.
 - All seeds are queued at once; ComfyUI runs them back to back, reusing loaded models and cached encodings.
 - Refine: lanczos ×1.5, tiled VAE, denoise 0.36 with the same guide — more detail, same composition, within 8 GB of VRAM.

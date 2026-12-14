@@ -7,6 +7,7 @@ import { Project } from '../src/core/project.mjs';
 import { readStory } from '../src/core/story.mjs';
 import { buildSketch } from '../src/render/sketch.mjs';
 import { compose, composeMap } from '../src/render/compose.mjs';
+import { svgToPng } from '../src/render/raster.mjs';
 
 test('sketch, guide and final SVG/PNG are produced from world.json alone', () => {
   const project = Project.create('t-compose');
@@ -33,6 +34,25 @@ test('at least 90 % of the example labels find a collision-free position', () =>
   const { stats } = composeMap(exampleWorld(), { artHref: null });
   assert.ok(stats.placed >= 25, `placed ${stats.placed}`);
   assert.ok(stats.forced / stats.placed <= 0.1, `forced: ${stats.forcedLabels}`);
+});
+
+test('routes and landmarks are drawn, listed in the legend and rasterise', () => {
+  const world = exampleWorld();
+  world.routes.push({
+    kind: 'rail',
+    path: [
+      [45, 14],
+      [57, 31.4],
+    ],
+  });
+  const { svg } = composeMap(world);
+  const png = resolve(process.env.WMB_PROJECTS, 'routes.png');
+  svgToPng(svg, png, { width: 400 }); // resvg rejects malformed SVG (e.g. a duplicated attribute)
+  assert.ok(existsSync(png));
+  assert.match(svg, /<g id="routes"><polyline/);
+  assert.match(svg, /Minas de Prata/);
+  for (const row of ['Rota marítima', 'Trilha', 'Mina', 'Campo de batalha'])
+    assert.ok(svg.includes(row), row);
 });
 
 test('legend follows the map language and can be overridden per map', () => {

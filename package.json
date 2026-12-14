@@ -1,6 +1,6 @@
 {
   "name": "worldmapbuilder",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn any story into a political, geographic and narrative world map: LLM analysis -> structural sketch -> AI-painted art (ComfyUI) -> labelled SVG.",
   "type": "module",
   "bin": {
@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "eval": "node scripts/eval.mjs",
-    "check": "npm run lint && npm run format:check && npm test"
+    "check": "npm run lint && npm run format:check && npm test",
+    "quality": "node scripts/quality-gate.mjs"
   },
   "engines": {
     "node": ">=20"

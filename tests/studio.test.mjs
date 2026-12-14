@@ -24,6 +24,21 @@ test('a story upload creates a project with normalised text', async () => {
   assert.match(story, /Once upon a time/);
 });
 
+test('more documents can be appended to a project from Studio', async () => {
+  const res = await fetch(`${base}/api/new`, {
+    method: 'POST',
+    headers: { 'x-name': 'upload-test', 'x-filename': '../../evil name?.md', 'x-append': '1' },
+    body: 'Second document.',
+  });
+  const info = await res.json();
+  assert.deepEqual(
+    info.sources.map(s => s.name),
+    ['tale', 'evil name_'],
+  );
+  const story = await (await fetch(`${base}/files/upload-test/story.md`)).text();
+  assert.match(story, /Once upon a time[\s\S]*Second document/);
+});
+
 test('file serving cannot escape the project folder', async () => {
   for (const path of [
     '/files/upload-test/..%2F..%2Fpackage.json',

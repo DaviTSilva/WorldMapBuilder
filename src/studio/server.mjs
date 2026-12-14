@@ -6,8 +6,16 @@
 // can never behave differently.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFileSync, existsSync, statSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
-import { resolve, extname, normalize, sep } from 'node:path';
+import {
+  readFileSync,
+  existsSync,
+  statSync,
+  writeFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+} from 'node:fs';
+import { resolve, extname, normalize, sep, basename } from 'node:path';
 import { Project, PROJECTS_DIR, slug } from '../core/project.mjs';
 import { loadConfig, ROOT } from '../core/config.mjs';
 import { Comfy } from '../paint/comfy.mjs';
@@ -51,6 +59,7 @@ function projectInfo(name) {
     drafts,
     hasDrafts: drafts.length > 0,
     hasStory: !!p.storyFile(),
+    sources: p.sources().map(s => ({ name: s.name, chars: s.text.length })),
     hasDigest: f('01-digest.json'),
     hasDesign: f('02-geography.md'),
     hasWorld: f('world.json'),
@@ -121,19 +130,27 @@ export function createStudioServer() {
         const name = slug(req.headers['x-name'] || 'world'),
           fname = decodeURIComponent(req.headers['x-filename'] || 'story.md');
         const body = await readBody(req);
-        // the upload keeps its extension so .docx/.html are converted exactly like on the CLI
-        const tmp = resolve(PROJECTS_DIR, `.upload-${Date.now()}${extname(fname) || '.md'}`);
-        writeFileSync(tmp, body);
+        // x-append: add this document to the project's story instead of starting a new one
+        const append = req.headers['x-append'] === '1' && Project.exists(name);
         const p = Project.create(name);
+        // The upload is written under its own (sanitised) file name, in a private temporary folder: the
+        // extension decides how .docx/.html are converted and the name labels the source in the story.
+        const safeName = basename(fname)
+          .replace(/[^\p{L}\p{N} ._-]/gu, '_')
+          .replace(/^\.+/, '');
+        const tmpDir = mkdtempSync(resolve(PROJECTS_DIR, '.upload-'));
         try {
-          p.importStory(tmp);
+          const file = resolve(tmpDir, safeName || 'story.md');
+          writeFileSync(file, body);
+          p.importStory(file, { append });
         } finally {
-          unlinkSync(tmp);
+          rmSync(tmpDir, { recursive: true, force: true });
         }
-        p.update({
-          aspect: req.headers['x-aspect'] || '16:9',
-          style: req.headers['x-style'] || undefined,
-        });
+        if (!append)
+          p.update({
+            aspect: req.headers['x-aspect'] || '16:9',
+            style: req.headers['x-style'] || undefined,
+          });
         return send(res, 200, projectInfo(p.name));
       }
       if (req.method === 'POST' && path === '/api/run') {

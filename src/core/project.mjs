@@ -1,6 +1,7 @@
 // A project is one folder under projects/<name>/ holding every artefact of one map:
 //
-//   story.md            the source text (normalised to plain text on import)
+//   sources/            each imported document as plain text (a story can span many files)
+//   story.md            all sources joined: the text every stage reads
 //   01-digest.json      what the language model extracted from the story
 //   02-geography.md     the human-readable geography design (editable)
 //   world.json          the map geometry: the single source of truth for every later stage
@@ -14,10 +15,11 @@ import {
   existsSync,
   readdirSync,
   unlinkSync,
+  rmSync,
 } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, basename, extname } from 'node:path';
 import { ROOT, loadConfig } from './config.mjs';
-import { readStory } from './story.mjs';
+import { readStory, expandSources, joinStories } from './story.mjs';
 
 export const PROJECTS_DIR = process.env.WMB_PROJECTS || resolve(ROOT, 'projects');
 
@@ -104,12 +106,44 @@ export class Project {
   // ---- story ----
 
   /**
-   * Converts any supported story file (.md .txt .html .docx) to plain text and stores it as story.md,
-   * so every later stage reads the same normalised text.
-   * @returns {number} characters imported
+   * Imports one or more story sources (files of any supported type, or folders of them). Each file is
+   * converted to plain text and kept in sources/; story.md is rebuilt from all of them, so every later
+   * stage reads one normalised text.
+   * @param {string|string[]} sources
+   * @param {{ append?: boolean }} [options]  append: keep the sources imported before
+   * @returns {number} characters in the resulting story
    */
-  importStory(sourcePath) {
-    const text = readStory(sourcePath);
+  importStory(sources, { append = false } = {}) {
+    const files = expandSources([sources].flat());
+    const dir = this.file('sources');
+    if (!append) rmSync(dir, { recursive: true, force: true });
+    // a project made before sources/ existed keeps its story as the first source
+    const legacy = append && !existsSync(dir) && this.storyFile();
+    mkdirSync(dir, { recursive: true });
+    if (legacy) writeFileSync(resolve(dir, '01-story.md'), this.story());
+    let index = readdirSync(dir).length;
+    for (const file of files) {
+      const name = basename(file, extname(file));
+      const prefix = String(++index).padStart(2, '0');
+      writeFileSync(resolve(dir, `${prefix}-${name}.md`), readStory(file));
+    }
+    return this.rebuildStory();
+  }
+
+  /** The imported source documents, in order: [{ name, text }]. */
+  sources() {
+    const dir = this.file('sources');
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .sort()
+      .map(f => ({
+        name: f.replace(/^\d+-/, '').replace(/\.md$/, ''),
+        text: readFileSync(resolve(dir, f), 'utf8'),
+      }));
+  }
+
+  rebuildStory() {
+    const text = joinStories(this.sources());
     for (const f of readdirSync(this.dir)) if (STORY_FILE.test(f)) unlinkSync(this.file(f));
     writeFileSync(this.file('story.md'), text);
     return text.length;

@@ -25,6 +25,9 @@
  *   passes: { name?: string, x: number, y: number }[],
  *   seas: { name: string, x: number, y: number, size?: string, rotation?: number }[],
  *   regions: { name: string, x: number, y: number, rotation?: number }[],
+ *   landmarks: { name?: string, x: number, y: number, kind?: string, side?: string, note?: string }[],
+ *   routes: { name?: string, kind?: string, path: Point[] }[],
+ *   seaFeatures: { type: string, name?: string, polygons?: Point[][], path?: Point[], width?: number }[],
  *   borders: Point[][],
  * }} World
  *
@@ -71,6 +74,26 @@ export const LAND_BASE = '#a9ad6c';
 
 export const STATUS = ['sovereign', 'protectorate', 'colony', 'disputed'];
 
+/** Landmark kinds with their own map symbol; any other kind is drawn as a generic marker. */
+export const LANDMARK_KINDS = [
+  'fort',
+  'ruin',
+  'temple',
+  'mine',
+  'battle',
+  'monument',
+  'oasis',
+  'tower',
+  'cave',
+  'port',
+  'other',
+];
+
+/** Route kinds: roads, trails and railways on land; sea lanes on water. */
+export const ROUTE_KINDS = ['road', 'trail', 'rail', 'sea'];
+/** Sea features (world.json seaFeatures[].type): areas (reef, shoal) and lines (current, trench). */
+export const SEA_FEATURE_KINDS = ['reef', 'shoal', 'current', 'trench'];
+
 /** Default seed for every deterministic random choice (coastline roughness, peaks, textures). */
 export const DEFAULT_SEED = 7;
 export const seedOf = world => Number(world.meta?.seed) || DEFAULT_SEED;
@@ -88,8 +111,8 @@ export const SCHEMA_TEXT = `
     "artDirection": "English, <= 25 words: mood/climate cues for the painter (e.g. 'misty industrial mountains in the north, humid jungle in the south')"
   },
   "frame": { "latTop": 66, "latBottom": -14, "windNote": "short note on prevailing winds / currents used in the design" },
-  "land": [ { "id": "string", "name": "string", "polygon": [[x,y],...], "roughness": 0.2 } ],
-  "islands": [ { "name": "string?", "x": 0, "y": 0, "r": 0.6 } ],
+  "land": [ { "id": "string", "name": "string", "polygon": [[x,y],...], "roughness": 0.2 } ],   // continents AND islands (small, elongated polygons)
+  "islands": [],   // legacy discs {x,y,r}: leave empty, they are painted as perfect circles
   "biomes": [ { "type": "<biome>", "polygon": [[x,y],...] } ],
   "mountains": [ { "name": "string", "path": [[x,y],...], "width": 1.6, "snow": true, "kind": "range|volcanic|old" } ],
   "volcanoes": [ { "name": "string?", "x": 0, "y": 0 } ],
@@ -101,6 +124,9 @@ export const SCHEMA_TEXT = `
   "passes": [ { "name": "string?", "x": 0, "y": 0 } ],
   "seas": [ { "name": "string", "x": 0, "y": 0, "size": "large|medium|small", "rotation": 0 } ],
   "regions": [ { "name": "string", "x": 0, "y": 0, "rotation": 0 } ],
+  "landmarks": [ { "name": "string", "x": 0, "y": 0, "kind": "fort|ruin|temple|mine|battle|monument|oasis|tower|cave|port|other", "side": "right|left|above|below", "note": "why it matters in the story" } ],
+  "routes": [ { "name": "string?", "kind": "road|trail|rail|sea", "path": [[x,y],...] } ],
+  "seaFeatures": [ { "type": "reef|shoal", "name": "string?", "polygons": [[[x,y],...]] }, { "type": "current|trench", "name": "string?", "path": [[x,y],...], "width": 1 } ],
   "rationale": "short markdown: the physical + political logic behind the map (plates, climate, rivers, borders)"
 }`.trim();
 
@@ -120,6 +146,9 @@ const LIST_KEYS = [
   'passes',
   'seas',
   'regions',
+  'landmarks',
+  'routes',
+  'seaFeatures',
   'borders',
 ];
 

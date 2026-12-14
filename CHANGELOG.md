@@ -2,6 +2,47 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+## [0.2.0] — 2026-12-13
+
+### Added
+- Example `ember-reach-terrain`: the Ember Reach story analysed end to end by Claude through the Claude Code CLI (no API key) into a terrain plan, with its digest, design and world; README and the quality baseline include it.
+- Terrain plan (`terrain` key, stage 4 of the review, [design](docs/design/terrain-first.md)): schema with masses, ranges, rivers, 11 typed features and climate, validated by `wmb check`; unknown feature types are errors.
+- `wmb terrain`: draws the land (heightmap, coast as its level curve, fractal and rotation-free noise) and the ranges from the terrain plan.
+- Terrain features: winding isthmus, peninsula, archipelago (age gradient, volcanic), bay and lake; new `isthmus` shape metric (width ratio and inflections).
+- Terrain rivers: routed over the heightmap to the sea, a lake or a parent river, with wandering bends, irregular meanders (sinuosity ≥ 1.3 enforced) and deltas (lobe plus distributaries); new `delta` shape metric.
+- Curved ranges: `wmb terrain` bows and wanders every range between its planned ends (relief, rain shadow and map symbols alike), staying on land; `ranges[].straight: true` keeps a straight one.
+- Terrain on a kept coast: `terrain.coast: "keep"` draws relief, rivers, streams, biomes and sea features on the world's own `land[]` (an imported or approved coast) without redrawing it. Rivers stay on their `via` points (a city on the bank), and delta channels wind and end near the river's mouth.
+- Ocean climate: trade-wind air still rains on windward coasts before drying out inland, and `current` features take a `temperature`: a cold current dries and cools the coast it passes (coastal desert), a warm one wets it. Warm currents are drawn in red, cold ones in blue, each with its legend row.
+- Terrain drainage: `wmb terrain` adds the unnamed streams of every basin (priority-flood drainage weighted by rain, so a rainforest gets a dense network and a desert almost none), and gallery forest follows every river and stream where it is warm and wet enough for trees. Plan rivers take `via` points (a city on the bank, a confluence).
+- Terrain-first analysis: the world prompt asks the model for a terrain plan, and the code draws land, rivers, biomes and sea features from it before validation. The repair round fixes the plan and never gets the generated geometry back. `--no-terrain` keeps the old behaviour.
+- Schema coverage: `meta.coverage` lists the story's places (from the digest) that are not on the map, and the `schemaCoverage` metric fails when any is missing. The digest now has kinds for archipelagos, peninsulas, isthmuses, bays, straits, deltas, reefs, shoals, currents, trenches and volcanoes.
+- Sea features (`seaFeatures[]`): reefs, shoals, currents and trenches, generated from the plan (a reef belt follows a coast at a distance, broken by passages), drawn in a `sea-features` layer with legend rows in every language, and painted as shallow or deep water in the sketch. The sea-hazard criterion is now measured.
+- Terrain biomes by climate: latitude temperature, wind belts, moisture carried downwind with rain shadows behind ranges, altitude, river banks, mediterranean west coasts and wetlands; `biome` features force a type in an area. Edges follow the climate, never straight lines.
+- Quality gate: `tests/quality-baseline.json` holds the examples' validator, label and shape numbers, and `npm test` fails when one gets worse. `npm run quality -- <world.json>` checks a (possibly private) world against the review's acceptance limits.
+- `wmb critique`: a vision model reviews the painted map (coasts, rivers, relief, forest, sea, biomes, painting defects) and writes `critique/critique.md`; `--apply` turns its geometry findings into a repair that is kept only if the world gets no worse. Every provider can now send images (`complete({ images })`).
+- `wmb import-base`: trace the coastline from an image (marching squares on a land/sea mask, no new dependency) and `wmb art --from-base` to paint from that image. Islands traced this way are polygons.
+- Shape metrics (`wmb metrics`, `check` warnings, second `npm run eval` table): island circularity, axis-aligned and straight coast, river sinuosity, rectangular biomes, canopy cover.
+- Stories spread over many documents: `wmb new`/`build` take several files and folders, `wmb add` appends documents, and Studio accepts multi-file drops plus an *Add documents* button. Sources live in `projects/<name>/sources/`.
+- `landmarks[]` (forts, ruins, temples, mines, battles, monuments, oases, towers, caves, ports) and `routes[]` (roads, trails, railways, sea lanes) in `world.json`, with symbols, path labels and legend rows.
+- Density metric `emptyLand` and a warning for large empty areas; prompts now ask for exhaustive extraction and a density check.
+- Tributary rivers (a river may end on another river).
+- Two-column legend when it has more than 8 rows.
+
+### Changed
+- Painter speed: regional prompts are released at 60 % of the schedule (`--region-end`) and left out of the refine pass (`--refine-regions` to keep them). Measured on a 5-region map: draft 127 s → 71 s, refine 236 s → 72 s, with no visible difference.
+- Shape limits calibrated: coast H/V share < 22 % (a coast with no bias measures 17.8 %), longest straight coast < 7 units, and island circularity measured only for islands of 2 units² or more.
+- Painter: regional prompts. The sketch writes one soft mask per biome family (`sketch/regions/`: rainforest, taiga, desert, ice, wetland) and the painter conditions each area on its own text (`ConditioningSetMask`), so a jungle is not averaged with the desert next to it (`--region-strength`, 0 to disable). `saturated green` left the common negative prompt (it fought dark jungle); a style may add its own `negative`.
+- Painter: the guide no longer draws peaks (lineart turned them into rows of chevrons); mountains are guided by a second ControlNet pass in depth mode fed `sketch/depth.png` (`--depth-strength`, 0 to disable).
+- Sketch: forests are drawn as a closed canopy (crown clusters, no cap, dark tone for tropical forest) and biome outlines are domain-warped, so neither polka dots nor straight biome edges reach the painter.
+- Islands are drawn as small `land[]` polygons; `islands[]` discs are legacy (prompts no longer ask for them, `metrics` fails them).
+- Analysis stages are reused only while their output is newer than their input, so editing or adding a document redoes the stale stages.
+- Story size limit raised to 400,000 characters.
+
+### Fixed
+- Curved labels no longer get clipped when a river or range is shorter than its name.
+
 ## [0.1.0] — 2026-12-13
 
 First public release.

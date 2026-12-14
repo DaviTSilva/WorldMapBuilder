@@ -248,3 +248,42 @@ export function deriveBorders(nations, tol = 0.35) {
   }
   return borders;
 }
+
+/**
+ * Smooth 2-D value noise in [-1, 1] (bilinear on a seeded lattice, smoothstep-eased). Cheap and
+ * deterministic: enough to bend outlines organically, not meant for terrain detail.
+ */
+export function valueNoise(seed = 1) {
+  const hash = (i, j) => {
+    let h = (i * 374761393 + j * 668265263 + seed * 2147483647) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const ease = t => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const i = Math.floor(x),
+      j = Math.floor(y);
+    const u = ease(x - i),
+      v = ease(y - j);
+    const a = hash(i, j),
+      b = hash(i + 1, j),
+      c = hash(i, j + 1),
+      d = hash(i + 1, j + 1);
+    return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+  };
+}
+
+/**
+ * Domain-warps a closed outline: resamples it every `step` units and moves each point by two
+ * octaves of smooth noise (amplitude `amp`, feature size `scale`). Unlike midpoint displacement,
+ * this bends long straight edges into large curves, so a rectangle stops reading as one.
+ */
+export function warpPolygon(poly, { amp = 1, scale = 5, seed = 1, step = 0.5 } = {}) {
+  const nx = valueNoise(seed),
+    ny = valueNoise(seed + 7919);
+  const ring = resample([...poly, poly[0]], step).slice(0, -1);
+  return ring.map(([x, y]) => [
+    x + amp * (nx(x / scale, y / scale) + 0.5 * nx((2 * x) / scale, (2 * y) / scale)),
+    y + amp * (ny(x / scale, y / scale) + 0.5 * ny((2 * x) / scale, (2 * y) / scale)),
+  ]);
+}

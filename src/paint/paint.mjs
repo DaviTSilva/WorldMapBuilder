@@ -3,7 +3,7 @@
 //   paintDrafts  N variants (one per seed), queued together so the GPU never idles between them
 //   refine       upscale + detail pass over the chosen variant
 //   chooseArt    record which variant the final map should use
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { Comfy } from './comfy.mjs';
 import { resolveStyle } from './styles.mjs';
 import { draftGraph, refineGraph } from './workflows.mjs';
@@ -21,6 +21,38 @@ function progress(label) {
 }
 
 const elapsed = since => ((Date.now() - since) / 1000).toFixed(0);
+
+/** Uploads sketch/depth.png when the sketch has one (sketches made before depth guidance do not). */
+async function uploadDepth(comfy, project) {
+  const file = project.file('sketch', 'depth.png');
+  return existsSync(file) ? comfy.upload(file, `wmb-${project.name}-depth.png`) : null;
+}
+
+/** Uploads the sketch's region masks (sketch/regions/) and returns [{ image, text }] for the graphs. */
+async function uploadRegions(comfy, project, opts) {
+  const list = project.file('sketch', 'regions', 'regions.json');
+  if (opts.regionStrength === 0 || !existsSync(list)) return [];
+  const regions = [];
+  for (const { id, text, file } of JSON.parse(readFileSync(list, 'utf8')))
+    regions.push({
+      text,
+      image: await comfy.upload(
+        project.file('sketch', 'regions', file),
+        `wmb-${project.name}-region-${id}.png`,
+      ),
+    });
+  return regions;
+}
+
+/** The base image stored by `wmb import-base`. */
+function baseImage(project, world) {
+  const file = world.meta?.base?.image && project.file(...world.meta.base.image.split('/'));
+  if (!file || !existsSync(file))
+    throw new Error(
+      `--from-base needs a base image: run wmb import-base ${project.name} <image> first`,
+    );
+  return file;
+}
 
 /** Runs `work(comfy)` against a reachable ComfyUI (starting one if configured), then releases it. */
 async function withComfy(project, say, work) {
@@ -45,14 +77,21 @@ export async function paintDrafts(
     world = project.world();
   const style = resolveStyle(world, styleId);
   return withComfy(project, say, async comfy => {
+    // --from-base: start from the imported base painting (wmb import-base) instead of the sketch, so
+    // the painter restyles an image that already looks natural; the guide still pins the coast.
+    const initFile = opts.fromBase
+      ? baseImage(project, world)
+      : project.file('sketch', 'sketch.png');
     const sketchName = await comfy.upload(
-      project.file('sketch', 'sketch.png'),
-      `wmb-${project.name}-sketch.png`,
+      initFile,
+      `wmb-${project.name}-${opts.fromBase ? 'base' : 'sketch'}.png`,
     );
     const guideName = await comfy.upload(
       project.file('sketch', 'guide.png'),
       `wmb-${project.name}-guide.png`,
     );
+    const depthName = await uploadDepth(comfy, project);
+    const regions = await uploadRegions(comfy, project, opts);
     mkdirSync(project.file('art'), { recursive: true });
 
     // Queue every variant up front: ComfyUI runs them back to back and reuses the loaded models,
@@ -62,7 +101,18 @@ export async function paintDrafts(
       jobs.push({
         seed,
         id: await comfy.queue(
-          draftGraph({ cfg, style, world, sketchName, guideName, seed, extra, opts }),
+          draftGraph({
+            cfg,
+            style,
+            world,
+            sketchName,
+            guideName,
+            depthName,
+            regions,
+            seed,
+            extra,
+            opts,
+          }),
         ),
       });
 
@@ -101,6 +151,8 @@ export async function refine(project, { seed, scale = 1.5, opts = {}, say = cons
       project.file('sketch', 'guide.png'),
       `wmb-${project.name}-guide.png`,
     );
+    const depthName = await uploadDepth(comfy, project);
+    const regions = await uploadRegions(comfy, project, opts);
     const since = Date.now();
     const graph = refineGraph({
       cfg,
@@ -108,6 +160,8 @@ export async function refine(project, { seed, scale = 1.5, opts = {}, say = cons
       world,
       draftName,
       guideName,
+      depthName,
+      regions,
       seed: pick,
       extra: state.extra,
       scale,

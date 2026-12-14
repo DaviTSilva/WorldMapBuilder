@@ -20,7 +20,7 @@ The left column has everything you need to start a map:
 
 | Control | What it does |
 |---|---|
-| **Drop your story here** | Accepts `.md`, `.txt`, `.docx` or `.html`. A project named after the file is created. |
+| **Drop your story here** | Accepts `.md`, `.txt`, `.docx` or `.html`, **one or many files at once**. A project named after the first file is created; the others are added to it as extra documents. |
 | **Map name** | Optional. Overrides the project name. |
 | **Format** | Aspect ratio of the map: 16:9, 3:2, 4:3, 1:1 and others. It fixes the coordinate frame the model draws in. |
 | **Style** | Painting style. Each style is a prompt and sampler settings, defined in `styles/styles.json`. |
@@ -30,6 +30,12 @@ The left column has everything you need to start a map:
 The steps across the top (**1 Analyse → 5 Final SVG**) run one stage each. A ✓ marks a stage that has an output. **▶ Build everything** runs whatever is missing. The log of the current job streams under the steps.
 
 > **Tip:** each tab has its own address, such as `http://127.0.0.1:8787/#ember-reach/final`, so you can bookmark or share a view of a project.
+
+### Worlds spread over many documents
+
+A setting bible, a plot summary and a geography note can all feed the same map. In the *Story* tab, **+ Add documents** appends more files to an open project; each one is listed as a pill. The documents are kept in `projects/<name>/sources/` and joined into `story.md`, each under a `# [Source file: …]` heading so the model knows where every fact came from.
+
+Adding a document makes the saved analysis stale. The next **Analyse** notices that `story.md` is newer than `01-digest.json` and redoes the stages that depend on it, like `make` does.
 
 ## 2. Check the analysis (tabs *Story*, *Geography*, *world.json*)
 
@@ -102,16 +108,35 @@ Labels are placed so that they avoid one another and the map symbols. The termin
 
 ```bash
 node wmb.mjs new ember-reach --story examples/ember-reach/story.md --aspect 3:2
+# several documents: node wmb.mjs new my-world bible.md plot.md notes/ --aspect 16:9
+# add more later:    node wmb.mjs add my-world new-chapter.md
 node wmb.mjs analyze ember-reach            # 1 · digest → design → world.json (+ validation)
 node wmb.mjs check   ember-reach            #   re-validate after hand edits
+node wmb.mjs metrics ember-reach            #   shape metrics: does it look like a place?
+# already have a shape you like? take the coast from it, then paint from it:
+#   node wmb.mjs import-base my-world approved-base.png --columns 1600
+#   node wmb.mjs art my-world --from-base --denoise 0.5
 node wmb.mjs sketch  ember-reach            # 2 · sketch.png + guide.png
 node wmb.mjs art     ember-reach --seeds 1,2,3 --style classic-atlas
 node wmb.mjs pick    ember-reach 1          # 3 · choose a variant
 node wmb.mjs refine  ember-reach            # 4 · upscale + detail
 node wmb.mjs compose ember-reach            # 5 · final/map.svg, map.png, map-overlay-only.svg
+node wmb.mjs critique ember-reach           #   a vision model reviews the painting (critique/critique.md)
 ```
 
-You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
+You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. `new` and `build` accept any number of files and folders; folders are searched recursively for `.md`, `.txt`, `.docx` and `.html`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
+
+## Visual critique
+
+`wmb critique <name>` shows the painting to a model that can see images and asks why it does or does not look like a real place: coasts, rivers, relief, forest, sea, biomes and painting defects. It writes `critique/critique.md` (a table of findings, worst first) and `critique/critique.json`. It reviews `final/map.png` if there is one, else the chosen painting. `--image <file>` reviews any image, and `--reference <file>` adds an approved image for comparison.
+
+Each finding says what should change:
+
+- **world**: the geometry is wrong. `--apply` sends these findings back to the model as a repair. The answer is autofixed and validated, and it replaces `world.json` only if it has no more errors and meets no fewer shape criteria. The old file is kept as `world.before-critique.json`.
+- **paint**: the painter rendered good geometry badly. Try another seed, `--depth-strength` or `--region-strength`.
+- **compose**: labels, symbols or legend.
+
+Vision works with the Anthropic API, OpenAI-compatible APIs (choose a model that accepts images; for Ollama, a vision model such as `llava` or `qwen2.5vl`) and `claude-cli`. In manual mode the prompt file lists the images to attach; save the answer as `critique/critique.json` and run `wmb critique <name> --saved`.
 
 ## Manual mode: no API key
 

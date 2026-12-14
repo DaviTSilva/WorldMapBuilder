@@ -2,8 +2,13 @@
 //
 //   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, hills, ranges,
 //               rivers, lakes and peaks, multiplied by a synthetic hillshade (render/relief.mjs)
-//   guide.png   white-on-black line art for ControlNet: coasts, peaks, rivers and lakes. It pins the
-//               geography, so the painting cannot move a coastline or invent a mountain range
+//   guide.png   white-on-black line art for ControlNet: coasts, rivers and lakes. It pins the geography,
+//               so the painting cannot move a coastline (peaks are no longer drawn: lineart turned them
+//               into rows of chevrons)
+//   depth.png   greyscale height for a second ControlNet in depth mode: where the mountains are and
+//               their form (spurs, valleys, foothills), without dictating how to draw them
+//   regions/    one soft mask per biome family (rainforest, desert, ice...) and regions.json with the
+//               prompt for each: the painter conditions each area on its own text (paint/regions.mjs)
 //
 // Everything is deterministic for a given world (seeded noise), so re-running never shifts the map.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,11 +21,12 @@ import {
   smoothPathD,
   polyD,
   pointInPoly,
-  polyArea,
   bounds,
+  warpPolygon,
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
-import { heightField, applyHillshade } from './relief.mjs';
+import { heightField, applyHillshade, depthPixels } from './relief.mjs';
+import { regionMasks } from '../paint/regions.mjs';
 
 const SEA = '#2d5b7e';
 const WATER = '#3b78b0';
@@ -97,38 +103,69 @@ const shade = (hex, f) =>
     .join('');
 
 /**
- * Small repeated marks (tree crowns in forests and wetlands, dots on tundra) give the painter a texture to
- * interpret. Deliberately limited: wave and dune marks were tried and got painted as writing and ridges.
+ * Texture marks per biome type. Forests are drawn as a canopy: clusters of overlapping crowns on a
+ * jittered grid, dense enough that the painter reads a closed forest rather than dots on grass
+ * (`cover` ≈ share of the biome covered, `tone` = crown brightness relative to the biome colour).
  */
-function biomeTexture(w) {
+const TEXTURE = {
+  tropical_forest: { kind: 'tree', cover: 0.97, tone: 0.55, spacing: 0.7 },
+  boreal_forest: { kind: 'tree', cover: 0.75, tone: 0.7, spacing: 0.7 },
+  temperate_forest: { kind: 'tree', cover: 0.7, tone: 0.72, spacing: 0.75 },
+  wetland: { kind: 'tree', cover: 0.3, tone: 0.75, spacing: 0.9 },
+  tundra: { kind: 'dot', cover: 0.25, tone: 0.85, spacing: 1.2 },
+};
+
+/**
+ * Canopy and tundra marks as data (circle centres and radii), so the shape metrics can measure the
+ * cover the painter will see. Wave and dune marks were tried once and got painted as writing.
+ * @returns {{ biome: object, kind: 'tree'|'dot', tone: number, marks: {x:number,y:number,r:number}[] }[]}
+ */
+export function textureMarks(world) {
+  const w = normalize(world);
   const random = rng(seedOf(w) + 91);
   const out = [];
   for (const biome of w.biomes) {
-    const base = BIOMES[biome.type];
-    if (!base) continue;
-    const box = bounds(biome.polygon),
-      count = Math.min(900, Math.round(polyArea(biome.polygon) * 0.55));
-    const kind = /forest|wetland/.test(biome.type)
-      ? 'tree'
-      : /tundra/.test(biome.type)
-        ? 'dot'
-        : null;
-    if (!kind) continue;
-    let marks = '';
-    for (let placed = 0, tries = 0; placed < count && tries < count * 6; tries++) {
-      const x = box.x0 + random() * box.w,
-        y = box.y0 + random() * box.h;
-      if (!pointInPoly([x, y], biome.polygon)) continue;
-      placed++;
-      const r = 0.16 + random() * 0.14;
-      marks +=
-        kind === 'tree'
-          ? `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r * 1.5}" fill="${shade(base, 0.72)}" opacity="0.85"/>`
-          : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r * 0.7}" fill="${shade(base, 0.85)}"/>`;
-    }
-    out.push(marks);
+    const spec = TEXTURE[biome.type];
+    if (!spec || !BIOMES[biome.type] || !Array.isArray(biome.polygon)) continue;
+    const box = bounds(biome.polygon);
+    const s = spec.spacing;
+    const marks = [];
+    for (let gy = box.y0; gy < box.y1; gy += s)
+      for (let gx = box.x0; gx < box.x1; gx += s) {
+        const x = gx + random() * s,
+          y = gy + random() * s;
+        if (random() > spec.cover || !pointInPoly([x, y], biome.polygon)) continue;
+        if (spec.kind === 'dot') {
+          marks.push({ x, y, r: 0.12 + random() * 0.08 });
+          continue;
+        }
+        // a crown cluster: 3-4 overlapping crowns, so the canopy is lumpy rather than polka-dotted
+        const crowns = 3 + (random() < 0.5 ? 1 : 0);
+        for (let k = 0; k < crowns; k++)
+          marks.push({
+            x: x + (random() - 0.5) * s * 0.7,
+            y: y + (random() - 0.5) * s * 0.7,
+            r: s * (0.34 + random() * 0.18),
+          });
+      }
+    out.push({ biome, kind: spec.kind, tone: spec.tone, marks });
   }
-  return out.join('');
+  return out;
+}
+
+function biomeTexture(w) {
+  return textureMarks(w)
+    .map(({ biome, tone, marks }) => {
+      const fill = shade(BIOMES[biome.type], tone);
+      const dots = marks
+        .map(
+          ({ x, y, r }) =>
+            `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}"/>`,
+        )
+        .join('');
+      return `<g fill="${fill}" opacity="0.9">${dots}</g>`;
+    })
+    .join('');
 }
 
 /** A peak as a two-tone triangle (lit west face, shaded east face) or, for the guide, its outline. */
@@ -160,8 +197,13 @@ export function sketchSvg(world) {
         `<path d="${smoothPathD(m.path)}" fill="none" stroke="${m.kind === 'old' ? '#8f8460' : '#7d6a4a'}" stroke-width="${(m.width ?? 1.5) * 1.5}" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>`,
     )
     .join('');
+  // biome edges are domain-warped so straight or rectangular outlines never reach the painter
   const biomes = w.biomes
-    .map(b => `<path d="${polyD(b.polygon)}" fill="${BIOMES[b.type] || LAND_BASE}"/>`)
+    .filter(b => Array.isArray(b.polygon) && b.polygon.length >= 3)
+    .map(
+      (b, i) =>
+        `<path d="${polyD(warpPolygon(b.polygon, { amp: 1.1, scale: 4, seed: seedOf(w) + i }))}" fill="${BIOMES[b.type] || LAND_BASE}"/>`,
+    )
     .join('');
   const hills = w.hills
     .map(
@@ -172,7 +214,7 @@ export function sketchSvg(world) {
   const rivers = w.rivers
     .map(
       r =>
-        `<path d="${smoothPathD(r.path)}" fill="none" stroke="${WATER}" stroke-width="${r.major ? 0.36 : 0.22}" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<path d="${smoothPathD(r.path)}" fill="none" stroke="${WATER}" stroke-width="${r.major ? 0.36 : r.stream ? 0.12 : 0.22}" stroke-linecap="round" stroke-linejoin="round"/>`,
     )
     .join('');
   const lakes = w.lakes
@@ -180,6 +222,16 @@ export function sketchSvg(world) {
       l =>
         `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}" fill="${l.salt ? '#e9e5d8' : WATER}" stroke="#25496b" stroke-width="0.08"/>`,
     )
+    .join('');
+  // reefs and shoals are pale shallow water, trenches dark deep water; currents are map symbols only
+  const sea = w.seaFeatures
+    .map(s => {
+      if (s.polygons)
+        return `<path d="${s.polygons.map(p => polyD(p)).join(' ')}" fill-rule="evenodd" fill="${s.type === 'reef' ? '#7fb8b4' : '#5f97b2'}"/>`;
+      if (s.type === 'trench')
+        return `<path d="${smoothPathD(s.path)}" fill="none" stroke="#173a57" stroke-width="${(s.width ?? 1.6) * 1.4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      return '';
+    })
     .join('');
   // Blurred coast halos suggest shallow water; everything on land is clipped to the roughened coast.
   return `${svgOpen(F)}
@@ -191,7 +243,7 @@ export function sketchSvg(world) {
 <rect width="${F.W}" height="${F.H}" fill="${SEA}"/>
 <g filter="url(#b1)" fill="none" stroke="#3b6d90" stroke-width="4" stroke-linejoin="round">${landShapes}</g>
 <g filter="url(#b2)" fill="none" stroke="#4f86a8" stroke-width="1.2" stroke-linejoin="round">${landShapes}</g>
-<g fill="${LAND_BASE}">${landShapes}</g>
+${sea ? `<g filter="url(#b3)">${sea}</g>\n` : ''}<g fill="${LAND_BASE}">${landShapes}</g>
 <g clip-path="url(#land)">
   <g filter="url(#b3)">${biomes}</g>
   <g filter="url(#b2)">${hills}</g>
@@ -206,7 +258,7 @@ export function sketchSvg(world) {
 </svg>`;
 }
 
-export function guideSvg(world, { lines = 0.17 } = {}) {
+export function guideSvg(world, { lines = 0.17, peaks = false } = {}) {
   const w = normalize(world),
     land = buildLand(w),
     { F } = land;
@@ -216,10 +268,14 @@ export function guideSvg(world, { lines = 0.17 } = {}) {
 <rect width="${F.W}" height="${F.H}" fill="#000"/>
 <g fill="none" stroke="#fff" stroke-width="${lines * 1.5}" stroke-linejoin="round">${landShapes}</g>
 <g clip-path="url(#land)" fill="none" stroke="#fff" stroke-width="${lines}" stroke-linejoin="round" stroke-linecap="round">
-  ${peaksOf(w)
-    .map(p => peakSvg(p, 'guide'))
-    .join('')}
-  ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * 0.8}"/>`).join('')}
+  ${
+    peaks
+      ? peaksOf(w)
+          .map(p => peakSvg(p, 'guide'))
+          .join('')
+      : ''
+  }
+  ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * (r.stream ? 0.5 : 0.8)}"/>`).join('')}
   ${w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('')}
 </g></svg>`;
 }
@@ -231,21 +287,35 @@ function landMaskSvg(world) {
   return `${svgOpen(F)}<rect width="${F.W}" height="${F.H}" fill="#000"/><g fill="#fff">${landClipInner(land)}</g></svg>`;
 }
 
-/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false) and guide.png into `dir`. */
+/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false), guide.png, depth.png and regions/ into `dir`. */
 export function buildSketch(world, dir, { relief = true } = {}) {
   mkdirSync(dir, { recursive: true });
   const sketch = sketchSvg(world);
   writeFileSync(resolve(dir, 'sketch.svg'), sketch);
+  const mask = svgToPixels(landMaskSvg(world));
+  const field = heightField(world);
   if (relief) {
-    const image = svgToPixels(sketch),
-      mask = svgToPixels(landMaskSvg(world));
-    applyHillshade(image.data, mask.data, heightField(world));
+    const image = svgToPixels(sketch);
+    applyHillshade(image.data, mask.data, field);
     writeFileSync(resolve(dir, 'sketch.png'), encodePng(image.w, image.h, image.data));
   } else svgToPng(sketch, resolve(dir, 'sketch.png'));
+  writeFileSync(
+    resolve(dir, 'depth.png'),
+    encodePng(field.PW, field.PH, depthPixels(world, field, mask.data)),
+  );
   svgToPng(guideSvg(world), resolve(dir, 'guide.png'));
+  const regionDir = resolve(dir, 'regions');
+  mkdirSync(regionDir, { recursive: true });
+  const regions = regionMasks(world).map(({ id, text, svg }) => {
+    svgToPng(svg, resolve(regionDir, `${id}.png`));
+    return { id, text, file: `${id}.png` };
+  });
+  writeFileSync(resolve(regionDir, 'regions.json'), JSON.stringify(regions, null, 2));
   return {
     sketch: resolve(dir, 'sketch.png'),
     guide: resolve(dir, 'guide.png'),
+    depth: resolve(dir, 'depth.png'),
+    regions: resolve(regionDir, 'regions.json'),
     svg: resolve(dir, 'sketch.svg'),
   };
 }

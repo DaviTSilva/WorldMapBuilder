@@ -2,13 +2,17 @@
 //
 //   1. digest   story -> 01-digest.json     facts, places, relations and constraints stated in the text
 //   2. design   digest -> 02-geography.md   a reasoned geography (plates, climate, rivers, borders), in prose
-//   3. world    design -> world.json        exact geometry in map units
+//   3. world    design -> world.json        a terrain plan plus the political geometry in map units;
+//                                           the code draws land, rivers and biomes from the plan
+//                                           (terrain/generate.mjs; --no-terrain: the model draws them)
 //   4. repair   validator report -> fixed world.json (up to `maxRepairs` rounds, best attempt kept)
 //
 // Splitting reading, reasoning and drawing keeps each prompt focused, gives the user an editable design
 // document between the steps, and lets any stage be re-run on its own (`--redo design`).
-// Every stage is resumable: an artefact already on disk is reused unless that stage is redone.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+// Every stage is resumable, like make: an artefact on disk is reused while it is newer than its input
+// (story.md -> digest -> design -> world). Adding a document or hand-editing the design therefore
+// re-runs exactly the stages that depend on it; `--redo` forces a stage and everything after it.
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ROOT } from '../core/config.mjs';
 import { SCHEMA_TEXT, ASPECTS, BIOMES, frameOf, normalize, DEFAULT_SEED } from '../core/schema.mjs';
@@ -16,11 +20,28 @@ import { styleIds } from '../paint/styles.mjs';
 import { complete, extractJson, ManualStep, detectProvider } from './llm.mjs';
 import { validateWorld, formatReport } from './validate.mjs';
 import { autofix } from './autofix.mjs';
+import { schemaCoverage } from './coverage.mjs';
+import { terrainText, validateTerrain } from '../terrain/plan.mjs';
+import { generateTerrain } from '../terrain/generate.mjs';
+
+/** Lists the terrain generator owns: never sent back to the model when the world has a plan. */
+const GENERATED = [
+  'land',
+  'islands',
+  'mountains',
+  'volcanoes',
+  'rivers',
+  'lakes',
+  'biomes',
+  'seaFeatures',
+];
 
 const PROMPTS_DIR = resolve(import.meta.dirname, 'prompts');
-const MAX_STORY_CHARS = 150_000;
+// ~100k tokens: room for a world bible plus a long narrative summary in one prompt
+const MAX_STORY_CHARS = 400_000;
 const STAGES = ['digest', 'design', 'world'];
 const OUTPUT_FILE = { digest: '01-digest.json', design: '02-geography.md', world: 'world.json' };
+const INPUT_FILE = { digest: 'story.md', design: OUTPUT_FILE.digest, world: OUTPUT_FILE.design };
 const MAX_TOKENS = { digest: 8000, design: 16000, world: 32000, repair: 32000 };
 
 const template = name => readFileSync(resolve(PROMPTS_DIR, name), 'utf8');
@@ -30,12 +51,13 @@ const fill = (text, vars) => text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ??
  * @param {import('../core/project.mjs').Project} project
  * @param {object} [options]
  * @param {'digest'|'design'|'world'|'all'|null} [options.redo] first stage to regenerate
+ * @param {boolean} [options.terrain] ask for a terrain plan and draw the land from it (default true)
  * @returns {Promise<{ world: object, report: { errors: string[], warnings: string[] } }>}
  * @throws {ManualStep} when no language model is available; the prompt has been written to disk
  */
 export async function analyze(
   project,
-  { redo = null, aspect, docLang, maxRepairs = 3, say = console.log } = {},
+  { redo = null, aspect, docLang, maxRepairs = 3, terrain = true, say = console.log } = {},
 ) {
   const aspectKey = aspect || project.state().aspect || '16:9';
   if (!ASPECTS[aspectKey])
@@ -51,8 +73,14 @@ export async function analyze(
   const styles = styleIds().join(' | ');
   const ask = makeAsker(project, story, say);
   const firstRedo = !redo ? Infinity : redo === 'all' ? 0 : STAGES.indexOf(redo);
-  const reuse = stage =>
-    STAGES.indexOf(stage) < firstRedo && existsSync(project.file(OUTPUT_FILE[stage]));
+  const mtime = file => (existsSync(project.file(file)) ? statSync(project.file(file)).mtimeMs : 0);
+  const reuse = stage => {
+    const output = mtime(OUTPUT_FILE[stage]);
+    if (!output || STAGES.indexOf(stage) >= firstRedo) return false;
+    if (output >= mtime(INPUT_FILE[stage])) return true;
+    say(`  ${INPUT_FILE[stage]} changed since ${OUTPUT_FILE[stage]} was made: redoing ${stage}`);
+    return false;
+  };
 
   // ---- 1. digest -------------------------------------------------------------------------------
   let digest;
@@ -91,6 +119,7 @@ export async function analyze(
   if (reuse('world')) {
     say('  world.json already exists (use --redo world to regenerate); re-checking it.');
     const { world } = autofix(project.world());
+    world.meta.coverage = schemaCoverage(digest, world);
     return saveResult(project, world, validateWorld(world));
   }
   const worldPrompt = fill(template('world.md'), {
@@ -99,9 +128,10 @@ export async function analyze(
     BIOMES: Object.keys(BIOMES).join(', '),
     STYLES: styles,
     EXAMPLE: JSON.stringify(fewShotExample()),
+    TERRAIN: terrain ? fill(template('terrain.md'), { PLAN: terrainText() }) : '',
     DESIGN: design,
   });
-  let world = finalize(extractJson(await ask('world', worldPrompt)), aspectKey);
+  let world = drawTerrain(finalize(extractJson(await ask('world', worldPrompt)), aspectKey), say);
 
   // ---- 4. validate -> autofix -> repair loop ------------------------------------------------------
   let best = null;
@@ -120,18 +150,41 @@ export async function analyze(
     const repairPrompt = fill(template('repair.md'), {
       H: frame.H,
       REPORT: formatReport({ errors: report.errors, warnings: [] }),
-      JSON: JSON.stringify(world),
+      JSON: JSON.stringify(world.terrain ? withoutGenerated(world) : world),
     });
     const answer = await ask('repair', repairPrompt, { withStory: false });
     try {
-      world = finalize(extractJson(answer), aspectKey);
+      world = drawTerrain(finalize(extractJson(answer), aspectKey), say);
     } catch {
       say('  repair answer was not valid JSON; keeping the previous version.');
       break;
     }
   }
+  best.world.meta.coverage = schemaCoverage(digest, best.world);
+  const { missing } = best.world.meta.coverage;
+  if (missing.length)
+    say(
+      `  ${missing.length} place(s) of the story are not on the map: ${missing.map(m => m.name).join(', ')}`,
+    );
   return saveResult(project, best.world, best.report);
 }
+
+/**
+ * Draws the physical geography from the world's terrain plan, when it has a valid one. A plan with
+ * errors is left as it is: the validator reports them and the repair round fixes the plan.
+ */
+function drawTerrain(world, say) {
+  if (!world.terrain || validateTerrain(world).errors.length) return world;
+  const { world: drawn, warnings } = generateTerrain(world);
+  say(
+    `  terrain: ${drawn.land.length} land polygon(s), ${drawn.rivers.length} river(s), ${drawn.biomes.length} biome(s), ${drawn.seaFeatures.length} sea feature(s)`,
+  );
+  warnings.forEach(w => say(`  terrain: ${w}`));
+  return drawn;
+}
+
+const withoutGenerated = world =>
+  Object.fromEntries(Object.entries(world).filter(([k]) => !GENERATED.includes(k)));
 
 /**
  * Returns ask(stage, instructions) -> answer text. Handles logging, progress, the transcript in

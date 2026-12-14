@@ -10,7 +10,18 @@ import {
   polyArea,
   dist,
 } from '../core/geometry.mjs';
-import { BIOMES, STATUS, isHex, frameOf, normalize } from '../core/schema.mjs';
+import {
+  BIOMES,
+  STATUS,
+  LANDMARK_KINDS,
+  ROUTE_KINDS,
+  SEA_FEATURE_KINDS,
+  isHex,
+  frameOf,
+  normalize,
+} from '../core/schema.mjs';
+import { shapeReport } from './shape.mjs';
+import { validateTerrain } from '../terrain/plan.mjs';
 
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
@@ -57,9 +68,9 @@ export function validateWorld(world) {
       error(
         `land[${i}] "${l.name}": polygon crosses itself between edges ${x[0]} and ${x[1]} (near ${l.polygon[x[0]]}).`,
       );
-    if (polyArea(l.polygon) < 4)
+    if (polyArea(l.polygon) < 0.05)
       warn(
-        `land[${i}] "${l.name}": very small area (${polyArea(l.polygon).toFixed(1)} sq units); use "islands" for tiny islands.`,
+        `land[${i}] "${l.name}": ${polyArea(l.polygon).toFixed(2)} sq units is too small to see at map scale.`,
       );
   });
   const T = makeLandTest(w); // T.inLand / T.inLake / T.coastDist
@@ -172,10 +183,14 @@ export function validateWorld(world) {
       last = r.path.at(-1);
     if (!T.inLand(first) && !T.inLake(first))
       error(`river "${r.name}": source (${first}) is not on land.`);
-    const endOk = !T.inLand(last) || T.inLake(last) || T.coastDist(last) < 1.2;
+    // a tributary ends where it meets another river
+    const joinsRiver = w.rivers.some(
+      other => other !== r && okPoly(other.path, 2) && distToPolyline(last, other.path) < 0.8,
+    );
+    const endOk = !T.inLand(last) || T.inLake(last) || T.coastDist(last) < 1.2 || joinsRiver;
     if (!endOk)
       error(
-        `river "${r.name}": mouth (${last}) is inland, not at the sea or a lake. Rivers must end at the sea, a lake, or be declared as vanishing in a desert by ending in a salt lake.`,
+        `river "${r.name}": mouth (${last}) is inland, not at the sea, a lake or another river. Rivers must end at the sea, a lake, join another river, or vanish in a desert by ending in a salt lake.`,
       );
     const out = r.path.filter(p => !T.inLand(p) && !T.inLake(p) && T.coastDist(p) > 1.5).length;
     if (out > 1) warn(`river "${r.name}": ${out} points are out at sea.`);
@@ -201,6 +216,75 @@ export function validateWorld(world) {
   for (const s of w.seas)
     if (T.inLand([s.x, s.y])) warn(`sea label "${s.name}" is positioned on land.`);
 
+  // landmarks and routes
+  for (const [i, l] of w.landmarks.entries()) {
+    if (!Number.isFinite(l.x) || !Number.isFinite(l.y) || !inFrame([l.x, l.y])) {
+      error(`landmarks[${i}] "${l.name}": needs x, y inside the map.`);
+      continue;
+    }
+    if (l.kind && !LANDMARK_KINDS.includes(l.kind))
+      warn(
+        `landmark "${l.name}": unknown kind "${l.kind}" (drawn as "other"). Use: ${LANDMARK_KINDS.join(', ')}.`,
+      );
+    const atSea = !T.inLand([l.x, l.y]) && T.coastDist([l.x, l.y]) > 0.6;
+    if (atSea && !['battle', 'port', 'other'].includes(l.kind))
+      warn(`landmark "${l.name}" at (${l.x},${l.y}) is in the sea.`);
+  }
+  for (const [i, r] of w.routes.entries()) {
+    if (!okPoly(r.path, 2) || !r.path.every(inFrame)) {
+      error(`routes[${i}] "${r.name ?? ''}": path needs >= 2 points inside the map.`);
+      continue;
+    }
+    if (r.kind && !ROUTE_KINDS.includes(r.kind))
+      warn(`route "${r.name ?? i}": unknown kind "${r.kind}". Use: ${ROUTE_KINDS.join(', ')}.`);
+    const onLand = r.path.filter(p => T.inLand(p)).length / r.path.length;
+    if (r.kind === 'sea' && onLand > 0.5)
+      warn(`sea route "${r.name ?? i}": ${(onLand * 100) | 0}% of its points are on land.`);
+    if (r.kind !== 'sea' && onLand < 0.6)
+      warn(
+        `route "${r.name ?? i}": only ${(onLand * 100) | 0}% of its points are on land; use kind "sea" for sea lanes.`,
+      );
+  }
+
+  // sea features: areas (reef, shoal) and lines (current, trench), all in the sea
+  for (const [i, s] of w.seaFeatures.entries()) {
+    const label = `seaFeatures[${i}] "${s.name ?? ''}"`;
+    if (!SEA_FEATURE_KINDS.includes(s.type)) {
+      error(`${label}: unknown type "${s.type}". Use: ${SEA_FEATURE_KINDS.join(', ')}.`);
+      continue;
+    }
+    const area = s.type === 'reef' || s.type === 'shoal';
+    const ok = area
+      ? Array.isArray(s.polygons) && s.polygons.length > 0 && s.polygons.every(p => okPoly(p))
+      : okPoly(s.path, 2) && s.path.every(inFrame);
+    if (!ok) {
+      error(
+        `${label}: ${area ? 'needs polygons (lists of >= 3 points)' : 'needs a path of >= 2 points inside the map'}.`,
+      );
+      continue;
+    }
+    const pts = area ? s.polygons.flat() : s.path;
+    const onLand = pts.filter(p => T.inLand(p)).length / pts.length;
+    if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
+  }
+
+  const emptiness = emptyLand(w, T, F);
+  if (emptiness.largest && emptiness.largest.radius > EMPTY_RADIUS * 1.4)
+    warn(
+      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add towns, landmarks, a region or forest name, or a route there if the story allows (mark inventions as proposals).`,
+    );
+
+  // Shape problems never block a build (they are judgement calls), but they are reported so the
+  // model and the user see them: see analysis/shape.mjs.
+  const shape = shapeReport(w);
+  shape.warnings.forEach(warn);
+  const measured = shape.metrics.filter(m => m.ok !== null);
+
+  // the terrain plan (terrain-first worlds): see terrain/plan.mjs
+  const terrain = validateTerrain(w);
+  terrain.errors.forEach(error);
+  terrain.warnings.forEach(warn);
+
   const stats = {
     landmasses: w.land.length,
     islands: w.islands.length,
@@ -209,6 +293,10 @@ export function validateWorld(world) {
     rivers: w.rivers.length,
     ranges: w.mountains.length,
     biomes: w.biomes.length,
+    landmarks: w.landmarks.length,
+    routes: w.routes.length,
+    emptyLand: `${emptiness.percent.toFixed(0)}%`,
+    shape: `${measured.filter(m => m.ok).length}/${measured.length}`,
     size: `${F.W}x${F.H}`,
   };
   return { errors, warnings, stats };
@@ -216,4 +304,41 @@ export function validateWorld(world) {
 
 export function formatReport({ errors, warnings }) {
   return [...errors.map(e => `ERROR: ${e}`), ...warnings.map(w => `warning: ${w}`)].join('\n');
+}
+
+/** A point of land further than this from every named feature counts as "empty" (map units). */
+const EMPTY_RADIUS = 9;
+
+/**
+ * Measures how much of the land is far from any named or drawn feature (cities, landmarks, labels,
+ * rivers, ranges, lakes...). Maps that leave big blank interiors read as unfinished, so the share of
+ * empty land is reported in the stats and the emptiest spot is reported as a warning.
+ * @returns {{ percent: number, largest: { at: number[], radius: number } | null }}
+ */
+export function emptyLand(w, T, F) {
+  const anchors = [
+    ...w.cities.map(c => [c.x, c.y]),
+    ...w.landmarks.map(l => [l.x, l.y]),
+    ...w.regions.map(r => [r.x, r.y]),
+    ...w.lakes.map(l => [l.x, l.y]),
+    ...w.volcanoes.map(v => [v.x, v.y]),
+    ...w.passes.map(p => [p.x, p.y]),
+    ...[...w.rivers, ...w.mountains, ...w.routes].flatMap(f =>
+      Array.isArray(f.path) ? f.path : [],
+    ),
+  ].filter(p => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]));
+  if (!anchors.length) return { percent: 100, largest: null };
+  let land = 0,
+    empty = 0,
+    largest = null;
+  for (let y = 0.5; y < F.H; y += 1.5)
+    for (let x = 0.5; x < F.W; x += 1.5) {
+      if (!T.inLand([x, y])) continue;
+      land++;
+      const nearest = Math.min(...anchors.map(a => Math.hypot(a[0] - x, a[1] - y)));
+      if (nearest > EMPTY_RADIUS) empty++;
+      if (!largest || nearest > largest.radius)
+        largest = { at: [Math.round(x), Math.round(y)], radius: nearest };
+    }
+  return { percent: land ? (100 * empty) / land : 0, largest };
 }
