@@ -138,9 +138,9 @@ Each task appends what was done, what was measured and what is left.
   - **Rain.** Moisture times the latitude belt: wet at the equator, dry at 20–30°, wet at 40–60°, dry at the poles. The belts are bent by up to 4° of slow noise, and the rain is blurred over ~2.5 units. Without the blur, a shadow stopped dead on the row where its range ends.
   - **Biome.** A Whittaker-style table of temperature and rain. Highland and ice sit above 2.6 km, and the snow line is ragged. There are also these local rules:
     - rivers water their banks (+0.22 along major rivers, +0.12 along others);
-    - west coasts at 30–42° are mediterranean;
+    - west coasts at 30–42° are mediterranean (and, since T12, the shores of inland seas);
     - wetland follows the low third of major rivers where the land is wet;
-    - `biome` features of the plan force a type in a noisy disc (`at`, `size`).
+    - `biome` features of the plan force a type in a noisy disc (`at`, `size`); since T12 also a polygon or a coastal band.
   - **Cleanup.** Strips under 0.8 units across merge into their neighbour. A straight range had given a ruled ice line. A majority filter runs three times, patches under ~1 u² are dropped, and the classes are traced with marching squares and Chaikin smoothing. The biggest polygons come first, so small ones are painted on top.
 - New feature type `biome` (`biome`, `at`, `size`) in the plan schema.
 - **Measured**: game-world plan, 70 biome polygons:
@@ -244,3 +244,14 @@ Why: ranges came out as straight as their plan spines, and hand-written spines a
 - **It stays on land.** The bend is applied after the land is known. Where it would carry the crest into the sea (a narrow isthmus), it is halved until it fits.
 - **One spine for both.** The relief and rain shadows, and the mountain symbols on the map, use the same curved spine.
 - **`straight: true`** keeps the planned line, for a fault scarp or a rift wall.
+
+### T12: inland seas in the climate
+
+Why: a product review found six forced `biome` features on one map, each a hole in the climate model. A rainy isthmus whose story says "trade winds loaded with moisture from the inner sea", a jungle that should reach the coast of that sea, and a mediterranean coast on an inner sea at 33–38° were all forced by hand. A user with another story would have nobody to force them.
+
+- **Inland seas** (`inlandSeas`, on a 1-unit grid). A sea cell is inland when 80 % of 32 rays from it reach land within 30 units and the widest run of open rays spans at most 45°. Rays that leave the map find open sea. On the reference map the inner sea scores 29–31 of 32 with openings of 1–2 rays; a gulf open to the ocean on one side scores 21–24 with openings of 5–8. An inland sea whose latitude gives water above 18 °C (about 35° and nearer the equator) is warm.
+- **Rule 1: trade-wind rain off a warm inland sea.** Below 30°, a land cell looks upwind along the east, east-by-pole and pole-side diagonal (the north-east trades in the north, the south-east trades in the south). If, within 12 units of land, the air crossed warm inland sea, it gains up to 0.45 rain: full after 8 units of fetch, fading with the land travelled since (e-folding 6 units). The row sweep alone missed this: its wind is purely zonal, so a coast running east-west never saw the sea to its north.
+- **Rule 2: mediterranean shores.** At 30–42°, grassland, semi-arid or savanna within 2.5 units of an inland sea becomes mediterranean, and so does desert within 2 units (the sea's winter storms). West coasts keep their 6-unit rule. The interior behind the shore keeps its steppe or desert.
+- **Forced biomes take shapes.** A `biome` feature is a noisy disc (`at`, `size`), a `polygon`, or a band `width` units each side of a `coast` path. A mediterranean coast is a band, not three discs in the middle of a plain.
+- **Measured** on the reference map, with the forced isthmus jungle, the three mediterranean discs and the north-strip question removed from the plan: the isthmus slopes are tropical forest, the jungle reaches the inner sea's south coast, the inner sea's north coast is mediterranean, and the rain-shadow steppe behind it stays semi-arid. The desert island west of the isthmus stays desert (its bay is a gulf, not an inland sea). Shape metrics unchanged (8/8 with the coverage decision of `meta.offMap`).
+- Left: the seasonality rule for savanna (rain in summer, drought in winter between ~8° and 20°) is still a forced `biome` on the reference map.

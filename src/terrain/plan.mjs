@@ -29,8 +29,8 @@ export const FEATURE_TYPES = {
   },
   trench: { needs: ['path'], doc: 'deep trench drawn as dark water; name, width' },
   biome: {
-    needs: ['biome', 'at'],
-    doc: 'forces a biome type in an area: farmland, salt_flat...; size',
+    needs: ['biome'],
+    doc: 'forces a biome type in an area: farmland, salt_flat...; a disc (at, size), a polygon, or a coastal band (coast: path along the coast, width)',
   },
 };
 
@@ -146,6 +146,10 @@ export function validateTerrain(world) {
     for (const key of ['at', 'from', 'to'])
       if (f[key] !== undefined) where(`${label}.${key}`, f[key]);
     if (f.path !== undefined) path(`${label}.path`, f.path);
+    if (f.type === 'biome' && f.at === undefined && !f.polygon && !f.coast)
+      errors.push(`${label}: give "at" (and size), a "polygon" or a "coast" path (and width).`);
+    if (f.type === 'biome' && f.polygon !== undefined) path(`${label}.polygon`, f.polygon);
+    if (f.type === 'biome' && f.coast !== undefined) path(`${label}.coast`, f.coast);
     if (f.type === 'biome' && f.biome && !BIOMES[f.biome])
       errors.push(
         `${label}: unknown biome "${f.biome}". Use one of: ${Object.keys(BIOMES).join(', ')}.`,
