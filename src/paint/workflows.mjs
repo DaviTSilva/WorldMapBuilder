@@ -4,9 +4,12 @@
 //         conditioned on the style prompt and on two ControlNet Union passes: lineart fed the guide
 //         (coasts, rivers, lakes: keeps them where the design put them) and depth fed the height map
 //         (where the land is high, weaker and shorter, so mountains get painted as terrain, not drawn).
+//         Regional prompts (paint/regions.mjs) are masked conditionings combined with the style prompt
+//         before ControlNet, so the rainforest is told to be dense canopy and the desert to be dunes.
 // refine: draft upscaled x1.5 --> second low-denoise pass (0.36) with the same guide: adds detail
 //         without changing composition. Tiled VAE keeps the bigger image within 8 GB of VRAM.
 import { frameOf, normalize } from '../core/schema.mjs';
+import { REGION } from './regions.mjs';
 
 const CONTROL_MODE = 'canny/lineart/anime_lineart/mlsd'; // ControlNet Union type for white-on-black lines
 const TILE = { tile_size: 768, overlap: 64, temporal_size: 64, temporal_overlap: 8 };
@@ -20,8 +23,37 @@ function prompts(world, style, extra) {
   const direction = world.meta?.artDirection ? `, ${world.meta.artDirection}` : '';
   return {
     positive: `${style.positive}${direction}${extra ? ', ' + extra : ''}`,
-    negative: style.common.negative,
+    negative: [style.common.negative, style.negative].filter(Boolean).join(', '),
   };
+}
+
+/**
+ * Masked prompts: CLIPTextEncode -> ConditioningSetMask per region, combined into the style prompt.
+ * Returns the nodes and the id of the node whose output is the final positive conditioning.
+ */
+function regionNodes(regions = [], strength = REGION.strength) {
+  const nodes = {};
+  let last = 'pos';
+  if (!(strength > 0)) return { nodes, positive: last };
+  regions.forEach(({ image, text }, i) => {
+    nodes[`rText${i}`] = { class_type: 'CLIPTextEncode', inputs: { clip: ['ckpt', 1], text } };
+    nodes[`rMask${i}`] = { class_type: 'LoadImageMask', inputs: { image, channel: 'red' } };
+    nodes[`rSet${i}`] = {
+      class_type: 'ConditioningSetMask',
+      inputs: {
+        conditioning: [`rText${i}`, 0],
+        mask: [`rMask${i}`, 0],
+        strength,
+        set_cond_area: 'default',
+      },
+    };
+    nodes[`rComb${i}`] = {
+      class_type: 'ConditioningCombine',
+      inputs: { conditioning_1: [last, 0], conditioning_2: [`rSet${i}`, 0] },
+    };
+    last = `rComb${i}`;
+  });
+  return { nodes, positive: last };
 }
 
 const scale = (image, width, height) => ({
@@ -42,8 +74,11 @@ function baseGraph({
   strength,
   controlEnd,
   depth,
+  regions,
+  regionStrength,
 }) {
   const text = prompts(world, style, extra);
+  const region = regionNodes(regions, regionStrength);
   const depthNodes =
     images.depth && depth?.strength > 0
       ? {
@@ -70,6 +105,7 @@ function baseGraph({
       : {};
   return {
     ...depthNodes,
+    ...region.nodes,
     ckpt: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: cfg.checkpoint } },
     init: { class_type: 'LoadImage', inputs: { image: images.init } },
     guide: { class_type: 'LoadImage', inputs: { image: images.guide } },
@@ -88,7 +124,7 @@ function baseGraph({
     cn: {
       class_type: 'ControlNetApplyAdvanced',
       inputs: {
-        positive: ['pos', 0],
+        positive: [region.positive, 0],
         negative: ['neg', 0],
         control_net: ['cnType', 0],
         image: ['guideScaled', 0],
@@ -125,6 +161,7 @@ export function draftGraph({
   sketchName,
   guideName,
   depthName,
+  regions,
   seed,
   extra,
   opts = {},
@@ -140,6 +177,8 @@ export function draftGraph({
       extra,
       images: { init: sketchName, guide: guideName, depth: depthName },
       depth,
+      regions,
+      regionStrength: opts.regionStrength,
       width: PW,
       height: PH,
       strength: opts.strength ?? style.strength,
@@ -170,6 +209,7 @@ export function refineGraph({
   draftName,
   guideName,
   depthName,
+  regions,
   seed,
   extra,
   scale: factor = 1.5,
@@ -189,6 +229,8 @@ export function refineGraph({
       extra,
       images: { init: draftName, guide: guideName, depth: depthName },
       depth,
+      regions,
+      regionStrength: opts.regionStrength,
       width: roundTo8(PW * factor),
       height: roundTo8(PH * factor),
       positiveSuffix: ', sharp fine detail',

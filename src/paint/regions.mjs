@@ -1,0 +1,63 @@
+// Regional prompts: one text per biome family, applied only where that biome is (ConditioningSetMask).
+//
+// A single prompt for the whole map makes the painter average everything: the rainforest comes out as
+// pale dotted savanna next to the desert. Masked conditioning tells it "dense dark canopy *here*",
+// "red dunes *there*". Masks are drawn from world.json biomes, blurred so regions blend.
+import { normalize, frameOf, BIOMES } from '../core/schema.mjs';
+import { polyD, polyArea } from '../core/geometry.mjs';
+
+/** Biome families worth their own prompt (English: CLIP reads English). */
+export const REGION_PROMPTS = {
+  rainforest: {
+    biomes: ['tropical_forest'],
+    text: 'dense dark green tropical rainforest canopy seen from above, closed jungle, no clearings',
+  },
+  taiga: {
+    biomes: ['boreal_forest'],
+    text: 'dark taiga conifer forest seen from above, dense evergreen trees',
+  },
+  desert: {
+    biomes: ['desert', 'badlands', 'salt_flat'],
+    text: 'arid red and ochre desert seen from above, sand dunes, dry rocky plateaus',
+  },
+  ice: { biomes: ['ice', 'tundra'], text: 'white glacier and snowfield seen from above, ice' },
+  wetland: {
+    biomes: ['wetland'],
+    text: 'flooded river plain seen from above, swamp channels, oxbow lakes, mangroves',
+  },
+};
+
+/** Weight of a regional prompt inside its mask (the global style prompt still applies everywhere). */
+export const REGION = { strength: 1.5 };
+
+/** Regions smaller than this share of the map get no prompt (too small to matter, costs a pass). */
+const MIN_SHARE = 0.01;
+
+/**
+ * One mask per biome family present in the world: white where the family is, black elsewhere.
+ * @returns {{ id: string, text: string, svg: string }[]}
+ */
+export function regionMasks(world) {
+  const w = normalize(world);
+  const F = frameOf(w);
+  const out = [];
+  for (const [id, { biomes, text }] of Object.entries(REGION_PROMPTS)) {
+    const polys = w.biomes.filter(
+      b =>
+        biomes.includes(b.type) &&
+        BIOMES[b.type] &&
+        Array.isArray(b.polygon) &&
+        b.polygon.length >= 3,
+    );
+    if (!polys.length) continue;
+    const area = polys.reduce((s, b) => s + Math.abs(polyArea(b.polygon)), 0);
+    if (area < MIN_SHARE * F.W * F.H) continue;
+    const shapes = polys.map(b => `<path d="${polyD(b.polygon)}"/>`).join('');
+    out.push({
+      id,
+      text,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${F.PW}" height="${F.PH}" viewBox="0 0 ${F.W} ${F.H}"><defs><filter id="soft"><feGaussianBlur stdDeviation="0.8"/></filter></defs><rect width="${F.W}" height="${F.H}" fill="#000"/><g fill="#fff" filter="url(#soft)">${shapes}</g></svg>`,
+    });
+  }
+  return out;
+}
