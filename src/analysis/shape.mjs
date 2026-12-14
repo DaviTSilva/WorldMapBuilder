@@ -17,6 +17,7 @@ import {
   resample,
 } from '../core/geometry.mjs';
 import { frameOf, normalize } from '../core/schema.mjs';
+import { offMapEntry } from './coverage.mjs';
 import { textureMarks } from '../render/sketch.mjs';
 
 /** Thresholds of the acceptance criteria. */
@@ -250,20 +251,34 @@ export function shapeReport(world) {
     );
 
   // ---- schema coverage: every place the story names is on the map (meta.coverage, analysis/coverage.mjs)
+  // a place listed in meta.offMap was left out on purpose (even when coverage was measured before
+  // the decision was written down)
   const coverage = w.meta?.coverage;
-  const missing = coverage?.missing ?? [];
+  const decided = [...(coverage?.offMap ?? [])];
+  const missing = [];
+  for (const m of coverage?.missing ?? []) {
+    const decision = offMapEntry(w, m.name);
+    if (decision) decided.push({ ...m, reason: decision.reason });
+    else missing.push(m);
+  }
+  const offNote = decided.length
+    ? `off the map by decision: ${decided.map(m => m.name).join(', ')}`
+    : '';
   add({
     id: 'schemaCoverage',
     label: 'Story places missing from the map',
     value: coverage ? String(missing.length) : 'n/a',
     limit: coverage ? '0' : 'needs the digest (wmb analyze)',
     ok: coverage ? missing.length === 0 : null,
-    detail: missing.length
-      ? missing
-          .slice(0, 6)
-          .map(m => `${m.name} (${m.kind})`)
-          .join(', ') + (missing.length > 6 ? ', ...' : '')
-      : undefined,
+    detail:
+      (missing.length
+        ? missing
+            .slice(0, 6)
+            .map(m => `${m.name} (${m.kind})`)
+            .join(', ') + (missing.length > 6 ? ', ...' : '')
+        : '') +
+        (missing.length && offNote ? '; ' : '') +
+        offNote || undefined,
   });
   if (missing.length)
     warnings.push(

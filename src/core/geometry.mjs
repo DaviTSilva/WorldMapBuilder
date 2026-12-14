@@ -72,6 +72,34 @@ function segCross(a, b, c, d) {
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
+/** Does segment a-b pass through the axis-aligned box {x0, y0, x1, y1}? (Liang-Barsky clipping) */
+export function segmentHitsBox(a, b, box) {
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1];
+  let t0 = 0,
+    t1 = 1;
+  for (const [p, q] of [
+    [-dx, a[0] - box.x0],
+    [dx, box.x1 - a[0]],
+    [-dy, a[1] - box.y0],
+    [dy, box.y1 - a[1]],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+/** Does any segment of polyline `pts` pass through the box? */
+export const polylineHitsBox = (pts, box) =>
+  pts.some((p, i) => i > 0 && segmentHitsBox(pts[i - 1], p, box));
+
 /** Returns the first pair of crossing edges of a closed polygon, or null. */
 export function selfIntersection(poly) {
   const n = poly.length;

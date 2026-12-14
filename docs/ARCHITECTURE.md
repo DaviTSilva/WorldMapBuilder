@@ -87,6 +87,7 @@ src/
     compose.mjs         final SVG assembly
     labels.mjs          label placement engine
     furniture.mjs       title, legend, compass
+    qa.mjs              composition QA of the finished map
     svg.mjs  i18n.mjs   helpers, symbols, legend translations
     raster.mjs          resvg rasterisation + minimal PNG encoder
   paint/                ComfyUI
@@ -144,7 +145,7 @@ Pure string generation, no browser (resvg rasterises the PNG):
 
 - **Territories** tinted at 18 % and hatched by status (protectorate, colony, disputed), clipped to land.
 - **Borders derived** from the shared edges of neighbouring nation polygons and chained into polylines — never drawn separately, so they cannot disagree with the territories.
-- **Label placement** (`labels.mjs`): a greedy, priority-ordered layout over a registry of reserved boxes. Furniture takes the emptiest corners first; then point symbols; city names (4 candidate sides, capitals first); names along ranges and rivers (curved `textPath`, scanning ~60 windows per feature plus parallel offsets for the least-colliding one); lakes; seas (nudged within open water); nation names (hundreds of candidates ranked by clearance from borders and coast, sized to the available run of land, wrapped to two lines when that is larger; city-states are named by their city alone); regions. Labels that could not be placed without a collision are counted (`stats.forced`), so layout quality is measurable — see [EVALUATION.md](EVALUATION.md).
+- **Label placement** (`labels.mjs`): a greedy, priority-ordered layout over a registry of reserved boxes. Furniture goes first, each piece at the candidate spot (corners, edge middles for the legend) that covers the least, priced by what is under it: named seas, cities and landmarks, sea features, named rivers and ranges, land. Then point symbols; city names (4 candidate sides, capitals first); names along ranges and rivers (curved `textPath` on a smoothed copy of the stretch, turned upright, rejected when it still bends past `LABEL_BEND`, a straight parallel label beside a tight meander, smaller sizes before a collision); lakes; seas (nudged within open water, clear of currents and sea lanes, never under furniture); nation names (hundreds of candidates ranked by clearance from borders and coast, sized to the available run of land, wrapped to two lines when that is larger; city-states are named by their city alone); regions. A name is written once (an area or place keeps it over a line feature). Labels that could not be placed without a collision are counted (`stats.forced`), and every label's boxes and line are recorded for the **composition QA** (`qa.mjs`, printed by `wmb compose` and written to `final/qa.json`), so layout quality is measurable — see [EVALUATION.md](EVALUATION.md).
 - Curved text is emitted in a ×10 coordinate space inside `scale(0.1)`: resvg mis-spaces glyphs on paths at tiny font sizes.
 - Output is layered (`#art`, `#territories`, `#borders`, `#geography-labels`, `#nation-labels`, `#cities`, `#legend`, `#compass`, `#title`) for Inkscape, Illustrator or Figma.
 

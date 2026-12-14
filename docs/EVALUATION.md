@@ -6,12 +6,12 @@ How WorldMapBuilder is checked, what it achieves on the bundled examples, and wh
 
 | Example | Aspect | Nations | Cities | Landmarks | Routes | Empty land | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 7 | 38 | 100 % | 4 | 43 ms | 1597 ms | 76 ms |
-| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 6 | 32 | 94 % | 3 | 22 ms | 1416 ms | 49 ms |
+| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 6 | 38 | 100 % | 3 | 53 ms | 2530 ms | 125 ms |
+| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 5 | 32 | 100 % | 3 | 24 ms | 2158 ms | 82 ms |
 
 - **Errors / warnings**: validator output. Most warnings now come from the shape metrics (next section). On ember-reach, the 2.6 % of unclaimed land is intentional: the story says the Reedmouth marsh "paid tribute to nobody". The second warning is the density check pointing at the empty northern steppe around (53,7). The story says nothing about that area, so it stays empty.
 - **Empty land**: share of land farther than 9 units from any named feature (city, landmark, region, lake, volcano, pass, river, range or route). It measures how "empty" a map will read.
-- **Collision-free**: share of labels placed without touching any symbol, label or map furniture placed before them. On vesper the two exceptions are the *Montes Dente-de-Lobo* range label, which shares a crowded valley with a pass, its label and a city, and the *O Grande Deserto* region label.
+- **Collision-free**: share of labels placed without touching any symbol, label or map furniture placed before them. Both examples are now at 100 %: a crowded range name tries smaller sizes before colliding, and region names try tighter letter-spacing. Timings were measured on an HDD machine.
 - **Nation names wider than land**: names whose box is not fully inside their territory (long names such as "Califado de Qasr-Ibar" on narrow land). They remain legible thanks to the halo, but a cartographer would curve them; see *Limitations*.
 
 ## 2. Shape metrics (`wmb metrics`, second table of `npm run eval`)
@@ -44,13 +44,28 @@ Progress since the baseline:
 | Canopy texture: crown clusters on a jittered grid, no fixed cap, darker tone for tropical forest | Canopy cover | vesper 22 % → 76 %, game map 14 % → 78 % |
 | Biome outlines domain-warped in the sketch | Rectangular biomes *as painted* | straight edges no longer reach the painter (the metric still measures `world.json`, so it keeps counting them) |
 
-Every criterion of the review is now measurable. Schema coverage is measured as the story places missing from the map. Each place and nation of the digest is looked up by name in every named list of the world and of its terrain plan (`meta.coverage`, written by `wmb analyze`). It is `n/a` for a world without a digest. On the game world, it found a range that a hand-written terrain plan had left out, and a sea that the story names and no version of the map labels. Sea hazards are measured since `seaFeatures[]` exists: every reef, shoal, current or trench the terrain plan asks for must be drawn (each kind gets a legend row). Without a plan, drawn sea features pass, and a world with none is `n/a`: the map cannot know whether the story isolates a place. The isthmus and delta criteria are measured on worlds with a terrain plan: width ratio and inflections of an `isthmus`, channels and largest river island of a `delta`.
+Every criterion of the review is now measurable. Schema coverage is measured as the story places missing from the map; a place the author decided to leave out (a sea beyond the frame) goes in `meta.offMap`, so the metric is green by decision and not by oversight, and `check` warns when such a place turns up on the map after all. Each place and nation of the digest is looked up by name in every named list of the world and of its terrain plan (`meta.coverage`, written by `wmb analyze`). It is `n/a` for a world without a digest. On the game world, it found a range that a hand-written terrain plan had left out, and a sea that the story names and no version of the map labels. Sea hazards are measured since `seaFeatures[]` exists: every reef, shoal, current or trench the terrain plan asks for must be drawn (each kind gets a legend row). Without a plan, drawn sea features pass, and a world with none is `n/a`: the map cannot know whether the story isolates a place. The isthmus and delta criteria are measured on worlds with a terrain plan: width ratio and inflections of an `isthmus`, channels and largest river island of a `delta`.
 
 ### Quality gate (`npm run quality`, checked by `npm test` in CI)
 
 The examples do not meet the criteria yet. The gate makes sure they never get *worse*: `tests/quality-baseline.json` holds, per example, the validator's errors and warnings, labels that found no free spot, the number of shape criteria met and each shape value. `npm test` fails when any of them moves the wrong way beyond a small tolerance, or when a measured criterion stops being measurable. Improvements always pass; lock them in with `npm run quality -- --write` and say why in the PR.
 
 `npm run quality -- path/to/world.json` (or `WMB_ACCEPTANCE_WORLD=path`) checks any world against the absolute limits above and exits 1 if one fails. That is how a private reference world, such as the game map of the review, can be tested locally without committing it.
+
+### Composition QA (`wmb compose`, `final/qa.json`)
+
+The shape metrics measure the world, not the map someone looks at. A second product review found a map that passed 7 of 8 criteria with more than a dozen visible defects: river names broken on their bends, the legend over a named sea, a name written twice, lines through nation names. `src/render/qa.mjs` measures the composed map from the label layout that `compose` records. Every check should be 0:
+
+| Check | What counts |
+|---|---|
+| broken | text on a path that turns more than 22° between neighbouring glyphs or 70° under the whole name (`LABEL_BEND`) |
+| duplicates | the same name written twice (case and accents ignored) |
+| underFurniture | a label under the legend, compass or title |
+| overlapping | a label on top of another label |
+| crossed | a border, current or route through a nation, sea or region name (borders only on land) |
+| routeEnds | a route end more than 0.3 units from the nearest city or landmark (ends at the map edge are exempt) |
+| regionBiome | a region named for a biome ("forest", "desert", "steppe", "marsh"... in the legend languages) whose label sits on another one |
+| invisible | a named lake the painting does not show as water, or whose shore is water (it reads as sea); needs the painting |
 
 ## 3. Analysis loop (mock LLM, `npm test`)
 

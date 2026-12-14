@@ -27,7 +27,9 @@ import {
   HATCH_PATTERNS,
   SEA_PATTERNS,
 } from './svg.mjs';
-import { chooseCorners, legend, compass, title } from './furniture.mjs';
+import { placeFurniture } from './furniture.mjs';
+import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
+import { readImageGrid } from '../analysis/base-image.mjs';
 import {
   LabelLayout,
   placeCity,
@@ -60,6 +62,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
   const landTest = makeLandTest(w);
   const layout = new LabelLayout(W, H);
   const defs = [];
+  // a city-state is named by its city label alone (cartographic convention, and its territory is tiny)
+  const isCityState = n => w.cities.some(c => c.nation === n.id && c.name === n.name);
 
   // ---- political layers ----
   const territories = w.nations
@@ -83,16 +87,19 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
     .map(r => routeStroke(r.kind, r.path.map(p => p.join(',')).join(' ')))
     .join('');
 
-  // ---- furniture first: it claims the emptiest corners before any label is placed ----
-  const corners = chooseCorners(W, H, landTest);
-  const legendSvg = legend(layout, w, {
-    corner: corners.legend,
+  // ---- furniture first: each piece takes the spot where it covers the least ----
+  const { legendSvg, compassSvg, titleSvg } = placeFurniture(layout, w, {
     theme,
     t,
     hasBorders: borderLines.length > 0,
+    landTest,
   });
-  const compassSvg = compass(layout, { corner: corners.compass, theme });
-  const titleSvg = title(layout, w.meta, { corner: corners.title, theme });
+
+  // ---- lines area labels keep clear of ----
+  for (const line of borderLines) layout.addLine(line, 'border');
+  for (const s of w.seaFeatures) if (s.type === 'current') layout.addLine(s.path, 'current');
+  for (const r of w.routes) layout.addLine(r.path, 'route');
+  for (const r of w.rivers) if (r.name) layout.addLine(r.path, 'river');
 
   // ---- reserve point symbols so labels route around them ----
   for (const lake of w.lakes) {
@@ -124,16 +131,40 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
 
   const geography = [];
   const onPath = pathLabeler(layout, defs);
-  for (const m of w.mountains) if (m.name) geography.push(mountainLabel(onPath, m, theme));
-  for (const r of w.rivers) if (r.name) geography.push(riverLabel(onPath, r, theme));
+  // A name is written once. An area or a place (nation, region, sea, lake, city, landmark, reef) keeps
+  // its name; a range, river, route or current with the same name stays unlabelled, and so does the
+  // second line feature with a name already written.
+  const written = new Set(
+    [
+      ...w.nations.filter(n => !isCityState(n)),
+      ...w.regions,
+      ...w.seas,
+      ...w.lakes,
+      ...w.cities,
+      ...w.landmarks,
+      ...w.seaFeatures.filter(s => !s.path),
+    ]
+      .map(x => nameKey(x.name))
+      .filter(Boolean),
+  );
+  const firstTime = name => {
+    const key = nameKey(name);
+    if (!key || written.has(key)) return false;
+    written.add(key);
+    return true;
+  };
+  for (const m of w.mountains)
+    if (firstTime(m.name)) geography.push(mountainLabel(onPath, m, theme));
+  for (const r of w.rivers) if (firstTime(r.name)) geography.push(riverLabel(onPath, r, theme));
   for (const l of w.lakes) if (l.name) geography.push(lakeLabel(layout, l, theme));
   for (const s of w.seas) geography.push(seaLabel(layout, s, theme, landTest));
   for (const r of w.routes)
-    if (r.name && r.path?.length >= 2) geography.push(routeLabel(onPath, r, theme));
+    if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   for (const s of w.seaFeatures) {
     if (!s.name) continue;
-    if (s.path) geography.push(seaLineLabel(onPath, s, theme));
-    else {
+    if (s.path) {
+      if (firstTime(s.name)) geography.push(seaLineLabel(onPath, s, theme));
+    } else {
       // a reef or a shoal is named beside its largest piece, like a lake
       const piece = [...s.polygons].sort((a, b) => b.length - a.length)[0];
       const b = bounds(piece);
@@ -154,15 +185,34 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
   }
 
   const largestFirst = (a, b) => b.polygon.length - a.polygon.length; // more vertices ~ larger nation
-  // a city-state is named by its city label alone (cartographic convention, and its territory is tiny)
-  const isCityState = n => w.cities.some(c => c.nation === n.id && c.name === n.name);
   const nations = [...w.nations]
     .filter(n => !isCityState(n))
     .sort(largestFirst)
     .map(n => nationLabel(layout, n, theme, landTest))
     .filter(Boolean);
 
-  for (const r of w.regions) geography.push(regionLabel(layout, r, theme));
+  // a region whose name says what grows there ("... Forest", "... Desert") is named over that biome
+  const offBiome = (name, boxes) => {
+    const wanted = impliedBiomes(name);
+    if (!wanted || !w.biomes.length) return 0;
+    const centres =
+      boxes.length > 1
+        ? boxes
+        : [0.2, 0.5, 0.8].map(f => ({
+            x0: boxes[0].x0 + (boxes[0].x1 - boxes[0].x0) * f,
+            x1: boxes[0].x0 + (boxes[0].x1 - boxes[0].x0) * f,
+            y0: boxes[0].y0,
+            y1: boxes[0].y1,
+          }));
+    return (
+      centres.filter(b => !wanted.includes(biomeAt(w, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2])))
+        .length * 6
+    );
+  };
+  for (const r of w.regions)
+    geography.push(
+      regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
+    );
   for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
     geography.push(passSymbol(p.x, p.y));
@@ -201,6 +251,14 @@ ${titleSvg}
   return { svg, stats: layout.stats };
 }
 
+/** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
+const nameKey = name =>
+  String(name ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
 /** @returns {string} the map SVG (see composeMap). */
 export const composeSvg = (world, options) => composeMap(world, options).svg;
 
@@ -229,9 +287,13 @@ export function compose(project, { pngWidth = 3840, embed = true, styleId } = {}
     svg: resolve(outDir, 'map.svg'),
     png: resolve(outDir, 'map.png'),
     overlay: resolve(outDir, 'map-overlay-only.svg'),
+    qaFile: resolve(outDir, 'qa.json'),
   };
   writeFileSync(files.svg, svg);
   writeFileSync(files.overlay, overlay);
   svgToPng(svg, files.png, { width: pngWidth });
-  return { ...files, art: artPath, stats };
+  const grid = artPath ? readImageGrid(artPath, frameOf(world), 400) : undefined;
+  const qa = compositionQA(world, stats, { grid });
+  writeFileSync(files.qaFile, JSON.stringify(qa, null, 2) + '\n');
+  return { ...files, art: artPath, stats, qa };
 }

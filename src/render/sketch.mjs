@@ -25,11 +25,14 @@ import {
   warpPolygon,
 } from '../core/geometry.mjs';
 import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
+import { f2 } from './svg.mjs';
 import { heightField, applyHillshade, depthPixels } from './relief.mjs';
 import { regionMasks } from '../paint/regions.mjs';
 
 const SEA = '#2d5b7e';
 const WATER = '#3b78b0';
+/** Salt-lake water: shallow and mineral, lighter and greener than fresh water. */
+const SALT_WATER = '#4f97a8';
 
 /**
  * Roughened coastlines (midpoint displacement) and island discs. Shared with the final composer so the
@@ -220,7 +223,12 @@ export function sketchSvg(world) {
   const lakes = w.lakes
     .map(
       l =>
-        `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}" fill="${l.salt ? '#e9e5d8' : WATER}" stroke="#25496b" stroke-width="0.08"/>`,
+        // a salt lake is open water inside a white crust of salt flats, never a pale disc: painted
+        // pale on pale desert, it would vanish
+        (l.salt
+          ? `<ellipse cx="${l.x}" cy="${l.y}" rx="${f2((l.rx ?? 1) + 0.45)}" ry="${f2((l.ry ?? 0.6) + 0.35)}" fill="#ece7dc"/>`
+          : '') +
+        `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}" fill="${l.salt ? SALT_WATER : WATER}" stroke="#25496b" stroke-width="0.08"/>`,
     )
     .join('');
   // reefs and shoals are pale shallow water, trenches dark deep water; currents are map symbols only
