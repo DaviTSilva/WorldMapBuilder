@@ -5,7 +5,7 @@
 //
 // Every feature has a type from FEATURE_TYPES. A type the schema does not know is an error, never
 // silently dropped: that is how "the story names a reef and the map has none" is caught.
-import { frameOf, normalize } from '../core/schema.mjs';
+import { frameOf, normalize, BIOMES } from '../core/schema.mjs';
 
 /** Feature types, the fields each one needs, and what it is for. */
 export const FEATURE_TYPES = {
@@ -25,6 +25,10 @@ export const FEATURE_TYPES = {
   shoal: { needs: ['at'], doc: 'shallow sandbank; size, name' },
   current: { needs: ['path'], doc: 'sea current drawn as flow lines; name, width' },
   trench: { needs: ['path'], doc: 'deep trench drawn as dark water; name, width' },
+  biome: {
+    needs: ['biome', 'at'],
+    doc: 'forces a biome type in an area: farmland, salt_flat...; size',
+  },
 };
 
 /** Sea features carried into world.json `seaFeatures[]` for the sketch, the map and the legend. */
@@ -106,6 +110,10 @@ export function validateTerrain(world) {
     for (const key of ['at', 'from', 'to'])
       if (f[key] !== undefined) where(`${label}.${key}`, f[key]);
     if (f.path !== undefined) path(`${label}.path`, f.path);
+    if (f.type === 'biome' && f.biome && !BIOMES[f.biome])
+      errors.push(
+        `${label}: unknown biome "${f.biome}". Use one of: ${Object.keys(BIOMES).join(', ')}.`,
+      );
     if (f.type === 'delta' && f.river && !riverNames.has(f.river))
       errors.push(`${label}: river "${f.river}" is not in terrain.rivers.`);
     if (f.type === 'reef_belt' && !f.around && !f.path)
