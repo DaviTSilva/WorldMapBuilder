@@ -133,7 +133,10 @@ export const SEA_PATTERNS = [
 ];
 
 /** Arrowheads along a current, every ~5 units, pointing downstream. */
-function currentArrows(path, k) {
+/** Flow-line colour of a current: warm red, cold blue (the atlas convention), or pale. */
+const CURRENT_INK = { warm: '#ffb49a', cold: '#a9dcff' };
+
+function currentArrows(path, k, ink) {
   const total = pathLength(path),
     n = Math.max(1, Math.round(total / 5));
   let out = '';
@@ -146,7 +149,7 @@ function currentArrows(path, k) {
       p[1] - s * Math.sin(a) - side * s * 0.6 * Math.cos(a),
     ];
     const [l, r] = [wing(1), wing(-1)];
-    out += `<polyline points="${f2(l[0])},${f2(l[1])} ${f2(p[0])},${f2(p[1])} ${f2(r[0])},${f2(r[1])}" fill="none" stroke="#eef8fa" stroke-width="${f2(0.13 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    out += `<polyline points="${f2(l[0])},${f2(l[1])} ${f2(p[0])},${f2(p[1])} ${f2(r[0])},${f2(r[1])}" fill="none" stroke="${ink}" stroke-width="${f2(0.13 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   return out;
 }
@@ -168,10 +171,11 @@ export function seaFeatureSymbol(s, k = 1) {
     return `<path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.22" stroke-width="${f2(width * 1.5 * k)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.28" stroke-width="${f2(width * 0.6 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   // a wide current gets two parallel flow lines
   const lines = width >= 1.5 ? [-0.35, 0.35] : [0];
+  const ink = CURRENT_INK[s.temperature] ?? '#eef8fa';
   return lines
     .map(o => {
       const path = o ? offsetPath(s.path, o * width) : s.path;
-      return `<path d="${smoothPathD(path)}" fill="none" stroke="#eef8fa" stroke-opacity="0.85" stroke-width="${f2(0.12 * k)}" stroke-dasharray="${f2(0.9 * k)} ${f2(0.45 * k)}" stroke-linecap="round"/>${currentArrows(path, k)}`;
+      return `<path d="${smoothPathD(path)}" fill="none" stroke="${ink}" stroke-opacity="0.85" stroke-width="${f2(0.12 * k)}" stroke-dasharray="${f2(0.9 * k)} ${f2(0.45 * k)}" stroke-linecap="round"/>${currentArrows(path, k, ink)}`;
     })
     .join('');
 }
