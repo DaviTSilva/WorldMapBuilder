@@ -64,10 +64,13 @@ src/
     story.mjs           .md/.txt/.html/.docx -> text (dependency-free zip reader)
   analysis/             story -> world.json
     analyze.mjs         stage orchestration, resumable, validate/repair loop
-    llm.mjs             provider abstraction (Anthropic, OpenAI-compatible, Ollama, claude CLI, manual)
+    llm.mjs             provider abstraction (Anthropic, OpenAI-compatible, Ollama, claude CLI, manual), text + images
     validate.mjs        geometric + consistency checks, messages written for an LLM to act on
     autofix.mjs         deterministic repairs applied before asking the model
-    prompts/*.md        system, digest, design, world, repair
+    shape.mjs           shape metrics: does world.json look like a place (wmb metrics)
+    base-image.mjs      coastline traced from an image (wmb import-base)
+    critique.mjs        vision critic of the painting + repair from its findings (wmb critique)
+    prompts/*.md        system, digest, design, world, repair, critique, critique-repair
   render/               world.json (+ painting) -> images
     sketch.mjs          sketch + guide
     relief.mjs          height field + hillshade
@@ -78,6 +81,7 @@ src/
     raster.mjs          resvg rasterisation + minimal PNG encoder
   paint/                ComfyUI
     workflows.mjs       draft and refine graphs (API format), built in code
+    regions.mjs         biome-family masks + prompts for regional conditioning
     paint.mjs           queue variants, refine, choose
     comfy.mjs           HTTP client + server lifecycle (keep-alive)
     styles.mjs          styles/styles.json loader
