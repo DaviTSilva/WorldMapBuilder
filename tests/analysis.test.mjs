@@ -78,6 +78,11 @@ test('extractJson tolerates fences, prose and trailing commas', () => {
   assert.throws(() => extractJson('no json here'));
 });
 
+test('extractJson keeps the first object when the model adds a closing brace or a second object', () => {
+  assert.deepEqual(extractJson('{"a": {"b": "x } y"}}}'), { a: { b: 'x } y' } });
+  assert.deepEqual(extractJson('{"a": "q\\"}"} and {"c": 2}'), { a: 'q"}' });
+});
+
 test('analysis runs digest -> design -> world and repairs a broken answer (mock LLM)', async () => {
   const mock = await startMock();
   try {
