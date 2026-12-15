@@ -749,12 +749,45 @@ export function mistSvg(world) {
  * with land. A band of sea colour along the coastline, clipped to the sea, opens them again and gives
  * the open coast the light shallow-water rim of a drawn map.
  */
+/** Distance from the coast (map units) and strength of each echo line, nearest first. */
+export const COAST_RIPPLES = [
+  [0.6, 0.5],
+  [1.1, 0.38],
+  [1.7, 0.27],
+  [2.4, 0.16],
+];
+
+/**
+ * Echoes of the coastline out at sea, the mark of the old engraved map: lines that repeat the coast
+ * at growing distances, each fainter than the last. Each line is a ring cut from a mask: the coast
+ * stroked twice the distance wide, minus the same stroke a line's width narrower. Drawn from the
+ * outermost in, so the nearer rings overwrite the farther ones where islands crowd together.
+ */
+function coastRipples(d, W, H) {
+  const lw = 0.07;
+  const rings = [...COAST_RIPPLES]
+    .reverse()
+    .map(([r, a]) => {
+      const g = Math.round(255 * a);
+      return (
+        `<path d="${d}" stroke="rgb(${g},${g},${g})" stroke-width="${f(2 * r + lw)}"/>` +
+        `<path d="${d}" stroke="#000" stroke-width="${f(2 * r - lw)}"/>`
+      );
+    })
+    .join('');
+  return (
+    `<mask id="ripplemask" maskUnits="userSpaceOnUse" x="0" y="0" width="${f(W)}" height="${f(H)}"><g fill="none" stroke-linejoin="round">${rings}</g></mask>` +
+    `<g id="coast-ripples" clip-path="url(#seaclip)"><rect width="${f(W)}" height="${f(H)}" fill="#24506a" mask="url(#ripplemask)"/></g>`
+  );
+}
+
 function coastWaterSvg(world, land) {
   const { W, H } = frameOf(normalize(world));
   const d = land.polys.map(p => polyD(p)).join('');
   return (
     `<clipPath id="seaclip"><path clip-rule="evenodd" d="M0,0H${f(W)}V${f(H)}H0Z${d}"/></clipPath>` +
-    `<g clip-path="url(#seaclip)" fill="none" stroke-linejoin="round"><path d="${d}" stroke="#3d7590" stroke-width="0.7" stroke-opacity="0.85"/><path d="${d}" stroke="#6aa2b8" stroke-width="0.3" stroke-opacity="0.6"/></g>`
+    `<g clip-path="url(#seaclip)" fill="none" stroke-linejoin="round"><path d="${d}" stroke="#3d7590" stroke-width="0.7" stroke-opacity="0.85"/><path d="${d}" stroke="#6aa2b8" stroke-width="0.3" stroke-opacity="0.6"/></g>` +
+    (world.meta?.ripples === false ? '' : coastRipples(d, W, H))
   );
 }
 
