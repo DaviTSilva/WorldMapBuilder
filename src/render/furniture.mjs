@@ -21,7 +21,7 @@ import {
   SEA_FEATURE_KINDS,
   LANDMARK_KINDS,
 } from './svg.mjs';
-import { mountainSvg } from './symbols.mjs';
+import { mountainSvg, escarpmentSvg } from './symbols.mjs';
 
 const MARGIN = 1.2;
 
@@ -269,6 +269,25 @@ function legendRows(world, { t, hasBorders, symbols = false }) {
         ]);
   }
   if (world.passes.length) rows.push([t('pass'), (x, y) => passSymbol(x, y, 0.7)]);
+  if (symbols && world.mountains.some(m => m.kind === 'escarpment'))
+    rows.push([
+      t('escarpment'),
+      (x, y) =>
+        escarpmentSvg({
+          meta: { seed: 1 },
+          mountains: [
+            {
+              kind: 'escarpment',
+              face: 's',
+              width: 0.6,
+              path: [
+                [+x - 0.8, +y - 0.15],
+                [+x + 0.8, +y - 0.15],
+              ],
+            },
+          ],
+        }).replace(' clip-path="url(#landclip)"', ''),
+    ]);
   if (world.volcanoes.length)
     rows.push([
       t('volcano'),

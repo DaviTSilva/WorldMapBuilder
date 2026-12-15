@@ -11,6 +11,8 @@ import {
   riverMouths,
   lakeShape,
   lakeSvg,
+  escarpmentSvg,
+  facing,
 } from '../src/render/symbols.mjs';
 import { distToPolyline } from '../src/core/geometry.mjs';
 import { guideSvg, sketchSvg, buildLand } from '../src/render/sketch.mjs';
@@ -278,4 +280,45 @@ test('snow stays inside the peak, shaded on the dark face, and its depth varies'
     svgs.every(s => lowest(s) < 5 - 2 * 0.5),
     'snow stays on the upper half',
   );
+});
+
+test('an escarpment is a cliff line with hachures toward its face, and no peaks', () => {
+  const esc = {
+    meta: { seed: 2 },
+    mountains: [
+      {
+        kind: 'escarpment',
+        face: 's',
+        width: 1,
+        path: [
+          [10, 20],
+          [20, 20],
+          [30, 20],
+        ],
+      },
+    ],
+  };
+  assert.equal(mountainGlyphs(esc).length, 0, 'no peaks along a cliff');
+  const svg = escarpmentSvg(esc);
+  assert.match(svg, /<g id="escarpments"/);
+  // every hachure tip lies below the edge (south, +y)
+  const ticks = svg.match(/<path d="(M[^"]+)" fill="#5a4530"/)[1];
+  const ys = [...ticks.matchAll(/L([\d.]+),([\d.]+) L/g)].map(m => +m[2]);
+  assert.ok(ys.length > 20 && ys.every(y => y > 20.1), 'tips hang toward the face');
+  assert.equal(
+    escarpmentSvg({
+      mountains: [
+        {
+          kind: 'old',
+          path: [
+            [0, 0],
+            [5, 0],
+          ],
+        },
+      ],
+    }),
+    '',
+  );
+  assert.deepEqual(facing('e'), [1, 0]);
+  assert.ok(Math.abs(facing('nw')[0] + Math.SQRT1_2) < 1e-9 && facing('nw')[1] < 0);
 });

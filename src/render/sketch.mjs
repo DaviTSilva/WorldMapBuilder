@@ -70,6 +70,7 @@ function peaksOf(w) {
   const random = rng(seedOf(w) + 17);
   const peaks = [];
   for (const range of w.mountains) {
+    if (range.kind === 'escarpment') continue; // a cliff, not peaks
     const width = range.width ?? 1.5,
       old = range.kind === 'old';
     const step = Math.max(0.8, width * 0.7);
@@ -206,7 +207,7 @@ export function sketchSvg(world, { symbols = false } = {}) {
   const ranges = w.mountains
     .map(
       m =>
-        `<path d="${smoothPathD(m.path)}" fill="none" stroke="${m.kind === 'old' ? '#8f8460' : '#7d6a4a'}" stroke-width="${(m.width ?? 1.5) * 1.5}" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>`,
+        `<path d="${smoothPathD(m.path)}" fill="none" stroke="${m.kind === 'old' || m.kind === 'escarpment' ? '#8f8460' : '#7d6a4a'}" stroke-width="${(m.width ?? 1.5) * (m.kind === 'escarpment' ? 0.8 : 1.5)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>`,
     )
     .join('');
   // biome edges are domain-warped so straight or rectangular outlines never reach the painter
