@@ -21,6 +21,8 @@
 //                and wetland along the low course of major rivers; `biome` features of the plan force
 //                a type in an area: a disc (`at`, `size`), a polygon, or a band along a coast
 //                (`coast` path, `width`), for farmland around a capital, salt flats, badlands...
+//   names        a region named for what grows there ("Grey Woods", "The Marsh") gets that biome
+//                around its name: the story wins over the climate model
 //   rivers       gallery forest: wherever it is warm and wet enough for trees, a band of forest follows
 //                every river and stream, so in a savanna the forest traces the drainage network
 //
@@ -29,6 +31,7 @@
 import { components, marchingSquares, chaikin, simplifyRing } from '../core/contour.mjs';
 import { polyArea, dist, distToPolyline, pointInPoly } from '../core/geometry.mjs';
 import { fbm } from './height.mjs';
+import { impliedBiomes } from '../core/biome-names.mjs';
 
 /** Latitude belts of rainfall (Hadley, Ferrel and polar cells), linearly interpolated. */
 const RAIN_BELT = [
@@ -330,11 +333,12 @@ const TYPES = [
  * @param {object} field   height field (after deltas)
  * @param {object} plan    terrain plan
  * @param {object} F       frame
- * @param {{ seed: number, rivers?: object[], climate?: object }} options
- *   rivers: generated rivers and streams (gallery forest, wetlands); climate: climateField() result
+ * @param {{ seed: number, rivers?: object[], climate?: object, named?: object[] }} options
+ *   rivers: generated rivers and streams (gallery forest, wetlands); climate: climateField() result;
+ *   named: the world's regions, each given the biome its name implies (see namedBiomes)
  * @returns {{ type: string, polygon: number[][] }[]}
  */
-export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
+export function generateBiomes(field, plan, F, { seed, rivers = [], climate, named = [] }) {
   const { w, h, land, elev, cell, point } = field;
   const { temp, rain, lat, inland } = climate ?? climateField(field, plan, F, seed);
   const jitter = fbm(seed + 6000, { octaves: 4, scale: 6 }); // edges are transitions, not lines
@@ -375,6 +379,10 @@ export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
       if (inside(point(i))) cls[i] = TYPES.indexOf(f.biome);
     }
   }
+  for (const f of namedBiomes(named, { w, h, cell }, cls, temp)) {
+    const inside = biomeArea(f, seed);
+    for (let i = 0; i < w * h; i++) if (land[i] > 0 && inside(point(i))) cls[i] = f.type;
+  }
 
   const thin = Math.max(1, Math.round(0.8 / cell)); // strips under ~0.8 units across read as lines
   const clean = majority(majority(majority(dethin(cls, w, h, thin), w, h), w, h), w, h);
@@ -399,6 +407,40 @@ export function generateBiomes(field, plan, F, { seed, rivers = [], climate }) {
   }
   // big patches first, so small ones (an oasis, a city's farmland) are painted on top of them
   return out.sort((a, b) => polyArea(b.polygon) - polyArea(a.polygon));
+}
+
+/**
+ * The story names the land; the climate model does not read the story. A region whose name says what
+ * grows there ("Grey Woods", "The Marsh", "Red Sands") gets that biome around its name, when the
+ * climate gave something else under at least two of three points along it (the composition QA's
+ * test). Forests take the kind the temperature grows (the gallery-forest thresholds); the disc is
+ * about as wide as the name.
+ * @returns {{ type: number, at: number[], size: number }[]} class index, centre and radius
+ */
+export function namedBiomes(regions, grid, cls, temp) {
+  const { w, h, cell } = grid;
+  const index = ([x, y]) => {
+    const gx = Math.floor(x / cell),
+      gy = Math.floor(y / cell);
+    return gx < 0 || gy < 0 || gx >= w || gy >= h ? -1 : gy * w + gx;
+  };
+  const out = [];
+  for (const r of regions) {
+    const wanted = r.name && impliedBiomes(r.name);
+    if (!wanted || !Number.isFinite(r.x) || !Number.isFinite(r.y)) continue;
+    const size = Math.min(6, Math.max(3.5, String(r.name).length * 0.45));
+    const samples = [-0.7, 0, 0.7].map(f => index([r.x + f * size, r.y]));
+    const agree = samples.filter(i => i >= 0 && wanted.includes(TYPES[cls[i]])).length;
+    if (agree >= 2) continue;
+    const at = index([r.x, r.y]);
+    let type = wanted[0];
+    if (type.endsWith('_forest') && at >= 0)
+      type =
+        temp[at] >= 18 ? 'tropical_forest' : temp[at] >= 4 ? 'temperate_forest' : 'boreal_forest';
+    if (!wanted.includes(type)) type = wanted[0];
+    out.push({ type: TYPES.indexOf(type), at: [r.x, r.y], size });
+  }
+  return out;
 }
 
 /**
