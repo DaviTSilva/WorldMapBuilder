@@ -744,7 +744,12 @@ export function seaLineLabel(placeOnPath, feature, theme) {
 
 // ---- point labels: lakes, seas, regions -----------------------------------------------------------
 
-export function lakeLabel(layout, lake, theme) {
+export function lakeLabel(
+  layout,
+  lake,
+  theme,
+  { kind = 'lake', fill = theme.river, halo = 'rgba(255,255,255,0.7)' } = {},
+) {
   const size = 0.7,
     width = textWidth(lake.name, size, 0, 0.5),
     rx = lake.rx ?? 1,
@@ -759,12 +764,12 @@ export function lakeLabel(layout, lake, theme) {
   const boxOf = o => ({ x0: o[3], y0: o[2] - 0.7, x1: o[3] + width, y1: o[2] + 0.3 });
   const free = options.find(o => layout.isFree(boxOf(o)));
   const usable = free ?? options.find(o => layout.inside(boxOf(o)) && !layout.hardHit(boxOf(o)));
-  if (!usable) return layout.omit(lake.name, 'lake');
+  if (!usable) return layout.omit(lake.name, kind);
   layout.count(!!free, lake.name);
   const [anchor, x, y] = usable;
   layout.reserve(boxOf(usable), true);
-  layout.note(lake.name, 'lake', [boxOf(usable)]);
-  return `<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, { fill: theme.river, halo: 'rgba(255,255,255,0.7)', italic: true })}>${esc(lake.name)}</text>`;
+  layout.note(lake.name, kind, [boxOf(usable)]);
+  return `<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, { fill, halo, italic: true })}>${esc(lake.name)}</text>`;
 }
 
 const SEA_TYPE = { large: [2.0, 0.25], medium: [1.45, 0.22], small: [1.05, 0.18] }; // [size, letter-spacing]

@@ -248,6 +248,9 @@ export function validateWorld(world) {
     if (atSea && !['battle', 'port', 'other'].includes(l.kind))
       warn(`landmark "${l.name}" at (${l.x},${l.y}) is in the sea.`);
   }
+  for (const h of w.hills)
+    if (!T.inLand([h.x, h.y]))
+      warn(`hill "${h.name || '(unnamed)'}" at (${h.x},${h.y}) is in the sea: it is not drawn.`);
   // a volcano drawn on a town or a landmark reads as one place with two symbols
   for (const v of w.volcanoes) {
     const place = [...w.cities, ...w.landmarks].find(
