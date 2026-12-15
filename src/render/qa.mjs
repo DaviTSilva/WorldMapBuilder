@@ -9,6 +9,7 @@
 //   duplicates    the same name written twice
 //   underFurniture a label under the legend, compass or title
 //   overlapping   a label on top of another label
+//   omitted       a name left out because it could only be written over other text or a symbol
 //   crossed       a border, current or route through a nation, sea or region name
 //   routeEnds     a route that stops short of (or overshoots) the place it links: > 0.3 units
 //   regionBiome   a region name outside the biome its name implies ("... Forest" over desert)
@@ -27,6 +28,7 @@ export const QA_CHECKS = {
   duplicates: 'names written twice',
   underFurniture: 'labels under the legend, compass or title',
   overlapping: 'labels on top of another label',
+  omitted: 'names left out (no spot clear of other text)',
   crossed: 'lines through a nation, sea or region name',
   routeEnds: 'route ends more than 0.3 u from a place',
   regionBiome: 'region names outside their biome',
@@ -144,6 +146,9 @@ export function compositionQA(world, stats, { grid, vectorWater = false } = {}) 
     for (let j = i + 1; j < labels.length; j++)
       if (labels[i].boxes.some(a => labels[j].boxes.some(b => overlaps(a, b, 0.1))))
         add('overlapping', `"${labels[i].text}" and "${labels[j].text}" overlap`);
+
+  for (const o of stats.omitted ?? [])
+    add('omitted', `${o.kind} "${o.text}" left out: no spot clear of other text and symbols`);
 
   // lines through area names
   const lines = [
