@@ -269,3 +269,14 @@ test('a scale bar shows a round length, and only when the map width is known', (
   assert.ok(Math.abs(bar.w - (1000 / 110 + 2.4)) < 1e-9);
   assert.match(scaleBar(800, 100).draw(0, 0), />100 km</);
 });
+
+test('two level names end to end count as one line; stacked or rotated names do not', () => {
+  const layout = new LabelLayout(100, 56.25);
+  layout.note('The Marsh', 'region', [{ x0: 40, y0: 30, x1: 48, y1: 31.2 }]);
+  assert.equal(layout.inLine([{ x0: 48.6, y0: 30.1, x1: 60, y1: 31.1 }]), 1, 'end to end');
+  assert.equal(layout.inLine([{ x0: 52, y0: 30.1, x1: 60, y1: 31.1 }]), 0, 'a clear gap');
+  assert.equal(layout.inLine([{ x0: 40, y0: 32, x1: 48, y1: 33.2 }]), 0, 'one under the other');
+  // a rotated name is a column of small boxes
+  const column = [0, 1, 2, 3].map(k => ({ x0: 48.5, y0: 28 + k, x1: 49.5, y1: 29 + k }));
+  assert.equal(layout.inLine(column), 0);
+});
