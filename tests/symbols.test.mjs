@@ -237,3 +237,13 @@ test('symbols vary: several mountain silhouettes, tree builds, mixed stands', ()
     'a few conifers in the broadleaf forest',
   );
 });
+
+test('landmark icons are distinct and thematic (pickaxes for a mine, swords for a battle)', async () => {
+  const { landmarkSymbol, LANDMARK_KINDS } = await import('../src/render/svg.mjs');
+  const icons = LANDMARK_KINDS.map(k => landmarkSymbol(k, 0, 0));
+  assert.equal(new Set(icons).size, LANDMARK_KINDS.length, 'one icon per kind');
+  assert.notEqual(landmarkSymbol('mine', 0, 0), landmarkSymbol('battle', 0, 0));
+  assert.match(landmarkSymbol('mine', 0, 0), /#6b4a2b/, 'wooden pick handles');
+  assert.match(landmarkSymbol('battle', 0, 0), /#8e2016/, 'red sword hilts');
+  assert.match(landmarkSymbol('mine', 5, 5), /stroke="#fff"/, 'white outline under the icon');
+});
