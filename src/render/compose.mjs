@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { frameOf, normalize } from '../core/schema.mjs';
-import { deriveBorders, polyD, bounds } from '../core/geometry.mjs';
+import { deriveBorders, polyD, bounds, pointInPoly, distToPolyline } from '../core/geometry.mjs';
 import { makeLandTest } from '../analysis/validate.mjs';
 import { resolveStyle } from '../paint/styles.mjs';
 import { buildLand, landClipInner } from './sketch.mjs';
@@ -162,7 +162,10 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     if (firstTime(m.name)) geography.push(mountainLabel(onPath, m, theme));
   for (const r of w.rivers) if (firstTime(r.name)) geography.push(riverLabel(onPath, r, theme));
   for (const l of w.lakes) if (l.name) geography.push(lakeLabel(layout, l, theme));
-  for (const s of w.seas) geography.push(seaLabel(layout, s, theme, landTest));
+  // a sea label that repeats the name of a reef or shoal gives way to the name beside the shoal itself
+  const shoalNames = new Set(w.seaFeatures.filter(s => !s.path).map(s => nameKey(s.name)));
+  for (const s of w.seas)
+    if (!shoalNames.has(nameKey(s.name))) geography.push(seaLabel(layout, s, theme, landTest));
   for (const r of w.routes)
     if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   for (const s of w.seaFeatures) {
@@ -218,6 +221,15 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     geography.push(
       regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
     );
+  // a named island no nation covers (an uninhabited island, a map without states) is named like a
+  // region, unless a region, sea or place already carries that name
+  for (const land of w.land) {
+    if (!land.name || land.polygon?.length < 3) continue;
+    const at = interiorPoint(land.polygon);
+    if (w.nations.some(n => n.polygon?.length >= 3 && pointInPoly(at, n.polygon))) continue;
+    if (firstTime(land.name))
+      geography.push(regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme));
+  }
   // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
   if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
@@ -374,4 +386,19 @@ export function compose(project, { pngWidth = 3840, embed = true, styleId } = {}
   const qa = compositionQA(world, stats, { grid, vectorWater: true });
   writeFileSync(files.qaFile, JSON.stringify(qa, null, 2) + '\n');
   return { ...files, art: artPath, stats, qa };
+}
+
+/** The point of a polygon farthest from its outline, on a coarse grid: where its name reads best. */
+function interiorPoint(polygon) {
+  const b = bounds(polygon),
+    step = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 24;
+  let best = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2],
+    bestDist = -1;
+  for (let y = b.y0 + step / 2; y < b.y1; y += step)
+    for (let x = b.x0 + step / 2; x < b.x1; x += step) {
+      if (!pointInPoly([x, y], polygon)) continue;
+      const d = distToPolyline([x, y], polygon, true);
+      if (d > bestDist) [best, bestDist] = [[x, y], d];
+    }
+  return best;
 }

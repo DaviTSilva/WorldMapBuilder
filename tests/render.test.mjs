@@ -80,3 +80,29 @@ test('the frame is a graduated border inside the label margin', () => {
   assert.match(svg, /stroke-dasharray="2 2"/, 'alternating segments');
   for (const m of svg.matchAll(/x="([\d.]+)"/g)) assert.ok(+m[1] < 0.4, 'within the 0.4 margin');
 });
+
+test('a map without nations names its islands; a sea label gives way to a shoal of the same name', () => {
+  const world = exampleWorld();
+  world.nations = [];
+  for (const c of world.cities) delete c.nation;
+  const sea = world.seas[1];
+  world.seaFeatures = [
+    {
+      type: 'shoal',
+      name: sea.name,
+      polygons: [
+        [
+          [sea.x - 1, sea.y - 0.6],
+          [sea.x + 1, sea.y - 0.6],
+          [sea.x + 1, sea.y + 0.6],
+          [sea.x - 1, sea.y + 0.6],
+        ],
+      ],
+    },
+  ];
+  const count = w => composeMap(w, { artHref: null }).svg.split(`>${sea.name}<`).length - 1;
+  const { svg } = composeMap(world, { artHref: null });
+  for (const land of world.land) assert.ok(svg.includes(`>${land.name}<`), land.name);
+  // the name is drawn exactly as often as when the shoal alone carries it (halo passes included)
+  assert.equal(count(world), count({ ...world, seas: world.seas.filter(s => s !== sea) }));
+});
