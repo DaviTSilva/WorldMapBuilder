@@ -249,9 +249,29 @@ ${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
 ${titleSvg}
-<rect x="0.15" y="0.15" width="${W - 0.3}" height="${f2(H - 0.3)}" fill="none" stroke="${theme.panel}" stroke-opacity="0.55" stroke-width="0.12"/>
+${neatline(W, H, theme)}
 </svg>`;
   return { svg, stats: layout.stats };
+}
+
+/**
+ * The map's frame, as on an engraved map: a heavy outer rule, a band of alternating dark and light
+ * segments (the graduated border of old charts) and a fine inner rule. It stays inside the 0.4-unit
+ * margin labels keep from the edge.
+ */
+export function neatline(W, H, theme) {
+  const ink = theme.ink ?? '#2b2418',
+    paper = theme.paper ?? '#efe6cf';
+  const rect = (inset, attrs) =>
+    `<rect x="${f2(inset)}" y="${f2(inset)}" width="${f2(W - 2 * inset)}" height="${f2(H - 2 * inset)}" fill="none" ${attrs}/>`;
+  return (
+    `<g id="neatline">` +
+    rect(0.23, `stroke="${paper}" stroke-width="0.18"`) +
+    rect(0.23, `stroke="${ink}" stroke-width="0.18" stroke-dasharray="2 2"`) +
+    rect(0.08, `stroke="${ink}" stroke-width="0.14"`) +
+    rect(0.35, `stroke="${ink}" stroke-width="0.04"`) +
+    `</g>`
+  );
 }
 
 /** Territory fills and hatches stop at lake shores: a mask with the lakes cut out. */
