@@ -8,6 +8,8 @@ import {
   mapSymbolsLayer,
   groundMarksSvg,
   riverMouths,
+  lakeShape,
+  lakeSvg,
 } from '../src/render/symbols.mjs';
 import { guideSvg, sketchSvg, buildLand } from '../src/render/sketch.mjs';
 
@@ -182,4 +184,16 @@ test('names keep their halo without washing out rivers: halos first, rivers agai
   assert.ok(halos > 0 && halos < rivers && rivers < letters);
   const lettersPart = svg.slice(letters, svg.indexOf('</g>', svg.indexOf('id="cities"')));
   assert.doesNotMatch(lettersPart, /paint-order="stroke"/, 'letters carry no halo of their own');
+});
+
+test('lakes have an irregular shore, shallows, water lines; a salt lake sits in a crust', () => {
+  const lake = { name: 'L', x: 50, y: 30, rx: 2, ry: 1.2 };
+  const shore = lakeShape(lake);
+  const radii = shore.map(([x, y]) => Math.hypot((x - 50) / 2, (y - 30) / 1.2));
+  assert.ok(Math.max(...radii) - Math.min(...radii) > 0.15, 'not an ellipse');
+  assert.deepEqual(lakeShape(lake), shore, 'the same lake always has the same shore');
+  const svg = lakeSvg(lake);
+  assert.doesNotMatch(svg, /<ellipse/);
+  assert.match(svg, /stroke-dasharray/, 'water lines along the shore');
+  assert.match(lakeSvg({ ...lake, salt: true }), /#efe9da/, 'salt crust');
 });

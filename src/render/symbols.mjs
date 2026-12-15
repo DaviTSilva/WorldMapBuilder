@@ -387,17 +387,76 @@ const WATER_EDGE = '#2c5d86',
   WATER_FILL = '#4a8ac0';
 
 /** Rivers as crisp double strokes (dark bank, water), widest for major rivers, thin for streams. */
+/**
+ * A lake's shoreline: the lake's ellipse with a wandering, irregular edge (low harmonics, so it
+ * has bays and points rather than a ragged rim), always the same for the same lake.
+ * @returns {number[][]} closed outline (first point not repeated)
+ */
+export function lakeShape(lake, grow = 1, salt = 0) {
+  const rx = (lake.rx ?? 1) * grow,
+    ry = (lake.ry ?? 0.6) * grow;
+  const random = rng(Math.round(lake.x * 977 + lake.y * 131) + 17 + salt);
+  const waves = [2, 3, 5, 7, 11, 13, 17].map((k, i) => ({
+    k,
+    a: [0.13, 0.1, 0.06, 0.04, 0.025, 0.018, 0.01][i] * (0.6 + random() * 0.8),
+    p: random() * Math.PI * 2,
+  }));
+  const n = 120;
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i / n) * Math.PI * 2;
+    const r = 1 + waves.reduce((sum, w) => sum + w.a * Math.sin(w.k * t + w.p), 0);
+    return [lake.x + Math.cos(t) * rx * r, lake.y + Math.sin(t) * ry * r];
+  });
+}
+
+const closedD = pts => `M${pts.map(p => `${f(p[0])},${f(p[1])}`).join('L')}Z`;
+
+/**
+ * A lake as a drawn map lake: an irregular shore, pale shallows along it and deeper water inside, an
+ * ink shoreline and two broken water lines following the shore. A salt lake sits in a pale crust.
+ */
+/** Salt crust stipple: fine dots between the shore and the crust's edge. */
+function saltStipple(lake) {
+  const random = rng(Math.round(lake.x * 31 + lake.y * 7) + 5);
+  const crust = lakeShape(lake, 1.4, 99),
+    shore = lakeShape(lake);
+  let d = '';
+  for (let i = 0; i < 140; i++) {
+    const t = Math.floor(random() * crust.length),
+      k = random();
+    const p = [
+      shore[t][0] + (crust[t][0] - shore[t][0]) * k,
+      shore[t][1] + (crust[t][1] - shore[t][1]) * k,
+    ];
+    d += `M${f(p[0])},${f(p[1])}h0.01`;
+  }
+  return `<path d="${d}" stroke="#a89a7a" stroke-width="0.07" stroke-linecap="round" opacity="0.6"/>`;
+}
+
+export function lakeSvg(lake) {
+  const shore = lakeShape(lake);
+  const ring = k => closedD(lakeShape(lake, k));
+  const deep = lake.salt ? '#6fb0b8' : '#3f7fae',
+    shallow = lake.salt ? '#a9d6d4' : '#7fb6d2';
+  return (
+    (lake.salt
+      ? `<path d="${closedD(lakeShape(lake, 1.4, 99))}" fill="#efe9da" fill-opacity="0.8" stroke="#9c8f72" stroke-width="0.05" stroke-dasharray="0.12 0.1"/>` +
+        saltStipple(lake)
+      : '') +
+    `<path d="${closedD(shore)}" fill="${shallow}"/>` +
+    `<path d="${ring(0.72)}" fill="${deep}" opacity="0.85"/>` +
+    `<g fill="none" stroke="${WATER_EDGE}" stroke-linecap="round" stroke-opacity="0.45" stroke-width="0.045">` +
+    `<path d="${ring(0.84)}" stroke-dasharray="0.9 0.35 0.3 0.35"/><path d="${ring(0.62)}" stroke-dasharray="0.5 0.6"/></g>` +
+    `<path d="${closedD(shore)}" fill="none" stroke="${WATER_EDGE}" stroke-width="0.09" stroke-linejoin="round"/>`
+  );
+}
+
 export function riversSvg(world) {
   const w = normalize(world);
   const width = r => (r.major ? 0.34 : r.stream ? 0.09 : 0.2);
   const d = r => smoothPathD(r.path);
   const rivers = w.rivers.filter(r => Array.isArray(r.path) && r.path.length >= 2);
-  const lakes = w.lakes
-    .map(
-      l =>
-        `<ellipse cx="${f(l.x)}" cy="${f(l.y)}" rx="${f(l.rx ?? 1)}" ry="${f(l.ry ?? 0.6)}" fill="${l.salt ? '#5aa1b0' : WATER_FILL}" stroke="${WATER_EDGE}" stroke-width="0.09"/>`,
-    )
-    .join('');
+  const lakes = w.lakes.map(l => lakeSvg(l)).join('');
   return (
     `<g fill="none" stroke-linecap="round" stroke-linejoin="round">` +
     rivers
