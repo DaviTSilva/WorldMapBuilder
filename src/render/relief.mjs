@@ -46,7 +46,8 @@ export function heightField(world) {
     return {
       path: m.path,
       sigma,
-      amplitude: m.kind === 'old' ? 0.45 : 1, // old, eroded ranges are lower
+      // old, eroded ranges are lower; an escarpment is a step more than a ridge
+      amplitude: m.kind === 'old' ? 0.45 : m.kind === 'escarpment' ? 0.35 : 1,
       x0: Math.min(...xs) - 3 * sigma,
       x1: Math.max(...xs) + 3 * sigma,
       y0: Math.min(...ys) - 3 * sigma,
@@ -61,7 +62,7 @@ export function heightField(world) {
       let h =
         0.18 * noise(x * 0.35, y * 0.35) +
         0.1 * noise(x * 0.9, y * 0.9) +
-        0.05 * noise(x * 2.2, y * 2.2);
+        0.02 * noise(x * 2.2, y * 2.2);
       for (const r of ranges) {
         if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
         const d = distToPolyline([x, y], r.path);
@@ -69,7 +70,9 @@ export function heightField(world) {
           h +=
             r.amplitude *
             Math.exp(-((d / r.sigma) ** 2)) *
-            (0.75 + 0.5 * noise(x * 1.7 + 40, y * 1.7));
+            // broad modulation only: fine bumps on a ridge are hill-shaded into a cobblestone
+            // pattern that the painter copies (the map symbols draw the peaks themselves)
+            (0.85 + 0.3 * noise(x * 0.6 + 40, y * 0.6));
       }
       for (const hill of w.hills) {
         const dx = (x - hill.x) / (hill.rx || 2),
@@ -93,7 +96,7 @@ export function applyHillshade(
   rgba,
   mask,
   { H, PW, PH },
-  { strength = 1.0, exaggeration = 26 } = {},
+  { strength = 1.0, exaggeration = 18 } = {},
 ) {
   const lightX = -0.7071,
     lightY = -0.7071;
@@ -131,7 +134,7 @@ export function depthPixels(world, field, mask) {
         y = Math.floor(i / PW) / k;
       const h = Math.max(0, H[i]);
       const mountain = Math.min(1, Math.max(0, (h - 0.35) / 0.5)); // 0 on plains, 1 on crests
-      const relief = 0.75 + 0.25 * (0.6 * noise(x * 0.8, y * 0.8) + 0.4 * noise(x * 1.9, y * 1.9));
+      const relief = 0.8 + 0.2 * noise(x * 0.8, y * 0.8);
       v = 0.18 + 0.68 * Math.min(1, h / 1.25) * (1 - mountain + mountain * relief);
     }
     const g = Math.round(Math.max(0, Math.min(1, v)) * 255);

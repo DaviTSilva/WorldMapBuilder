@@ -1,0 +1,668 @@
+[
+  {
+    "name": "Silver",
+    "count": 182,
+    "near": 22,
+    "placeLike": false
+  },
+  {
+    "name": "Jim",
+    "count": 65,
+    "near": 6,
+    "placeLike": false
+  },
+  {
+    "name": "Livesey",
+    "count": 55,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "HISPANIOLA",
+    "count": 48,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Flint",
+    "count": 44,
+    "near": 8,
+    "placeLike": false
+  },
+  {
+    "name": "Hands",
+    "count": 34,
+    "near": 4,
+    "placeLike": false
+  },
+  {
+    "name": "John",
+    "count": 34,
+    "near": 2,
+    "placeLike": false
+  },
+  {
+    "name": "Ben Gunn",
+    "count": 33,
+    "near": 4,
+    "placeLike": false
+  },
+  {
+    "name": "Hawkins",
+    "count": 33,
+    "near": 2,
+    "placeLike": false
+  },
+  {
+    "name": "Gray",
+    "count": 31,
+    "near": 3,
+    "placeLike": false
+  },
+  {
+    "name": "Long John",
+    "count": 31,
+    "near": 7,
+    "placeLike": false
+  },
+  {
+    "name": "Trelawney",
+    "count": 29,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Captain Smollett",
+    "count": 28,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Dick",
+    "count": 27,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Spy-glass",
+    "count": 23,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Hunter",
+    "count": 22,
+    "near": 3,
+    "placeLike": false
+  },
+  {
+    "name": "Morgan",
+    "count": 22,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Pew",
+    "count": 19,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Bill",
+    "count": 18,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Bristol",
+    "count": 16,
+    "near": 10,
+    "placeLike": true
+  },
+  {
+    "name": "Doctor",
+    "count": 16,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Joyce",
+    "count": 15,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Redruth",
+    "count": 15,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "George",
+    "count": 14,
+    "near": 2,
+    "placeLike": false
+  },
+  {
+    "name": "Merry",
+    "count": 14,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Tom",
+    "count": 14,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Admiral Benbow",
+    "count": 13,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Black Dog",
+    "count": 13,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Dance",
+    "count": 13,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Bible",
+    "count": 11,
+    "near": 6,
+    "placeLike": true
+  },
+  {
+    "name": "England",
+    "count": 11,
+    "near": 5,
+    "placeLike": true
+  },
+  {
+    "name": "Israel",
+    "count": 11,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Pieces",
+    "count": 11,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Treasure Island",
+    "count": 11,
+    "near": 7,
+    "placeLike": true
+  },
+  {
+    "name": "Ben",
+    "count": 10,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Jim Hawkins",
+    "count": 10,
+    "near": 3,
+    "placeLike": true
+  },
+  {
+    "name": "John Silver",
+    "count": 10,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "North Inlet",
+    "count": 10,
+    "near": 7,
+    "placeLike": true
+  },
+  {
+    "name": "Skeleton Island",
+    "count": 10,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Arrow",
+    "count": 9,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Cap’n Smollett",
+    "count": 9,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Cap’n",
+    "count": 8,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Captain Flint",
+    "count": 8,
+    "near": 3,
+    "placeLike": true
+  },
+  {
+    "name": "Israel Hands",
+    "count": 8,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Blandly",
+    "count": 7,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Dog",
+    "count": 7,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "O’Brien",
+    "count": 7,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Anderson",
+    "count": 6,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Barbecue",
+    "count": 6,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Billy",
+    "count": 6,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Billy Bones",
+    "count": 6,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "George Merry",
+    "count": 6,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "God",
+    "count": 6,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Gunn",
+    "count": 6,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Smollett",
+    "count": 6,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Black",
+    "count": 5,
+    "near": 1,
+    "placeLike": false
+  },
+  {
+    "name": "Cap’n Silver",
+    "count": 5,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Captain",
+    "count": 5,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Long John Silver",
+    "count": 5,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Admiral",
+    "count": 4,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Alan",
+    "count": 4,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Benbow",
+    "count": 4,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Christian",
+    "count": 4,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Doctor Livesey",
+    "count": 4,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Dogger",
+    "count": 4,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "London",
+    "count": 4,
+    "near": 4,
+    "placeLike": true
+  },
+  {
+    "name": "Long",
+    "count": 4,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Tom Morgan",
+    "count": 4,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Tom Redruth",
+    "count": 4,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Woods",
+    "count": 4,
+    "near": 0,
+    "placeLike": true
+  },
+  {
+    "name": "Cape",
+    "count": 3,
+    "near": 3,
+    "placeLike": true
+  },
+  {
+    "name": "Davy Jones",
+    "count": 3,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Execution Dock",
+    "count": 3,
+    "near": 3,
+    "placeLike": true
+  },
+  {
+    "name": "French",
+    "count": 3,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Haulbowline Head",
+    "count": 3,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Heard",
+    "count": 3,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Jack",
+    "count": 3,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Job Anderson",
+    "count": 3,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Kitt Hole",
+    "count": 3,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Mizzenmast Hill",
+    "count": 3,
+    "near": 0,
+    "placeLike": true
+  },
+  {
+    "name": "Mother",
+    "count": 3,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Providence",
+    "count": 3,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Savannah",
+    "count": 3,
+    "near": 3,
+    "placeLike": true
+  },
+  {
+    "name": "Spanish",
+    "count": 3,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Began",
+    "count": 2,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Benjamin Gunn",
+    "count": 2,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "British",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Cap’n Flint",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Cap’n Hawkins",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Cap’n Trelawney",
+    "count": 2,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Captain Kidd",
+    "count": 2,
+    "near": 2,
+    "placeLike": true
+  },
+  {
+    "name": "Darby",
+    "count": 2,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Dirk",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Four",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Harry",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Indies",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Island",
+    "count": 2,
+    "near": 0,
+    "placeLike": true
+  },
+  {
+    "name": "Jolly Roger",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Last",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Majesty",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Maker",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Malabar",
+    "count": 2,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Master",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Master Pew",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Royal George",
+    "count": 2,
+    "near": 1,
+    "placeLike": true
+  },
+  {
+    "name": "Sea Adventure",
+    "count": 2,
+    "near": 0,
+    "placeLike": true
+  },
+  {
+    "name": "Shore Adventure",
+    "count": 2,
+    "near": 0,
+    "placeLike": true
+  },
+  {
+    "name": "Squire Trelawney",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Stockade",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Union Jack",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  },
+  {
+    "name": "Viceroy",
+    "count": 2,
+    "near": 0,
+    "placeLike": false
+  }
+]

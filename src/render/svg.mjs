@@ -58,44 +58,155 @@ export const volcanoSymbol = (x, y, k = 1) =>
 
 const INK = '#1d1a16';
 
-/** A small, distinct glyph per landmark kind (about one map unit across), centred on x, y. */
+/**
+ * Landmark icons in the manner of illustrated fantasy maps: a pickaxe striking an ore rock for a mine, crossed
+ * swords for a battle, broken columns for a ruin, a pillared temple, a castle, a cave mouth in a rock,
+ * a palm over a pool... Each is a list of parts in a unit box (about one map unit across, centred on
+ * 0,0): `d` a path, `fill` and/or `stroke` colours, `w` a stroke width. A white outline is drawn
+ * under every part first, so an icon reads on any ground.
+ */
+const BLOOD = '#8e2016',
+  ROCK = '#8a7356',
+  WATER_ICON = '#4a8ac0',
+  PALM = '#3f6d35';
+const P = p => `${f2(p[0])},${f2(p[1])}`;
+// a mine: one pickaxe striking a rock, chips flying. The pick's iron head is a curved bar across the
+// top of the handle, a long point bending down onto the rock and a shorter one behind, held by a
+// dark collar; the rock is a faceted lump with a lit face.
+const MINE = (() => {
+  const foot = [-0.46, 0.4],
+    top = [-0.06, -0.14];
+  const len = Math.hypot(top[0] - foot[0], top[1] - foot[1]);
+  const u = [(top[0] - foot[0]) / len, (top[1] - foot[1]) / len],
+    n = [-u[1], u[0]];
+  // s across the handle (+ toward the rock), t along it (+ beyond its top)
+  const at = (s, t) => [top[0] + n[0] * s + u[0] * t, top[1] + n[1] * s + u[1] * t];
+  const head = [
+    `M${P(at(-0.24, -0.07))}`,
+    `Q${P(at(-0.13, 0.1))} ${P(at(0, 0.1))}`,
+    `Q${P(at(0.24, 0.08))} ${P(at(0.38, -0.12))}`,
+    `Q${P(at(0.17, 0.02))} ${P(at(0, 0.03))}`,
+    `Q${P(at(-0.1, 0.03))} ${P(at(-0.24, -0.07))} Z`,
+  ].join(' ');
+  const collar = [at(-0.06, -0.06), at(0.06, -0.06), at(0.06, 0.05), at(-0.06, 0.05)];
+  return [
+    { d: 'M0.06,0.44 L0.12,0.2 L0.24,0.06 L0.35,0.1 L0.43,0.21 L0.5,0.44 Z', fill: '#5a5450' },
+    { d: 'M0.12,0.2 L0.24,0.06 L0.28,0.25 L0.2,0.44 L0.06,0.44 Z', fill: '#8a837c' },
+    { d: 'M0.36,0.24 L0.4,0.2 L0.43,0.25 L0.39,0.29 Z', fill: '#e0b84a' },
+    { d: 'M0.31,0.35 L0.34,0.32 L0.36,0.36 L0.33,0.39 Z', fill: '#e0b84a' },
+    { d: `M${P(foot)} L${P(at(0, 0))}`, stroke: '#7a5232', w: 0.08 },
+    { d: head, fill: '#9aa0a8', stroke: '#3d4046', w: 0.025 },
+    { d: `M${collar.map(P).join(' L')} Z`, fill: '#3d4046' },
+  ];
+})();
+// a sword: a broad steel blade with a pointed tip, a red crossguard, a brown grip and a red pommel
+const sword = m => {
+  const pommel = [-0.37 * m, 0.37],
+    guard = [-0.22 * m, 0.22],
+    tip = [0.38 * m, -0.4];
+  const len = Math.hypot(tip[0] - guard[0], tip[1] - guard[1]);
+  const u = [(tip[0] - guard[0]) / len, (tip[1] - guard[1]) / len],
+    n = [-u[1], u[0]];
+  const half = 0.055,
+    shoulder = [tip[0] - u[0] * 0.13, tip[1] - u[1] * 0.13];
+  const blade = [
+    [guard[0] + n[0] * half, guard[1] + n[1] * half],
+    [shoulder[0] + n[0] * half, shoulder[1] + n[1] * half],
+    tip,
+    [shoulder[0] - n[0] * half, shoulder[1] - n[1] * half],
+    [guard[0] - n[0] * half, guard[1] - n[1] * half],
+  ];
+  return [
+    { d: `M${P(pommel)} L${P(guard)}`, stroke: '#6b4a2b', w: 0.06 },
+    { d: `M${blade.map(P).join(' L')} Z`, fill: '#a3a6ab', stroke: '#55585e', w: 0.025 },
+    { d: `M${P(guard)} L${P(shoulder)}`, stroke: '#7d8086', w: 0.02 },
+    {
+      d: `M${P([guard[0] + n[0] * 0.14, guard[1] + n[1] * 0.14])} L${P([guard[0] - n[0] * 0.14, guard[1] - n[1] * 0.14])}`,
+      stroke: BLOOD,
+      w: 0.06,
+    },
+    {
+      d: `M${f2(pommel[0] - 0.045)},${f2(pommel[1])} a0.045,0.045 0 1 0 0.09,0 a0.045,0.045 0 1 0 -0.09,0`,
+      fill: BLOOD,
+    },
+  ];
+};
+const ICONS = {
+  mine: MINE,
+  battle: [...sword(1), ...sword(-1)],
+  ruin: [
+    { d: 'M-0.32,0.24 L-0.32,-0.22 L-0.26,-0.3 L-0.2,-0.2 L-0.14,-0.26 L-0.14,0.24 Z', fill: INK },
+    { d: 'M0.06,0.24 L0.06,-0.04 L0.12,0.02 L0.18,-0.06 L0.24,0 L0.24,0.24 Z', fill: INK },
+    { d: 'M-0.42,0.33 L0.42,0.33', stroke: INK, w: 0.09 },
+    { d: 'M0.3,0.24 L0.42,0.18 L0.44,0.27 Z', fill: INK },
+  ],
+  temple: [
+    { d: 'M-0.42,-0.1 L0,-0.4 L0.42,-0.1 Z', fill: INK },
+    { d: 'M-0.38,-0.06 L0.38,-0.06', stroke: INK, w: 0.06 },
+    ...[-0.28, -0.09, 0.09, 0.28].map(x => ({ d: `M${x},-0.03 L${x},0.23`, stroke: INK, w: 0.08 })),
+    { d: 'M-0.42,0.29 L0.42,0.29', stroke: INK, w: 0.1 },
+  ],
+  fort: [
+    {
+      d: 'M-0.42,0.32 L-0.42,-0.3 L-0.36,-0.3 L-0.36,-0.38 L-0.3,-0.38 L-0.3,-0.3 L-0.24,-0.3 L-0.24,-0.38 L-0.18,-0.38 L-0.18,-0.12 L-0.1,-0.12 L-0.1,-0.2 L-0.03,-0.2 L-0.03,-0.12 L0.03,-0.12 L0.03,-0.2 L0.1,-0.2 L0.1,-0.12 L0.18,-0.12 L0.18,-0.38 L0.24,-0.38 L0.24,-0.3 L0.3,-0.3 L0.3,-0.38 L0.36,-0.38 L0.36,-0.3 L0.42,-0.3 L0.42,0.32 Z',
+      fill: INK,
+    },
+    { d: 'M-0.09,0.32 L-0.09,0.12 A0.09,0.09 0 0 1 0.09,0.12 L0.09,0.32 Z', fill: '#fff' },
+  ],
+  tower: [
+    {
+      d: 'M-0.16,0.34 L-0.16,-0.2 L-0.22,-0.2 L-0.22,-0.4 L-0.11,-0.4 L-0.11,-0.3 L-0.04,-0.3 L-0.04,-0.4 L0.04,-0.4 L0.04,-0.3 L0.11,-0.3 L0.11,-0.4 L0.22,-0.4 L0.22,-0.2 L0.16,-0.2 L0.16,0.34 Z',
+      fill: INK,
+    },
+  ],
+  cave: [
+    {
+      d: 'M-0.44,0.3 Q-0.38,-0.32 0,-0.34 Q0.38,-0.32 0.44,0.3 Z',
+      fill: ROCK,
+      stroke: INK,
+      w: 0.06,
+    },
+    { d: 'M-0.15,0.3 L-0.15,0.06 A0.15,0.15 0 0 1 0.15,0.06 L0.15,0.3 Z', fill: '#120f0c' },
+  ],
+  oasis: [
+    { d: 'M-0.34,0.3 A0.36,0.1 0 0 0 0.38,0.3 A0.36,0.1 0 0 0 -0.34,0.3 Z', fill: WATER_ICON },
+    { d: 'M0.02,0.26 Q-0.02,0 -0.06,-0.22', stroke: '#6b4a2b', w: 0.07 },
+    {
+      d: 'M-0.06,-0.22 Q-0.26,-0.32 -0.38,-0.12 M-0.06,-0.22 Q0.14,-0.34 0.3,-0.14 M-0.06,-0.22 Q-0.2,-0.44 -0.3,-0.4 M-0.06,-0.22 Q0.06,-0.46 0.2,-0.42',
+      stroke: PALM,
+      w: 0.08,
+    },
+  ],
+  monument: [
+    {
+      d: 'M0,-0.45 L0.1,-0.32 L0.12,0.18 L0.26,0.18 L0.26,0.32 L-0.26,0.32 L-0.26,0.18 L-0.12,0.18 L-0.1,-0.32 Z',
+      fill: INK,
+    },
+  ],
+  port: [
+    {
+      d: 'M0,-0.22 L0,0.32 M-0.14,-0.1 L0.14,-0.1 M-0.28,0.08 Q-0.24,0.34 0,0.32 Q0.24,0.34 0.28,0.08',
+      stroke: INK,
+      w: 0.09,
+    },
+    { d: 'M0,-0.38 A0.08,0.08 0 1 1 0,-0.22 A0.08,0.08 0 1 1 0,-0.38 Z', stroke: INK, w: 0.07 },
+  ],
+  other: [{ d: 'M0,-0.3 L0.3,0 L0,0.3 L-0.3,0 Z', fill: INK }],
+};
+
+const iconPart = (p, halo) =>
+  `<path d="${p.d}" fill="${halo ? (p.fill ? '#fff' : 'none') : (p.fill ?? 'none')}"` +
+  (halo
+    ? ` stroke="#fff" stroke-width="${f2((p.w ?? 0) + 0.12)}"`
+    : p.stroke
+      ? ` stroke="${p.stroke}" stroke-width="${p.w ?? 0.08}"`
+      : '') +
+  ' stroke-linecap="round" stroke-linejoin="round"/>';
+
+/** A small, distinct icon per landmark kind (about one map unit across), centred on x, y. */
 export function landmarkSymbol(kind, x, y, k = 1) {
-  const u = v => f2(v * k);
-  const at = (dx, dy) => `${f2(x + dx * k)},${f2(y + dy * k)}`;
-  const white = `stroke="#fff" stroke-width="${u(0.07)}"`;
-  switch (kind) {
-    case 'fort': // square keep with two merlons
-      return `<path d="M${at(-0.32, -0.18)} L${at(-0.32, 0.3)} L${at(0.32, 0.3)} L${at(0.32, -0.18)} L${at(0.16, -0.18)} L${at(0.16, -0.34)} L${at(0.05, -0.34)} L${at(0.05, -0.18)} L${at(-0.05, -0.18)} L${at(-0.05, -0.34)} L${at(-0.16, -0.34)} L${at(-0.16, -0.18)} Z" fill="${INK}" ${white}/>`;
-    case 'ruin': // broken column: square outline missing a corner
-      return `<path d="M${at(0.05, -0.3)} L${at(-0.3, -0.3)} L${at(-0.3, 0.3)} L${at(0.3, 0.3)} L${at(0.3, -0.05)}" fill="none" stroke="${INK}" stroke-width="${u(0.11)}" stroke-linecap="round"/>`;
-    case 'temple': {
-      const pts = [];
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 ? 0.16 : 0.38,
-          a = -Math.PI / 2 + (i * Math.PI) / 5;
-        pts.push(at(r * Math.cos(a), r * Math.sin(a)));
-      }
-      return `<polygon points="${pts.join(' ')}" fill="${INK}" ${white}/>`;
-    }
-    case 'mine': // crossed pick and hammer
-    case 'battle': {
-      const colour = kind === 'battle' ? '#a3261b' : INK;
-      return `<g stroke="${colour}" stroke-width="${u(0.12)}" stroke-linecap="round"><line x1="${f2(x - 0.3 * k)}" y1="${f2(y - 0.3 * k)}" x2="${f2(x + 0.3 * k)}" y2="${f2(y + 0.3 * k)}"/><line x1="${f2(x + 0.3 * k)}" y1="${f2(y - 0.3 * k)}" x2="${f2(x - 0.3 * k)}" y2="${f2(y + 0.3 * k)}"/></g>`;
-    }
-    case 'monument': // obelisk
-      return `<path d="M${at(0, -0.45)} L${at(0.1, -0.32)} L${at(0.12, 0.18)} L${at(0.26, 0.18)} L${at(0.26, 0.32)} L${at(-0.26, 0.32)} L${at(-0.26, 0.18)} L${at(-0.12, 0.18)} L${at(-0.1, -0.32)} Z" fill="${INK}" ${white}/>`;
-    case 'oasis':
-      return `<circle cx="${x}" cy="${y}" r="${u(0.3)}" fill="#3f7d3a" ${white}/><circle cx="${x}" cy="${y}" r="${u(0.12)}" fill="#4aa3c9"/>`;
-    case 'tower':
-      // round tower with a crenellated top
-      return `<path d="M${at(-0.16, 0.34)} L${at(-0.16, -0.2)} L${at(-0.22, -0.2)} L${at(-0.22, -0.4)} L${at(-0.11, -0.4)} L${at(-0.11, -0.3)} L${at(-0.04, -0.3)} L${at(-0.04, -0.4)} L${at(0.04, -0.4)} L${at(0.04, -0.3)} L${at(0.11, -0.3)} L${at(0.11, -0.4)} L${at(0.22, -0.4)} L${at(0.22, -0.2)} L${at(0.16, -0.2)} L${at(0.16, 0.34)} Z" fill="${INK}" ${white}/>`;
-    case 'cave': // arch
-      return `<path d="M${at(-0.3, 0.28)} L${at(-0.3, 0)} A${u(0.3)},${u(0.3)} 0 0 1 ${at(0.3, 0)} L${at(0.3, 0.28)} Z" fill="${INK}" ${white}/>`;
-    case 'port': // anchor
-      return `<g fill="none" stroke="${INK}" stroke-width="${u(0.09)}" stroke-linecap="round"><circle cx="${x}" cy="${f2(y - 0.3 * k)}" r="${u(0.08)}"/><line x1="${x}" y1="${f2(y - 0.22 * k)}" x2="${x}" y2="${f2(y + 0.32 * k)}"/><line x1="${f2(x - 0.14 * k)}" y1="${f2(y - 0.1 * k)}" x2="${f2(x + 0.14 * k)}" y2="${f2(y - 0.1 * k)}"/><path d="M${at(-0.28, 0.08)} Q${at(-0.24, 0.34)} ${at(0, 0.32)} Q${at(0.24, 0.34)} ${at(0.28, 0.08)}"/></g>`;
-    default:
-      return `<polygon points="${at(0, -0.3)} ${at(0.3, 0)} ${at(0, 0.3)} ${at(-0.3, 0)}" fill="${INK}" ${white}/>`;
-  }
+  const parts = ICONS[kind] ?? ICONS.other;
+  return `<g transform="translate(${f2(x)} ${f2(y)}) scale(${f2(k)})">${parts.map(p => iconPart(p, true)).join('')}${parts.map(p => iconPart(p, false)).join('')}</g>`;
 }
 
 /** The SVG for one route line (map units): roads, trails and rail on land, sea lanes on water. */
@@ -165,10 +276,8 @@ export function seaFeatureSymbol(s, k = 1) {
       ? `<path d="${d}" fill-rule="evenodd" fill="#d9efe9" fill-opacity="0.35"/><path d="${d}" fill-rule="evenodd" fill="url(#reefMarks)"/>`
       : `<path d="${d}" fill-rule="evenodd" fill="#e8dcb4" fill-opacity="0.22" stroke="#f1e6c4" stroke-opacity="0.85" stroke-width="${f2(0.08 * k)}" stroke-dasharray="0.12 0.2"/><path d="${d}" fill-rule="evenodd" fill="url(#shoalDots)"/>`;
   }
-  const d = smoothPathD(s.path),
-    width = s.width ?? 1;
-  if (s.type === 'trench')
-    return `<path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.22" stroke-width="${f2(width * 1.5 * k)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#06182a" stroke-opacity="0.28" stroke-width="${f2(width * 0.6 * k)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const width = s.width ?? 1;
+  if (s.type === 'trench') return softTrench(s.path, width * k, '#06182a', 0.07);
   // a wide current gets two parallel flow lines
   const lines = width >= 1.5 ? [-0.35, 0.35] : [0];
   const ink = CURRENT_INK[s.temperature] ?? '#eef8fa';
@@ -176,6 +285,22 @@ export function seaFeatureSymbol(s, k = 1) {
     .map(o => {
       const path = o ? offsetPath(s.path, o * width) : s.path;
       return `<path d="${smoothPathD(path)}" fill="none" stroke="${ink}" stroke-opacity="0.85" stroke-width="${f2(0.12 * k)}" stroke-dasharray="${f2(0.9 * k)} ${f2(0.45 * k)}" stroke-linecap="round"/>${currentArrows(path, k, ink)}`;
+    })
+    .join('');
+}
+
+/**
+ * A trench is depth, not an object: stacked strokes, wide and faint outside, narrow inside, each one
+ * shorter than the last, so the dark water fades out to the sides and towards both ends.
+ */
+export function softTrench(path, width, ink, alpha) {
+  const pts = resample(path, 0.25);
+  return [2.4, 1.9, 1.45, 1.05, 0.7, 0.4]
+    .map((w, j) => {
+      const cut = Math.floor(pts.length * 0.07 * j);
+      const part = pts.slice(cut, pts.length - cut);
+      if (part.length < 2) return '';
+      return `<path d="${smoothPathD(part)}" fill="none" stroke="${ink}" stroke-opacity="${alpha}" stroke-width="${f2(width * w)}" stroke-linecap="round" stroke-linejoin="round"/>`;
     })
     .join('');
 }

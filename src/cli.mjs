@@ -20,6 +20,7 @@ Step by step (each step is re-runnable, projects live in ./projects/<name>):
   wmb add <name> <story...>         add more documents to a project's story
   wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
                                     [--no-terrain]  the model draws the land itself instead of a terrain plan
+                                    [--full-story]  send a long story whole instead of its geographic excerpt
   wmb check <name>                  validate world.json (geometry + consistency)
   wmb import-base <name> <image> [--columns 800]   take the coastline from an image (PNG/JPEG/WebP covering the map)
   wmb metrics <name> [--json]       shape metrics: islands, coast, rivers, biomes, forest cover
@@ -156,6 +157,7 @@ const COMMANDS = {
         redo: o.redo === true ? 'all' : o.redo,
         aspect: o.aspect,
         terrain: !o['no-terrain'],
+        fullStory: !!o['full-story'],
         say,
       });
       printReport(report);
@@ -318,6 +320,9 @@ const COMMANDS = {
       `SVG: ${out.svg}\nPNG: ${out.png}\nOverlay only (labels/borders without art): ${out.overlay}`,
     );
     say(`Labels: ${out.stats.placed} placed, ${out.stats.forced} without a collision-free spot`);
+    const { formatQA } = await import('./render/qa.mjs');
+    say(formatQA(out.qa));
+    say(`QA: ${out.qa.total} issue(s) (details: ${out.qaFile})`);
   },
 
   build: (sources, o) => buildMap(sources, o, say),

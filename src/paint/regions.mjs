@@ -10,17 +10,21 @@ import { polyD, polyArea } from '../core/geometry.mjs';
 export const REGION_PROMPTS = {
   rainforest: {
     biomes: ['tropical_forest'],
-    text: 'dense dark green tropical rainforest canopy seen from above, closed jungle, no clearings',
+    text: 'dense tropical jungle canopy texture seen from above, dark green, no clearings',
   },
   taiga: {
     biomes: ['boreal_forest'],
-    text: 'dark taiga conifer forest seen from above, dense evergreen trees',
+    text: 'taiga texture seen from above, dark evergreen forest floor',
   },
   desert: {
     biomes: ['desert', 'badlands', 'salt_flat'],
     text: 'arid red and ochre desert seen from above, sand dunes, dry rocky plateaus',
   },
-  ice: { biomes: ['ice', 'tundra'], text: 'white glacier and snowfield seen from above, ice' },
+  ice: { biomes: ['ice'], text: 'white glacier and snowfield seen from above, ice' },
+  tundra: {
+    biomes: ['tundra'],
+    text: 'cold pale grey-green tundra, mossy moorland with sparse low shrubs and frost',
+  },
   wetland: {
     biomes: ['wetland'],
     text: 'flooded river plain seen from above, swamp channels, oxbow lakes, mangroves',

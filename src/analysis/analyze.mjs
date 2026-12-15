@@ -23,6 +23,7 @@ import { autofix } from './autofix.mjs';
 import { schemaCoverage } from './coverage.mjs';
 import { terrainText, validateTerrain } from '../terrain/plan.mjs';
 import { generateTerrain } from '../terrain/generate.mjs';
+import { geoExcerpt, EXCERPT } from './extract.mjs';
 
 /** Lists the terrain generator owns: never sent back to the model when the world has a plan. */
 const GENERATED = [
@@ -57,7 +58,15 @@ const fill = (text, vars) => text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ??
  */
 export async function analyze(
   project,
-  { redo = null, aspect, docLang, maxRepairs = 3, terrain = true, say = console.log } = {},
+  {
+    redo = null,
+    aspect,
+    docLang,
+    maxRepairs = 3,
+    terrain = true,
+    fullStory = false,
+    say = console.log,
+  } = {},
 ) {
   const aspectKey = aspect || project.state().aspect || '16:9';
   if (!ASPECTS[aspectKey])
@@ -66,7 +75,10 @@ export async function analyze(
   const frame = frameOf({ meta: { aspect: aspectKey } });
 
   let story = project.story();
-  if (story.length > MAX_STORY_CHARS) {
+  let candidates = '';
+  if (story.length > EXCERPT.threshold && !fullStory) {
+    ({ story, candidates } = excerptStory(project, story, say));
+  } else if (story.length > MAX_STORY_CHARS) {
     say(`! story has ${story.length} characters; using the first ${MAX_STORY_CHARS}.`);
     story = story.slice(0, MAX_STORY_CHARS);
   }
@@ -86,7 +98,9 @@ export async function analyze(
   let digest;
   if (reuse('digest')) digest = JSON.parse(readFileSync(project.file(OUTPUT_FILE.digest), 'utf8'));
   else {
-    digest = extractJson(await ask('digest', fill(template('digest.md'), { STYLES: styles })));
+    digest = extractJson(
+      await ask('digest', fill(template('digest.md'), { STYLES: styles }) + candidates),
+    );
     writeFileSync(project.file(OUTPUT_FILE.digest), JSON.stringify(digest, null, 2));
     say(
       `  digest: ${digest.nations?.length ?? 0} nations, ${digest.places?.length ?? 0} places, ` +
@@ -132,6 +146,8 @@ export async function analyze(
     DESIGN: design,
   });
   let world = drawTerrain(finalize(extractJson(await ask('world', worldPrompt)), aspectKey), say);
+  // places the user decided to leave off the map survive a new world
+  const offMap = previousOffMap(project);
 
   // ---- 4. validate -> autofix -> repair loop ------------------------------------------------------
   let best = null;
@@ -160,6 +176,7 @@ export async function analyze(
       break;
     }
   }
+  if (offMap) best.world.meta.offMap = offMap;
   best.world.meta.coverage = schemaCoverage(digest, best.world);
   const { missing } = best.world.meta.coverage;
   if (missing.length)
@@ -167,6 +184,53 @@ export async function analyze(
       `  ${missing.length} place(s) of the story are not on the map: ${missing.map(m => m.name).join(', ')}`,
     );
   return saveResult(project, best.world, best.report);
+}
+
+/**
+ * A long story is read through its geographic excerpt (analysis/extract.mjs): the passages that say
+ * where things are, every short or world-describing document whole, and a list of the place-like
+ * names the scan found, so the digest misses none. The excerpt and the names are kept in the project
+ * (00-excerpt.md, 00-gazetteer.json) to be read or edited; an edited excerpt is used as it is while it
+ * is newer than story.md.
+ */
+function excerptStory(project, story, say) {
+  const file = project.file('00-excerpt.md'),
+    names = project.file('00-gazetteer.json');
+  const fresh =
+    existsSync(file) &&
+    existsSync(names) &&
+    statSync(file).mtimeMs >= statSync(project.file(project.storyFile())).mtimeMs;
+  let text, gazetteer;
+  if (fresh) {
+    text = readFileSync(file, 'utf8');
+    gazetteer = JSON.parse(readFileSync(names, 'utf8'));
+    say(`  long story: reusing 00-excerpt.md (${text.length} characters)`);
+  } else {
+    const sources = project.sources();
+    const result = geoExcerpt(sources.length ? sources : [{ name: 'story', text: story }]);
+    ({ text, gazetteer } = result);
+    writeFileSync(file, text);
+    writeFileSync(names, JSON.stringify(gazetteer, null, 1));
+    const s = result.stats;
+    say(
+      `  long story: ${s.chars} characters -> geographic excerpt of ${s.excerpt} (${Math.round((100 * s.excerpt) / s.chars)}%), ` +
+        `${s.kept} of ${s.paragraphs} passages, ${s.covered} of ${s.places} place-like names covered (00-excerpt.md)`,
+    );
+  }
+  const places = gazetteer.filter(g => g.placeLike).slice(0, 600);
+  const candidates = places.length
+    ? `\n\nThe STORY above is a geographic excerpt of a longer text ("[…]" marks cuts). A scan of the whole text found these capitalised names that often stand next to terrain words or prepositions of place, with their number of mentions; most are places, some are people or ships. Check each against the excerpt and include the places:\n${places.map(p => `${p.name} (${p.count})`).join(', ')}\n`
+    : '';
+  return { story: text, candidates };
+}
+
+/** meta.offMap of the project's current world.json, if any (a user decision, kept across runs). */
+function previousOffMap(project) {
+  try {
+    return project.world().meta?.offMap ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

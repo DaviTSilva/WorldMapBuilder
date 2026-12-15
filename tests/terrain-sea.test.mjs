@@ -71,7 +71,7 @@ test('sea features: generated from the plan, reefs and shoals only in the sea', 
 test('sea features: drawn on the map with legend rows, painted as shallow and deep water', () => {
   const { world: w } = generateTerrain(world);
   const svg = composeSvg(w, { artHref: null });
-  assert.match(svg, /<g id="sea-features">.*url\(#reefMarks\)/s);
+  assert.match(svg, /<g id="sea-features"[^>]*>.*url\(#reefMarks\)/s);
   for (const row of ['Recife', 'Baixio', 'Corrente marítima', 'Fossa oceânica'])
     assert.ok(svg.includes(`>${row}</text>`), row);
   assert.ok(svg.includes('Corrente') && svg.includes('Fossa'));

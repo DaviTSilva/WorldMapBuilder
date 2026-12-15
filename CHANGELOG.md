@@ -4,6 +4,58 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-15
+
+### Added
+- Example `treasure-island`: Stevenson's novel (public domain) mapped end to end, the first full book: geographic excerpt, digest, design and world, with the hand edits listed in its README. README, EVOLUTION and the quality baseline include it.
+- [docs/EVOLUTION.md](docs/EVOLUTION.md): how each version was built: what changed, what got in the way, limits and workarounds, bugs fixed.
+- Maps without states: when nobody rules the mapped land (an uninhabited island, a wilderness), the design and world prompts draw no nation instead of a placeholder one, and a named island that no nation covers is named on the island.
+- Named hills: autofix moves a hill the coast left at sea onto land (`wmb check` warns when it cannot), and a named hill is drawn as a worn peak with its name beside it.
+- Long stories: over 120 000 characters, `analyze` reads a geographic excerpt instead of the whole text (and no longer cuts it at 400 000 characters). Passages are chosen without a model (place-like names, terrain, direction and travel words), every place-like name keeps its best passage, short and world-describing documents go in whole, and the budget grows with the work up to 300 000 characters; the digest prompt lists the names found. `00-excerpt.md` and `00-gazetteer.json` are kept in the project; `--full-story` sends everything.
+- Reef belts take a `channel` (the path of one navigable passage, `channelWidth`) and `gaps: false` (no other passages), for a coast that has a single way in.
+- Autofix joins route ends to the place they stop short of: an end within 3.5 units of a city or landmark is moved onto it (under 1 unit) or given a last leg, keeping the drawn course. Ends at the map edge are left alone; an end within 3 units of the edge, with no place near, is carried on to the edge along its course.
+- A region named for what grows there ("Grey Woods", "The Marsh", "Red Sands") gets that biome around its name when the climate model gave something else: the story names the land, and the climate does not read the story. Forests take the kind the temperature grows.
+- Validation warns about a volcano drawn on a named city or landmark (two symbols on one place).
+- Climate of inland seas ([design T12](docs/design/terrain-first.md)): a sea closed by land is detected by rays; in the trades, air that crossed a warm inland sea rains on the shore downwind (NE/SE trades, not just zonal wind), and the shores of inland seas at 30-42° are mediterranean. `biome` features also take a `polygon` or a coastal band (`coast` path, `width`).
+- `meta.offMap`: story places left off the map on purpose (names or `{name, reason}`). Coverage lists them apart from the missing ones, the `schemaCoverage` metric accepts them, `wmb check` warns when one is on the map after all, and `wmb analyze` keeps the list across runs.
+- Endorheic lakes: a plan river may flow `into` a named lake; a river bound for a lake ends in it and never falls back to the sea. `wmb check` reports a salt lake that touches the coast (error) or lies within 3 % of the map's width of it (warning). The sketch paints a salt lake as water inside a salt crust instead of a pale disc that vanished on desert.
+- Composition QA (`src/render/qa.mjs`): `wmb compose` prints and writes `final/qa.json` with labels bent past the limit, names written twice, labels under the legend, compass, title or another label, borders, currents and routes through nation, sea or region names, route ends more than 0.3 units from a place, region names outside the biome they name, and named lakes the painting does not show.
+- `wmb check` warns when two features share a name.
+- `meta.legend: "full"` keeps the larger legend; the default is now compact.
+- Final map information layer (`compose`, `symbols: false` to leave it out): over the painting, the map's own rivers, lakes, mountains, trees, open-ground marks (grass tufts, dunes) and an ink coastline are drawn as vectors with a paper grain, so they stay sharp at any zoom instead of the painter's blur. A band of sea colour along the coast reopens fjords and inlets the painter closed, and tundra gets a moss wash instead of a blue-grey fog.
+- Ranges take `rock: "dark"` (dark stone instead of warm sandstone) and `mist: true` (low cloud in the valleys between the peaks) in the terrain plan and in `mountains[]`.
+- Escarpments: `kind: "escarpment"` with a `face` compass point, in `mountains[]` and terrain-plan ranges. The final map draws a plateau edge as an ink cliff line with a pale rim, hachures and a shadow band toward the face, instead of peaks; the legend has an Escarpment row.
+- Leader lines: a point label with no free side is moved to the nearest free spot (up to 9 units away) and tied to its place by a thin line that may pass over symbols but never over text. The QA counts names left out (`omitted`).
+- Coastal echo lines: four fading lines repeat the coast out at sea, as on engraved maps (`meta.ripples: false` turns them off).
+- A graduated frame (outer rule, dark and light segments, inner rule) replaces the faint edge line.
+- Scale bar in kilometres when `meta.widthKm` gives the map's width.
+
+### Changed
+- Sea lanes: the prompts ask for at most 3-4, only the voyages a reader must follow; routes and currents are masked out under the title, legend and compass, and the title avoids them.
+- The texture-only sketch no longer strokes the coast: the painted coastline sat slightly off the vector one and showed as a double line.
+- A sea name is placed only where every point along its edges is at sea, and an island's name stays on the island; a sea label that repeats a shoal's name gives way to the shoal's own label.
+- Label placement: a sea name that only fits over a line or another name tries tighter spacing, then a slightly smaller size, near the same spot; reefs and shoals are kept clear of sea names; small names (lakes, hills, shoals) also try the four corners around their feature; an area name placed end to end with another level name (two names reading as one) costs like a crossing line.
+- The painting is texture only: rivers, lakes, mountains and trees are left out of the sketch and the ControlNet guide (`symbols: false`), so they are drawn once, by the information layer, instead of painted and drawn twice. Relief noise is softened and range bands blurred so the texture has no cell pattern.
+- Lakes have irregular shores (several harmonics), shallows, deep water, dashed water lines and an ink shore; salt lakes a stippled crust. Territory fills stop at lake shores.
+- More variety: four peak silhouettes, snow caps cut at a per-peak snow line with a lit and a shaded side, three conifer and three broadleaf builds, per-tree size and lean, mixed stands, grass tufts.
+- Volcanoes are dark cones with a glowing crater, lava streaks and smoke; on small islands mountains and trees shrink to fit, and a volcano is never dropped.
+- Landmark icons are drawn as illustrated pictograms with a white outline: a pickaxe striking an ore rock for a mine, crossed swords (pointed blades, red guard and pommel) for a battle.
+- Text on a path may turn at most 10° between glyphs and 40° in all, less for a short name; flatter stretches are tried first. Labels keep a minimum gap from each other and never overlap.
+- Painter: the map carries its symbols again. Ranges, hills and volcanoes are drawn as illustrated mountains (oblique peaks with a lit and a shaded face, hachures, ink outline, snow on high crests; worn ranges as low broad peaks) and forests as small trees (broad crowns, conifers in the taiga), in colour in the sketch and as ink lines in the ControlNet guide, so the painting restyles them but no longer erases small ranges or turns forests into haze (`src/render/symbols.mjs`). The default style asks for an illustrated, hand-drawn fantasy map instead of a terrain painting, the rainforest and taiga regional prompts ask for drawn trees, and tundra has its own prompt (it was painted as glacier).
+- Map symbols are muted: tree greens are mixed towards an earthy olive, and mountain faces fade into the land at their foot instead of standing on a flat base.
+- Trenches are drawn as a soft gradient on the map and in the sketch: stacked faint strokes that fade to the sides and towards both ends, instead of a dark band with round caps.
+
+### Fixed
+- Rivers end at the coast: they are clipped to the land and the coastline opens at their mouths instead of crossing the sea.
+- Symbols are drawn over the coastline, never cut by it; a peak whose body sits on a river or lake is left out.
+- Rivers stay visible under labels: they are drawn again over the label halos, faintly (30 %), so they can be followed without crossing the letters.
+- A model answer with an extra closing brace after the JSON is read (the first complete object is taken).
+- River and range names are written on a smoothed copy of their stretch, turned upright, and set straight beside a tight meander instead of breaking on its bends; a crowded name tries smaller sizes before colliding.
+- A name is written once: a region, sea, lake, nation, city or landmark keeps it over a range, river, route or current with the same name.
+- The legend, compass and title are placed where they cover the least (named seas, cities, sea features, named rivers and ranges, land), and the legend is compact; sea names are never left under them.
+- Sea, region and nation names keep clear of borders, currents and routes (regions also of named rivers) when they can, and a diagonal region or sea name no longer claims its whole bounding box.
+
+
 ## [0.2.0] — 2026-12-13
 
 ### Added

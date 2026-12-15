@@ -13,7 +13,7 @@
   "ember-reach-terrain": {
     "errors": 0,
     "warnings": 7,
-    "forcedLabels": 30,
+    "forcedLabels": 1,
     "shapePassed": 5,
     "islandCircularity": 0.83,
     "coastAxisShare": 20,
@@ -21,10 +21,21 @@
     "riverSinuosity": 1.26,
     "rectangularBiomes": 0
   },
+  "treasure-island": {
+    "errors": 0,
+    "warnings": 7,
+    "forcedLabels": 0,
+    "shapePassed": 5,
+    "coastAxisShare": 25,
+    "coastStraightRun": 5.7,
+    "riverSinuosity": 1.34,
+    "rectangularBiomes": 0,
+    "canopyCover": 76
+  },
   "vesper": {
     "errors": 0,
     "warnings": 5,
-    "forcedLabels": 2,
+    "forcedLabels": 0,
     "shapePassed": 2,
     "islandCircularity": 1,
     "coastAxisShare": 21,

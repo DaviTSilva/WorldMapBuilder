@@ -262,7 +262,29 @@ export function extractJson(text) {
   try {
     return JSON.parse(json);
   } catch {
-    // light repair: trailing commas and // comments are the usual offenders
-    return JSON.parse(json.replace(/,\s*([}\]])/g, '$1').replace(/\/\/[^\n]*\n/g, '\n'));
+    // light repair: an extra closing brace or text after the object, trailing commas
+    // and // comments are the usual offenders
+    const first = firstObject(json);
+    try {
+      return JSON.parse(first);
+    } catch {
+      return JSON.parse(first.replace(/,\s*([}\]])/g, '$1').replace(/\/\/[^\n]*\n/g, '\n'));
+    }
   }
+}
+
+/** The first balanced {...} in the text (strings and escapes respected), or the text itself. */
+function firstObject(text) {
+  let depth = 0,
+    inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return text.slice(0, i + 1);
+  }
+  return text;
 }

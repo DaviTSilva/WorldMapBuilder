@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { frameOf, normalize } from '../core/schema.mjs';
-import { deriveBorders, polyD, bounds } from '../core/geometry.mjs';
+import { deriveBorders, polyD, bounds, pointInPoly, distToPolyline } from '../core/geometry.mjs';
 import { makeLandTest } from '../analysis/validate.mjs';
 import { resolveStyle } from '../paint/styles.mjs';
 import { buildLand, landClipInner } from './sketch.mjs';
@@ -27,7 +27,10 @@ import {
   HATCH_PATTERNS,
   SEA_PATTERNS,
 } from './svg.mjs';
-import { chooseCorners, legend, compass, title } from './furniture.mjs';
+import { placeFurniture } from './furniture.mjs';
+import { mapSymbolsLayer, riversSvg, lakeShape } from './symbols.mjs';
+import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
+import { readImageGrid } from '../analysis/base-image.mjs';
 import {
   LabelLayout,
   placeCity,
@@ -51,7 +54,7 @@ import {
  * @returns {{ svg: string, stats: { placed: number, forced: number } }}
  *   stats.forced counts labels that could not find a collision-free position
  */
-export function composeMap(world, { artHref, theme: themeOverride, styleId } = {}) {
+export function composeMap(world, { artHref, theme: themeOverride, styleId, symbols = true } = {}) {
   const w = normalize(world);
   const frame = frameOf(w);
   const { W, H } = frame;
@@ -60,6 +63,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
   const landTest = makeLandTest(w);
   const layout = new LabelLayout(W, H);
   const defs = [];
+  // a city-state is named by its city label alone (cartographic convention, and its territory is tiny)
+  const isCityState = n => w.cities.some(c => c.nation === n.id && c.name === n.name);
 
   // ---- political layers ----
   const territories = w.nations
@@ -83,16 +88,20 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
     .map(r => routeStroke(r.kind, r.path.map(p => p.join(',')).join(' ')))
     .join('');
 
-  // ---- furniture first: it claims the emptiest corners before any label is placed ----
-  const corners = chooseCorners(W, H, landTest);
-  const legendSvg = legend(layout, w, {
-    corner: corners.legend,
+  // ---- furniture first: each piece takes the spot where it covers the least ----
+  const { legendSvg, compassSvg, titleSvg, scaleSvg } = placeFurniture(layout, w, {
     theme,
     t,
     hasBorders: borderLines.length > 0,
+    landTest,
+    symbols,
   });
-  const compassSvg = compass(layout, { corner: corners.compass, theme });
-  const titleSvg = title(layout, w.meta, { corner: corners.title, theme });
+
+  // ---- lines area labels keep clear of ----
+  for (const line of borderLines) layout.addLine(line, 'border');
+  for (const s of w.seaFeatures) if (s.type === 'current') layout.addLine(s.path, 'current');
+  for (const r of w.routes) layout.addLine(r.path, 'route');
+  for (const r of w.rivers) if (r.name) layout.addLine(r.path, 'river');
 
   // ---- reserve point symbols so labels route around them ----
   for (const lake of w.lakes) {
@@ -100,22 +109,28 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
       ry = (lake.ry ?? 0.6) + 0.1;
     layout.reserve({ x0: lake.x - rx, y0: lake.y - ry, x1: lake.x + rx, y1: lake.y + ry });
   }
+  // a reef or a shoal is a pattern on the water: a sea name written over its dots reads as its name
+  for (const s of w.seaFeatures)
+    if (!s.path) for (const piece of s.polygons ?? []) layout.reserve({ ...bounds(piece) });
   for (const v of w.volcanoes)
-    layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 });
+    layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 }, 'symbol');
   for (const p of w.passes)
     if (p.name)
-      layout.reserve({
-        x0: p.x + 0.8,
-        y0: p.y - 1.4,
-        x1: p.x + 0.9 + textWidth(p.name, 0.72, 0, 0.5),
-        y1: p.y - 0.1,
-      });
+      layout.reserve(
+        {
+          x0: p.x + 0.8,
+          y0: p.y - 1.4,
+          x1: p.x + 0.9 + textWidth(p.name, 0.72, 0, 0.5),
+          y1: p.y - 0.1,
+        },
+        true,
+      );
   for (const c of w.cities)
-    layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 });
+    layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 }, 'symbol');
   for (const p of w.passes)
-    layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 });
+    layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 }, 'symbol');
   for (const l of w.landmarks)
-    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 });
+    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 }, 'symbol');
 
   // ---- labels, in priority order ----
   const byCapitalFirst = (a, b) => (b.capital ? 1 : 0) - (a.capital ? 1 : 0);
@@ -124,16 +139,49 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
 
   const geography = [];
   const onPath = pathLabeler(layout, defs);
-  for (const m of w.mountains) if (m.name) geography.push(mountainLabel(onPath, m, theme));
-  for (const r of w.rivers) if (r.name) geography.push(riverLabel(onPath, r, theme));
+  // A name is written once. An area or a place (nation, region, sea, lake, city, landmark, reef) keeps
+  // its name; a range, river, route or current with the same name stays unlabelled, and so does the
+  // second line feature with a name already written.
+  const written = new Set(
+    [
+      ...w.nations.filter(n => !isCityState(n)),
+      ...w.regions,
+      ...w.seas,
+      ...w.lakes,
+      ...w.cities,
+      ...w.landmarks,
+      ...w.seaFeatures.filter(s => !s.path),
+    ]
+      .map(x => nameKey(x.name))
+      .filter(Boolean),
+  );
+  const firstTime = name => {
+    const key = nameKey(name);
+    if (!key || written.has(key)) return false;
+    written.add(key);
+    return true;
+  };
+  for (const m of w.mountains)
+    if (firstTime(m.name)) geography.push(mountainLabel(onPath, m, theme));
+  for (const r of w.rivers) if (firstTime(r.name)) geography.push(riverLabel(onPath, r, theme));
   for (const l of w.lakes) if (l.name) geography.push(lakeLabel(layout, l, theme));
-  for (const s of w.seas) geography.push(seaLabel(layout, s, theme, landTest));
+  // a named hill is named beside it, like a lake, in the colour of the relief names
+  for (const h of w.hills)
+    if (landTest.inLand([h.x, h.y]) && firstTime(h.name))
+      geography.push(
+        lakeLabel(layout, h, theme, { kind: 'hill', fill: theme.relief, halo: theme.reliefHalo }),
+      );
+  // a sea label that repeats the name of a reef or shoal gives way to the name beside the shoal itself
+  const shoalNames = new Set(w.seaFeatures.filter(s => !s.path).map(s => nameKey(s.name)));
+  for (const s of w.seas)
+    if (!shoalNames.has(nameKey(s.name))) geography.push(seaLabel(layout, s, theme, landTest));
   for (const r of w.routes)
-    if (r.name && r.path?.length >= 2) geography.push(routeLabel(onPath, r, theme));
+    if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   for (const s of w.seaFeatures) {
     if (!s.name) continue;
-    if (s.path) geography.push(seaLineLabel(onPath, s, theme));
-    else {
+    if (s.path) {
+      if (firstTime(s.name)) geography.push(seaLineLabel(onPath, s, theme));
+    } else {
       // a reef or a shoal is named beside its largest piece, like a lake
       const piece = [...s.polygons].sort((a, b) => b.length - a.length)[0];
       const b = bounds(piece);
@@ -154,16 +202,58 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
   }
 
   const largestFirst = (a, b) => b.polygon.length - a.polygon.length; // more vertices ~ larger nation
-  // a city-state is named by its city label alone (cartographic convention, and its territory is tiny)
-  const isCityState = n => w.cities.some(c => c.nation === n.id && c.name === n.name);
   const nations = [...w.nations]
     .filter(n => !isCityState(n))
     .sort(largestFirst)
     .map(n => nationLabel(layout, n, theme, landTest))
     .filter(Boolean);
 
-  for (const r of w.regions) geography.push(regionLabel(layout, r, theme));
-  for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
+  // a region whose name says what grows there ("... Forest", "... Desert") is named over that biome
+  const offBiome = (name, boxes) => {
+    const wanted = impliedBiomes(name);
+    if (!wanted || !w.biomes.length) return 0;
+    const centres =
+      boxes.length > 1
+        ? boxes
+        : [0.2, 0.5, 0.8].map(f => ({
+            x0: boxes[0].x0 + (boxes[0].x1 - boxes[0].x0) * f,
+            x1: boxes[0].x0 + (boxes[0].x1 - boxes[0].x0) * f,
+            y0: boxes[0].y0,
+            y1: boxes[0].y1,
+          }));
+    return (
+      centres.filter(b => !wanted.includes(biomeAt(w, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2])))
+        .length * 6
+    );
+  };
+  for (const r of w.regions)
+    geography.push(
+      regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
+    );
+  // a named island no nation covers (an uninhabited island, a map without states) is named like a
+  // region, unless a region, sea or place already carries that name
+  for (const land of w.land) {
+    if (!land.name || land.polygon?.length < 3) continue;
+    const at = interiorPoint(land.polygon);
+    if (w.nations.some(n => n.polygon?.length >= 3 && pointInPoly(at, n.polygon))) continue;
+    if (firstTime(land.name)) {
+      // the island's name stays on the island
+      const offIsland = (_, boxes) =>
+        boxes
+          .flatMap(box => [
+            [box.x0, box.y0],
+            [box.x1, box.y0],
+            [box.x0, box.y1],
+            [box.x1, box.y1],
+          ])
+          .filter(p => !pointInPoly(p, land.polygon)).length * 6;
+      geography.push(
+        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, { penalty: offIsland }),
+      );
+    }
+  }
+  // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
+  if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
     geography.push(passSymbol(p.x, p.y));
     if (p.name)
@@ -184,22 +274,114 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
 <filter id="shadow" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="0.05" stdDeviation="0.12" flood-color="${theme.seaShadow}" flood-opacity="0.75"/></filter>
 ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
+${furnitureHoles(layout.stats.furniture, W, H)}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
+${seaFeatures ? `<g id="sea-features" mask="url(#furnitureholes)">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
-<g id="routes">${routes}</g>
-<g id="geography-labels">${geography.join('\n')}</g>
-<g id="landmarks">${landmarks.join('\n')}</g>
-<g id="nation-labels">${nations.join('\n')}</g>
-<g id="cities">${cities.join('\n')}</g>
+<g id="routes" mask="url(#furnitureholes)">${routes}</g>
+${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
-${titleSvg}
-<rect x="0.15" y="0.15" width="${W - 0.3}" height="${f2(H - 0.3)}" fill="none" stroke="${theme.panel}" stroke-opacity="0.55" stroke-width="0.12"/>
+${scaleSvg}${titleSvg}
+${neatline(W, H, theme)}
 </svg>`;
   return { svg, stats: layout.stats };
 }
+
+/**
+ * The map's frame, as on an engraved map: a heavy outer rule, a band of alternating dark and light
+ * segments (the graduated border of old charts) and a fine inner rule. It stays inside the 0.4-unit
+ * margin labels keep from the edge.
+ */
+export function neatline(W, H, theme) {
+  const ink = theme.ink ?? '#2b2418',
+    paper = theme.paper ?? '#efe6cf';
+  const rect = (inset, attrs) =>
+    `<rect x="${f2(inset)}" y="${f2(inset)}" width="${f2(W - 2 * inset)}" height="${f2(H - 2 * inset)}" fill="none" ${attrs}/>`;
+  return (
+    `<g id="neatline">` +
+    rect(0.23, `stroke="${paper}" stroke-width="0.18"`) +
+    rect(0.23, `stroke="${ink}" stroke-width="0.18" stroke-dasharray="2 2"`) +
+    rect(0.08, `stroke="${ink}" stroke-width="0.14"`) +
+    rect(0.35, `stroke="${ink}" stroke-width="0.04"`) +
+    `</g>`
+  );
+}
+
+/** Territory fills and hatches stop at lake shores: a mask with the lakes cut out. */
+function lakeHoles(w) {
+  if (!w.lakes.length) return '';
+  const { W, H } = frameOf(w);
+  const holes = w.lakes
+    .map(
+      l =>
+        `<path d="M${lakeShape(l, l.salt ? 1.4 : 1, l.salt ? 99 : 0)
+          .map(p => `${f2(p[0])},${f2(p[1])}`)
+          .join('L')}Z" fill="#000"/>`,
+    )
+    .join('');
+  return `<mask id="lakeholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>\n`;
+}
+
+/**
+ * Labels in two passes: every halo first, then every letter. With symbols on, the rivers are drawn
+ * again between the two, masked to the halos and faint: the river stays traceable under a name, but
+ * the halo still separates the letters from it (a full-strength river there crossed the letters).
+ */
+function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
+  const groups = { 'geography-labels': geography, landmarks, 'nation-labels': nations, cities };
+  const all = Object.values(groups).flat().join('\n');
+  // a name set on a curve sits in a scaled group: keep the group with its text
+  const texts =
+    all.match(/<g transform="[^"]*"><text[\s\S]*?<\/text><\/g>|<text[\s\S]*?<\/text>/g) ?? [];
+  const haloed = texts.filter(t => /<text[^>]*paint-order="stroke"/.test(t));
+  const halo = haloed.map(t => t.replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="none"')).join('');
+  const noHalo = markup =>
+    markup.replace(/<text[^>]*>/g, tag =>
+      tag.replace(
+        / stroke="[^"]*" stroke-width="[^"]*" stroke-linejoin="round" paint-order="stroke"/,
+        '',
+      ),
+    );
+  const river =
+    symbols && haloed.length
+      ? `<mask id="halomask"><g fill="#fff">${haloed
+          .map(t =>
+            t
+              .replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="#fff"')
+              .replace(/(<text[^>]*?) stroke="[^"]*"/, '$1 stroke="#fff"'),
+          )
+          .join(
+            '',
+          )}</g></mask><g id="rivers-over-halos" opacity="0.3" mask="url(#halomask)" clip-path="url(#landclip)">${riversSvg(w)}</g>\n`
+      : '';
+  return (
+    `<g id="label-halos">${halo}</g>\n${river}` +
+    Object.entries(groups)
+      .map(([id, items]) => `<g id="${id}">${noHalo(items.join('\n'))}</g>`)
+      .join('\n')
+  );
+}
+
+/** Routes and currents stop at the legend, title and compass instead of running through their text. */
+function furnitureHoles(furniture, W, H) {
+  const holes = furniture
+    .map(
+      ({ box: b }) =>
+        `<rect x="${f2(b.x0)}" y="${f2(b.y0)}" width="${f2(b.x1 - b.x0)}" height="${f2(b.y1 - b.y0)}" fill="#000"/>`,
+    )
+    .join('');
+  return `<mask id="furnitureholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>`;
+}
+
+/** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
+const nameKey = name =>
+  String(name ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
 
 /** @returns {string} the map SVG (see composeMap). */
 export const composeSvg = (world, options) => composeMap(world, options).svg;
@@ -229,9 +411,28 @@ export function compose(project, { pngWidth = 3840, embed = true, styleId } = {}
     svg: resolve(outDir, 'map.svg'),
     png: resolve(outDir, 'map.png'),
     overlay: resolve(outDir, 'map-overlay-only.svg'),
+    qaFile: resolve(outDir, 'qa.json'),
   };
   writeFileSync(files.svg, svg);
   writeFileSync(files.overlay, overlay);
   svgToPng(svg, files.png, { width: pngWidth });
-  return { ...files, art: artPath, stats };
+  const grid = artPath ? readImageGrid(artPath, frameOf(world), 400) : undefined;
+  const qa = compositionQA(world, stats, { grid, vectorWater: true });
+  writeFileSync(files.qaFile, JSON.stringify(qa, null, 2) + '\n');
+  return { ...files, art: artPath, stats, qa };
+}
+
+/** The point of a polygon farthest from its outline, on a coarse grid: where its name reads best. */
+function interiorPoint(polygon) {
+  const b = bounds(polygon),
+    step = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 24;
+  let best = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2],
+    bestDist = -1;
+  for (let y = b.y0 + step / 2; y < b.y1; y += step)
+    for (let x = b.x0 + step / 2; x < b.x1; x += step) {
+      if (!pointInPoly([x, y], polygon)) continue;
+      const d = distToPolyline([x, y], polygon, true);
+      if (d > bestDist) [best, bestDist] = [[x, y], d];
+    }
+  return best;
 }
