@@ -20,7 +20,7 @@ The left column has everything you need to start a map:
 
 | Control | What it does |
 |---|---|
-| **Drop your story here** | Accepts `.md`, `.txt`, `.docx` or `.html`, **one or many files at once**. A project named after the first file is created; the others are added to it as extra documents. |
+| **Drop your story here** | Accepts `.md`, `.txt`, `.docx`, `.html` or `.pdf`, **one or many files at once**. A PDF needs a text layer: a scanned book must go through OCR first. A project named after the first file is created; the others are added to it as extra documents. |
 | **Map name** | Optional. Overrides the project name. |
 | **Format** | Aspect ratio of the map: 16:9, 3:2, 4:3, 1:1 and others. It fixes the coordinate frame the model draws in. |
 | **Style** | Painting style. Each style is a prompt and sampler settings, defined in `styles/styles.json`. |
@@ -126,7 +126,7 @@ node wmb.mjs compose ember-reach            # 5 · final/map.svg, map.png, map-o
 node wmb.mjs critique ember-reach           #   a vision model reviews the painting (critique/critique.md)
 ```
 
-You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. `new` and `build` accept any number of files and folders; folders are searched recursively for `.md`, `.txt`, `.docx` and `.html`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
+You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. `new` and `build` accept any number of files and folders; folders are searched recursively for `.md`, `.txt`, `.docx`, `.html` and `.pdf`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
 
 ## Visual critique
 

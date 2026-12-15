@@ -12,7 +12,7 @@ WorldMapBuilder — turn a story into a political, geographic and narrative map.
 
   wmb build <story...> [--name n] [--style id] [--seeds 3] [--draft] [--aspect 16:9]
         Whole pipeline: analyse -> sketch -> paint -> refine -> final SVG/PNG.
-        <story...> is one or more files (.md .txt .docx .html) or folders of them.
+        <story...> is one or more files (.md .txt .docx .html .pdf) or folders of them.
   wmb studio [--port 8787]          Browser UI (drop a story file, watch it build)
 
 Step by step (each step is re-runnable, projects live in ./projects/<name>):
@@ -122,22 +122,22 @@ const COMMANDS = {
       say(`  ${id.padEnd(20)} ${style.label}`);
   },
 
-  new([name, ...storyArgs], o) {
+  async new([name, ...storyArgs], o) {
     const sources = [...[o.story ?? []].flat(), ...storyArgs].map(p => resolve(p));
     if (!name || !sources.length) throw new Error('Usage: wmb new <name> <story-file|folder>...');
     const project = Project.create(name);
     project.update({ aspect: o.aspect || '16:9' });
-    const chars = project.importStory(sources);
+    const chars = await project.importStory(sources);
     say(
       `Project "${project.name}" created from ${project.sources().length} document(s), ${chars} characters.\n` +
         `Next: wmb analyze ${project.name}`,
     );
   },
 
-  add([name, ...storyArgs]) {
+  async add([name, ...storyArgs]) {
     const project = openProject(name);
     if (!storyArgs.length) throw new Error('Usage: wmb add <name> <story-file|folder>...');
-    const chars = project.importStory(
+    const chars = await project.importStory(
       storyArgs.map(p => resolve(p)),
       { append: true },
     );
