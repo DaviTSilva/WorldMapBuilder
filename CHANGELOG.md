@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Long stories: over 120 000 characters, `analyze` reads a geographic excerpt instead of the whole text (and no longer cuts it at 400 000 characters). Passages are chosen without a model (place-like names, terrain, direction and travel words), every place-like name keeps its best passage, short and world-describing documents go in whole, and the budget grows with the work up to 300 000 characters; the digest prompt lists the names found. `00-excerpt.md` and `00-gazetteer.json` are kept in the project; `--full-story` sends everything.
 - Reef belts take a `channel` (the path of one navigable passage, `channelWidth`) and `gaps: false` (no other passages), for a coast that has a single way in.
 - Autofix joins route ends to the place they stop short of: an end within 2.5 units of a city or landmark is moved onto it (under 1 unit) or given a last leg, keeping the drawn course. Ends at the map edge are left alone.
 - Validation warns about a volcano drawn on a named city or landmark (two symbols on one place).
