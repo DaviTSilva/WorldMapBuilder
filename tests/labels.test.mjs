@@ -13,7 +13,7 @@ import {
   pathLabeler,
   labelBoxes,
 } from '../src/render/labels.mjs';
-import { legendBlock, coverCost } from '../src/render/furniture.mjs';
+import { legendBlock, coverCost, scaleBar } from '../src/render/furniture.mjs';
 import { validateWorld, makeLandTest, duplicateNames } from '../src/analysis/validate.mjs';
 import { segmentHitsBox } from '../src/core/geometry.mjs';
 import { normalize } from '../src/core/schema.mjs';
@@ -257,4 +257,15 @@ test('a name on a bending river sits on a near-straight sweep', () => {
   pathLabeler(layout, [])(arc, 'Sedge', 0.8, { ls: 0.04 }, [], 'river');
   const [placed] = layout.stats.labels;
   assert.ok(placed.straight || bendOk(placed.bend, placed.text), JSON.stringify(placed.bend));
+});
+
+test('a scale bar shows a round length, and only when the map width is known', () => {
+  assert.equal(scaleBar(undefined, 100), null);
+  const bar = scaleBar(11000, 100); // 110 km per unit: about 1000 km is an eighth of the map
+  const svg = bar.draw(10, 10);
+  assert.ok(svg.includes('1\u2009000 km'), 'thin-space thousands');
+  assert.match(svg, />500</);
+  assert.equal((svg.match(/<rect /g) || []).length, 4);
+  assert.ok(Math.abs(bar.w - (1000 / 110 + 2.4)) < 1e-9);
+  assert.match(scaleBar(800, 100).draw(0, 0), />100 km</);
 });

@@ -157,8 +157,50 @@ export function placeFurniture(layout, world, { theme, t, hasBorders, landTest, 
   const box = { x0: at.x, y0: at.y, x1: at.x + cw, y1: at.y + ch };
   layout.reserveFurniture('compass', box);
   const compassSvg = compass(at.x + cw / 2, at.y + 3.4, theme);
+  taken.push(box);
 
-  return { legendSvg, titleSvg, compassSvg };
+  // scale bar: only when the world says how wide the map is
+  let scaleSvg = '';
+  const bar = scaleBar(world.meta.widthKm, W);
+  if (bar) {
+    const bottom = spots(W, H, bar.w, bar.h, true);
+    const at = cheapest(bar.w, bar.h, { bl: bottom.bl, br: bottom.br, bc: bottom.bc });
+    if (at) {
+      layout.reserveFurniture('scale', at.box);
+      scaleSvg = bar.draw(at.x, at.y);
+    }
+  }
+
+  return { legendSvg, titleSvg, compassSvg, scaleSvg };
+}
+
+/**
+ * A scale bar in kilometres for a map `widthKm` wide: a round length near an eighth of the map,
+ * in four segments, dark and light in turn, with 0, the half and the whole length written above.
+ * @returns {{ w: number, h: number, draw: (x: number, y: number) => string } | null}
+ */
+export function scaleBar(widthKm, W) {
+  if (!(widthKm > 0)) return null;
+  const perUnit = widthKm / W,
+    target = (W / 8) * perUnit,
+    p = 10 ** Math.floor(Math.log10(target));
+  const km = [1, 2, 5, 10]
+    .map(k => k * p)
+    .reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a));
+  const len = km / perUnit,
+    h = 2.1;
+  const fmt = v => `${Math.round(v).toLocaleString('en-US').replace(/,/g, '\u2009')}`;
+  const draw = (x, y) => {
+    const by = y + 1.3,
+      seg = len / 4;
+    let s = '';
+    for (let k = 0; k < 4; k++)
+      s += `<rect x="${f2(x + 0.3 + k * seg)}" y="${f2(by)}" width="${f2(seg)}" height="0.32" fill="${k % 2 ? '#f4efe2' : '#2b2418'}" stroke="#2b2418" stroke-width="0.05"/>`;
+    const label = (dx, text, anchor = 'middle') =>
+      `<text x="${f2(x + 0.3 + dx)}" y="${f2(by - 0.3)}" text-anchor="${anchor}" font-family="${SANS}" font-size="0.62" font-weight="600" fill="#1E1E1E" stroke="#f4efe2" stroke-width="0.18" paint-order="stroke">${text}</text>`;
+    return `<g id="scale-bar">${s}${label(0, '0')}${label(len / 2, fmt(km / 2))}${label(len, `${fmt(km)} km`)}</g>`;
+  };
+  return { w: len + 2.4, h, draw };
 }
 
 /** Legend rows are generated from what the map actually contains. */

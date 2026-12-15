@@ -89,7 +89,7 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     .join('');
 
   // ---- furniture first: each piece takes the spot where it covers the least ----
-  const { legendSvg, compassSvg, titleSvg } = placeFurniture(layout, w, {
+  const { legendSvg, compassSvg, titleSvg, scaleSvg } = placeFurniture(layout, w, {
     theme,
     t,
     hasBorders: borderLines.length > 0,
@@ -248,7 +248,7 @@ ${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? map
 ${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
-${titleSvg}
+${scaleSvg}${titleSvg}
 ${neatline(W, H, theme)}
 </svg>`;
   return { svg, stats: layout.stats };
