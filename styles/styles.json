@@ -8,7 +8,7 @@
   "styles": {
     "fantasy-parchment": {
       "label": "Fantasy atlas (painted, parchment)",
-      "positive": "hand-painted terrain texture for an illustrated fantasy map of an imaginary continent, empty open sea, no writing, ink and watercolor on parchment, soft earthy land colours that change with the terrain, rocky shaded highlands, mottled forest canopy, deep teal ocean, fine ink coastlines, warm vignette, masterpiece, highly detailed",
+      "positive": "hand-painted terrain texture for an illustrated fantasy map of an imaginary continent, empty open sea, no writing, ink and watercolor on parchment, soft earthy land colours that change with the terrain, rocky shaded highlands, soft painted forest greens, deep teal ocean, fine ink coastlines, warm vignette, masterpiece, highly detailed",
       "denoise": 0.6,
       "strength": 0.8,
       "endPercent": 0.9,

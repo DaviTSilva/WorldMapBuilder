@@ -1,7 +1,7 @@
 // world.json -> the two images the painter is conditioned on:
 //
-//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, canopy marks
-//               and rocky bands under the ranges, multiplied by a synthetic hillshade
+//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes and rocky
+//               bands under the ranges, multiplied by a synthetic hillshade
 //               (render/relief.mjs). Texture only: rivers, lakes and the map symbols are drawn crisp by
 //               the final map's vector layer (render/symbols.mjs), so the painting never holds a
 //               second, misaligned copy of them. `symbols: true` paints them as well.
@@ -193,8 +193,8 @@ const svgOpen = F =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${F.PW}" height="${F.PH}" viewBox="0 0 ${F.W} ${F.H}">`;
 
 /**
- * The painter's start image. By default it carries texture only: biome colours, canopy and tundra
- * marks, rocky bands under the ranges, and the coast. Rivers, lakes and the map symbols are drawn by
+ * The painter's start image. By default it carries texture only: biome colours, hillshade, rocky
+ * bands under the ranges, and the coast. Rivers, lakes and the map symbols are drawn by
  * the final map's vector layer instead, so the painting never holds a second, misaligned copy of them.
  * `symbols: true` paints them too (for a map composed without the vector layer).
  */
@@ -263,8 +263,8 @@ ${sea ? `<g filter="url(#b3)">${sea}</g>\n` : ''}<g fill="${LAND_BASE}">${landSh
 <g clip-path="url(#land)">
   <g filter="url(#b3)">${biomes}</g>
   <g filter="url(#b2)">${hills}</g>
-  ${biomeTexture(w)}
-  ${ranges}
+  ${symbols ? biomeTexture(w) : ''}
+  <g filter="url(#b3)" opacity="0.6">${ranges}</g>
   ${symbols ? `${rivers}${lakes}\n  ${symbolsSvg(w, 'color')}` : ''}
 </g>
 <g fill="none" stroke="#2b3a2a" stroke-width="0.12" stroke-linejoin="round">${landShapes}</g>
