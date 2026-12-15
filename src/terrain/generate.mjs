@@ -123,6 +123,7 @@ function rangesToMountains(ranges, seed) {
       width: r.width ?? 3,
       snow: !!r.snow,
       kind: r.kind ?? 'range',
+      ...(r.face ? { face: r.face } : {}),
       ...(r.rock ? { rock: r.rock } : {}),
       ...(r.mist ? { mist: true } : {}),
     };

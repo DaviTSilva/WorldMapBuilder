@@ -148,6 +148,7 @@ export function mountainGlyphs(world) {
   const glyphs = [];
   for (const range of w.mountains) {
     if (!Array.isArray(range.path) || range.path.length < 2) continue;
+    if (range.kind === 'escarpment') continue; // drawn as a cliff line, see escarpmentSvg
     const width = range.width ?? 1.5,
       old = range.kind === 'old';
     const rows = width > 2.2 ? 3 : width > 1.1 ? 2 : 1;
@@ -793,6 +794,68 @@ export function riverMouths(world) {
   return out;
 }
 
+const FACING = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+/** The unit vector a cliff faces: `face` is a compass point (n, ne, e, se, s, sw, w, nw). */
+export function facing(face = 's') {
+  const v = [...String(face).toLowerCase()].reduce(
+    (acc, ch) => (FACING[ch] ? [acc[0] + FACING[ch][0], acc[1] + FACING[ch][1]] : acc),
+    [0, 0],
+  );
+  const len = Math.hypot(v[0], v[1]);
+  return len ? [v[0] / len, v[1] / len] : [0, 1];
+}
+
+/**
+ * Escarpments (`mountains[]` with `kind: "escarpment"`): the edge of a plateau, drawn the way
+ * topographic and illustrated maps draw a cliff. An ink line runs along the top edge, a pale rim lies
+ * on the high side, and tapered hachures, long and short in turn, hang down the face toward `face`
+ * (the low side, a compass point; south by default). No peaks are drawn along it.
+ */
+export function escarpmentSvg(world) {
+  const w = normalize(world);
+  const random = rng(seedOf(w) + 2718);
+  let out = '';
+  for (const range of w.mountains) {
+    if (range.kind !== 'escarpment' || !Array.isArray(range.path) || range.path.length < 2)
+      continue;
+    const pts = resample(range.path, 0.3),
+      down = facing(range.face),
+      reach = Math.min(1.4, 0.45 + (range.width ?? 1) * 0.3);
+    let ticks = '';
+    pts.forEach((p, k) => {
+      const a = pts[Math.max(0, k - 1)],
+        b = pts[Math.min(pts.length - 1, k + 1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      let n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+      if (n[0] * down[0] + n[1] * down[1] < 0) n = [-n[0], -n[1]];
+      const t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      const end = Math.min(k, pts.length - 1 - k),
+        taper = Math.min(1, 0.4 + end * 0.2);
+      const l = reach * taper * (k % 2 ? 0.55 : 1) * (0.85 + random() * 0.3),
+        half = 0.06;
+      const s = [p[0] + n[0] * 0.04, p[1] + n[1] * 0.04],
+        tip = [
+          p[0] + n[0] * l + t[0] * (random() - 0.5) * 0.08,
+          p[1] + n[1] * l + t[1] * (random() - 0.5) * 0.08,
+        ];
+      ticks += `M${f(s[0] - t[0] * half)},${f(s[1] - t[1] * half)} L${f(tip[0])},${f(tip[1])} L${f(s[0] + t[0] * half)},${f(s[1] + t[1] * half)} Z `;
+    });
+    const d = smoothPathD(range.path);
+    // the face in shadow: a soft band on the low side, under the hachures
+    const face = range.path.map(p => [
+      p[0] + down[0] * reach * 0.42,
+      p[1] + down[1] * reach * 0.42,
+    ]);
+    const rim = range.path.map(p => [p[0] - down[0] * 0.09, p[1] - down[1] * 0.09]);
+    out +=
+      `<path d="${smoothPathD(face)}" fill="none" stroke="#5a4530" stroke-opacity="0.2" stroke-width="${f(reach * 0.85)}" stroke-linecap="butt" stroke-linejoin="round"/>` +
+      `<path d="${ticks.trim()}" fill="#5a4530" fill-opacity="0.8"/>` +
+      `<path d="${smoothPathD(rim)}" fill="none" stroke="#f1e6c8" stroke-opacity="0.7" stroke-width="0.07" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="${d}" fill="none" stroke="#3e2f20" stroke-width="0.11" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return out ? `<g id="escarpments" clip-path="url(#landclip)">${out}</g>\n` : '';
+}
+
 /**
  * The information layer of the final map, drawn crisp over the painting: sea band, ink coastline,
  * rivers and lakes, ground marks, mist, mountains and trees. The painting gives colour and texture;
@@ -818,6 +881,7 @@ export function mapSymbolsLayer(world, land, coastInner) {
     `<g id="ground-marks">${groundMarksSvg(world)}</g>\n` +
     // mist lies under the peaks: it fills the valleys between them and the summits rise out of it
     mistSvg(world) +
+    escarpmentSvg(world) +
     `<g id="relief-symbols" opacity="0.9" filter="url(#grain)">${symbolsSvg(world, 'map')}</g>\n`
   );
 }

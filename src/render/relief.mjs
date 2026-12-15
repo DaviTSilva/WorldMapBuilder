@@ -46,7 +46,8 @@ export function heightField(world) {
     return {
       path: m.path,
       sigma,
-      amplitude: m.kind === 'old' ? 0.45 : 1, // old, eroded ranges are lower
+      // old, eroded ranges are lower; an escarpment is a step more than a ridge
+      amplitude: m.kind === 'old' ? 0.45 : m.kind === 'escarpment' ? 0.35 : 1,
       x0: Math.min(...xs) - 3 * sigma,
       x1: Math.max(...xs) + 3 * sigma,
       y0: Math.min(...ys) - 3 * sigma,
