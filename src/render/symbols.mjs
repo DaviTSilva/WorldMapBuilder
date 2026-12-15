@@ -182,7 +182,19 @@ export function mountainGlyphs(world) {
     });
   }
   for (const hill of w.hills) {
-    const n = Math.max(2, Math.round(((hill.rx ?? 2) * (hill.ry ?? 2)) / 1.2));
+    // a named hill is a landmark of the story (a lookout, a tooth of rock): one worn peak marks it
+    if (hill.name)
+      glyphs.push({
+        kind: 'peak',
+        worn: true,
+        x: hill.x,
+        y: hill.y + 0.3,
+        h: Math.min(1.5, 0.9 + Math.max(hill.rx ?? 1, hill.ry ?? 1) * 0.3),
+        snow: false,
+        seed: random(),
+      });
+    const n =
+      Math.max(2, Math.round(((hill.rx ?? 2) * (hill.ry ?? 2)) / 1.2)) - (hill.name ? 1 : 0);
     for (let k = 0; k < n; k++) {
       const t = random() * Math.PI * 2,
         r = Math.sqrt(random());
