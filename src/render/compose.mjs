@@ -110,21 +110,24 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     layout.reserve({ x0: lake.x - rx, y0: lake.y - ry, x1: lake.x + rx, y1: lake.y + ry });
   }
   for (const v of w.volcanoes)
-    layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 });
+    layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 }, 'symbol');
   for (const p of w.passes)
     if (p.name)
-      layout.reserve({
-        x0: p.x + 0.8,
-        y0: p.y - 1.4,
-        x1: p.x + 0.9 + textWidth(p.name, 0.72, 0, 0.5),
-        y1: p.y - 0.1,
-      });
+      layout.reserve(
+        {
+          x0: p.x + 0.8,
+          y0: p.y - 1.4,
+          x1: p.x + 0.9 + textWidth(p.name, 0.72, 0, 0.5),
+          y1: p.y - 0.1,
+        },
+        true,
+      );
   for (const c of w.cities)
-    layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 });
+    layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 }, 'symbol');
   for (const p of w.passes)
-    layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 });
+    layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 }, 'symbol');
   for (const l of w.landmarks)
-    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 });
+    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 }, 'symbol');
 
   // ---- labels, in priority order ----
   const byCapitalFirst = (a, b) => (b.capital ? 1 : 0) - (a.capital ? 1 : 0);

@@ -21,6 +21,13 @@ import {
 import { esc, f2, textWidth, textAttrs, citySymbol, landmarkSymbol } from './svg.mjs';
 
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+const grow = (b, d) => ({ x0: b.x0 - d, y0: b.y0 - d, x1: b.x1 + d, y1: b.y1 + d });
+
+/**
+ * Minimum clearance (map units) between a label and any text or point symbol already placed. Text
+ * never overlaps text: a name that can only be set on top of another is left out and reported.
+ */
+export const LABEL_GAP = 0.18;
 
 /** Registry of occupied boxes (map units), with placement statistics. */
 export class LabelLayout {
@@ -37,6 +44,8 @@ export class LabelLayout {
       placed: 0,
       forced: 0,
       forcedLabels: [],
+      // names that could only have been written over other text or a symbol: left out, and reported
+      omitted: [],
       overflow: [],
       labels: [],
       furniture: [],
@@ -49,12 +58,28 @@ export class LabelLayout {
   }
 
   isFree(box) {
-    return this.inside(box) && !this.boxes.some(other => overlaps(other, box));
+    return (
+      this.inside(box) && !this.hardHit(box) && !this.boxes.some(other => overlaps(other, box))
+    );
   }
 
-  /** How many reserved boxes `box` overlaps (Infinity when it leaves the map or covers furniture). */
+  /**
+   * True when `box` comes within LABEL_GAP of text or a point symbol, or covers furniture: such a spot
+   * is never taken.
+   */
+  hardHit(box) {
+    return (
+      this.underFurniture(box) ||
+      this.boxes.some(
+        other =>
+          other.hard && overlaps(other.hard === 'symbol' ? other : grow(other, LABEL_GAP), box),
+      )
+    );
+  }
+
+  /** How many reserved boxes `box` overlaps (Infinity when it leaves the map, covers furniture, text or a symbol). */
   hits(box) {
-    if (!this.inside(box) || this.underFurniture(box)) return Infinity;
+    if (!this.inside(box) || this.hardHit(box)) return Infinity;
     return this.boxes.filter(other => overlaps(other, box)).length;
   }
 
@@ -62,9 +87,25 @@ export class LabelLayout {
     return this.stats.furniture.some(f => overlaps(f.box, box));
   }
 
-  reserve(box) {
+  /**
+   * Reserves a box. `hard`: nothing may be written on it — `true` for text (kept LABEL_GAP away),
+   * `'symbol'` for a point symbol (a name may come right up to it).
+   */
+  reserve(box, hard = false) {
+    if (hard) box.hard = true;
     this.boxes.push(box);
     return box;
+  }
+
+  /** True when `box` touches text already placed (symbols do not count). */
+  textHit(box) {
+    return this.boxes.some(other => other.hard === true && overlaps(other, box));
+  }
+
+  /** A name that found no spot clear of text and symbols: not drawn, and reported by the QA. */
+  omit(text, kind) {
+    this.stats.omitted.push({ text, kind });
+    return '';
   }
 
   /** Legend, compass and title: reserved like any box and remembered for the QA. */
@@ -115,13 +156,18 @@ const boxAround = ([x, y], w, h) => ({
  * { x, y, anchor } for its first baseline. `height` covers every line of the label.
  */
 function placeBeside(layout, item, { width, height, size, gap = 0.75 }) {
+  const d = gap * 0.75;
   const candidates = {
     right: [item.x + gap, item.y - height / 2, 'start'],
     left: [item.x - gap - width, item.y - height / 2, 'end'],
     above: [item.x - width / 2, item.y - gap - height, 'middle'],
     below: [item.x - width / 2, item.y + gap, 'middle'],
+    aboveRight: [item.x + d, item.y - d - height, 'start'],
+    belowRight: [item.x + d, item.y + d, 'start'],
+    aboveLeft: [item.x - d - width, item.y - d - height, 'end'],
+    belowLeft: [item.x - d - width, item.y + d, 'end'],
   };
-  const sides = [item.side, 'right', 'left', 'above', 'below'].filter(
+  const sides = [item.side, ...Object.keys(candidates)].filter(
     (side, i, all) => candidates[side] && all.indexOf(side) === i,
   );
   const boxFor = side => {
@@ -129,15 +175,93 @@ function placeBeside(layout, item, { width, height, size, gap = 0.75 }) {
     return { box: { x0, y0, x1: x0 + width, y1: y0 + height }, anchor };
   };
   let pick = sides.map(boxFor).find(c => layout.isFree(c.box));
+  // crowded: the name moves to free space nearby, tied to its place by a leader line
+  if (!pick) pick = leaderSpot(layout, item, width, height);
   layout.count(!!pick, item.name);
-  pick ??= boxFor(sides[0]);
-  layout.reserve(pick.box);
-  layout.note(item.name, item.kind || 'point', [pick.box]);
+  if (!pick) {
+    // no free spot at all: the least crowded side that covers no text or symbol, else left out
+    pick = sides.map(boxFor).find(c => layout.inside(c.box) && !layout.hardHit(c.box));
+    if (!pick) return null;
+  }
+  layout.reserve(pick.box, true);
+  layout.note(
+    item.name,
+    item.kind || 'point',
+    [pick.box],
+    pick.leader ? { leader: pick.leader } : {},
+  );
+  if (pick.leader) pick.leader.forEach(b => layout.reserve(b, true));
 
   const { box, anchor } = pick;
   const x = anchor === 'start' ? box.x0 : anchor === 'end' ? box.x1 : (box.x0 + box.x1) / 2;
-  return { x, y: box.y0 + size * 0.95, anchor };
+  return { x, y: box.y0 + size * 0.95, anchor, leader: pick.leaderD };
 }
+
+/**
+ * A free spot for a crowded name, further out, joined to its place by a thin curved ink line (a
+ * callout, as on printed maps). Rings of 16 directions at growing distance; the line itself must not
+ * cross text or another symbol. Returns the spot with the line's path and the small boxes it covers.
+ */
+function leaderSpot(layout, item, width, height) {
+  const DIRS = 24;
+  // right and left first (names read best beside their place), then the diagonals, then up/down
+  const order = [...Array(DIRS).keys()].sort(
+    (a, b) =>
+      Math.abs(Math.sin((a / DIRS) * Math.PI * 2)) - Math.abs(Math.sin((b / DIRS) * Math.PI * 2)),
+  );
+  for (const r of [1.8, 2.5, 3.3, 4.3, 5.5, 7, 9])
+    for (const o of order) {
+      const t = (o / DIRS) * Math.PI * 2;
+      const ux = Math.cos(t),
+        uy = Math.sin(t);
+      const end = [item.x + ux * r, item.y + uy * r];
+      const anchor = ux > 0.3 ? 'start' : ux < -0.3 ? 'end' : 'middle';
+      const x0 =
+        anchor === 'start'
+          ? end[0] + 0.15
+          : anchor === 'end'
+            ? end[0] - 0.15 - width
+            : end[0] - width / 2;
+      const y0 =
+        Math.abs(uy) > 0.7 && anchor === 'middle'
+          ? uy > 0
+            ? end[1] + 0.1
+            : end[1] - 0.1 - height
+          : end[1] - height / 2;
+      const box = { x0, y0, x1: x0 + width, y1: y0 + height };
+      if (!layout.isFree(box)) continue;
+      // the line: from just outside the symbol to the near edge of the name, bowed a little
+      const start = [item.x + ux * 0.55, item.y + uy * 0.55];
+      const tip = [
+        anchor === 'start' ? box.x0 - 0.08 : anchor === 'end' ? box.x1 + 0.08 : end[0],
+        anchor === 'middle' ? (uy > 0 ? box.y0 - 0.05 : box.y1 + 0.05) : (box.y0 + box.y1) / 2,
+      ];
+      const mid = [(start[0] + tip[0]) / 2 - uy * 0.25, (start[1] + tip[1]) / 2 + ux * 0.25];
+      const line = [start, mid, tip];
+      const steps = resample(line, 0.3).slice(1, -1);
+      const boxes = steps.map(([x, y]) => ({
+        x0: x - 0.08,
+        y0: y - 0.08,
+        x1: x + 0.08,
+        y1: y + 0.08,
+      }));
+      // the line may pass beside a symbol, never through text
+      if (boxes.some(b => layout.textHit(b))) continue;
+      return {
+        box,
+        anchor,
+        leader: boxes,
+        leaderD: `M${f2(start[0])},${f2(start[1])} Q${f2(mid[0])},${f2(mid[1])} ${f2(tip[0])},${f2(tip[1])}`,
+      };
+    }
+  return null;
+}
+
+/** The leader line of a name set away from its place: a fine sepia ink curve. */
+const leaderSvg = d =>
+  d
+    ? `<path d="${d}" fill="none" stroke="#3a2c1c" stroke-width="0.06" stroke-linecap="round"/>`
+    : '';
 
 export function placeCity(layout, city) {
   const size = city.capital ? 1.05 : 0.9;
@@ -146,7 +270,9 @@ export function placeCity(layout, city) {
       city.sub ? textWidth(city.sub, 0.72, 0, 0.5) : 0,
     ),
     height = size * 1.15 + (city.sub ? 0.85 : 0);
-  const { x, y, anchor } = placeBeside(layout, city, { width, height, size });
+  const spot = placeBeside(layout, city, { width, height, size });
+  if (!spot) return citySymbol(city.x, city.y, city.capital) + layout.omit(city.name, 'city');
+  const { x, y, anchor } = spot;
   const style = {
     sans: true,
     w: city.capital ? 700 : 600,
@@ -157,7 +283,7 @@ export function placeCity(layout, city) {
     ? `<text x="${f2(x)}" y="${f2(y + 0.85)}" text-anchor="${anchor}" ${textAttrs(0.72, { ...style, italic: true })}>${esc(city.sub)}</text>`
     : '';
   return (
-    `<g id="city-${esc(city.id || city.name)}">${citySymbol(city.x, city.y, city.capital)}` +
+    `<g id="city-${esc(city.id || city.name)}">${leaderSvg(spot.leader)}${citySymbol(city.x, city.y, city.capital)}` +
     `<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(city.name)}</text>` +
     `${sub}</g>`
   );
@@ -170,7 +296,9 @@ export function placeLandmark(layout, landmark) {
   if (!landmark.name) return symbol;
   const width = textWidth(landmark.name, size, 0, 0.5),
     height = size * 1.15;
-  const { x, y, anchor } = placeBeside(layout, landmark, { width, height, size, gap: 0.75 });
+  const spot = placeBeside(layout, landmark, { width, height, size, gap: 0.75 });
+  if (!spot) return symbol + layout.omit(landmark.name, 'landmark');
+  const { x, y, anchor } = spot;
   const style = {
     sans: true,
     italic: true,
@@ -178,7 +306,7 @@ export function placeLandmark(layout, landmark) {
     fill: '#2a2118',
     halo: 'rgba(255,255,255,0.85)',
   };
-  return `<g>${symbol}<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(landmark.name)}</text></g>`;
+  return `<g>${leaderSvg(spot.leader)}${symbol}<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(landmark.name)}</text></g>`;
 }
 
 /** Named roads and sea lanes: small italic text along the route. */
@@ -312,12 +440,21 @@ export function pathLabeler(layout, defs) {
     // the full size first; a smaller one when the name finds no free stretch at full size
     let best = null,
       size = fullSize;
-    for (const scale of [1, 0.85, 0.72]) {
+    const worse = (a, b) => a.hard > b.hard || (a.hard === b.hard && a.hits > b.hits);
+    for (const scale of [1, 0.85, 0.72, 0.62]) {
       const found = placeAlong(layout, path, text, fullSize * scale, style, preferredWindows);
-      if (!best || found.hits < best.hits) [best, size] = [found, fullSize * scale];
+      if (!best || worse(best, found)) [best, size] = [found, fullSize * scale];
       if (!found.hits) break;
     }
-    best.boxes.forEach(b => layout.reserve(b));
+    // a name that could only be written over other text or a symbol is left out
+    // no stretch along the line is clear of other text: written level, beside the line, at the
+    // nearest free spot; left out only when there is none
+    if (best.hard) {
+      const level = levelBeside(layout, path, text, fullSize, style);
+      if (!level) return layout.omit(text, kind);
+      [best, size] = [level, level.size];
+    }
+    best.boxes.forEach(b => layout.reserve(b, true));
     layout.count(best.hits === 0, text);
     layout.stats.labels.push({
       text,
@@ -333,6 +470,46 @@ export function pathLabeler(layout, defs) {
     defs.push(`<path id="${id}" d="${smoothPathD(curve)}"/>`);
     return `<g transform="scale(0.1)"><text ${textAttrs(size, { ...style, k: 10 })}><textPath href="#${id}" startOffset="50%" text-anchor="middle"><tspan dy="${f2(-size * 2.5)}">${esc(text)}</tspan></textPath></text></g>`;
   };
+}
+
+/**
+ * A level (horizontal) spot for a line's name next to the line, at full size or smaller: sample
+ * points along the line, nudged up to a few units away, first free one wins.
+ */
+function levelBeside(layout, path, text, fullSize, style) {
+  const pts = resample(path, 1);
+  const mid = (pts.length - 1) / 2;
+  pts.sort((a, b) => Math.abs(pts.indexOf(a) - mid) - Math.abs(pts.indexOf(b) - mid));
+  for (const scale of [1, 0.85, 0.72])
+    for (const r of [0, 1, 1.8, 2.8, 4])
+      for (const p of pts)
+        for (let k = 0; k < (r ? 8 : 1); k++) {
+          const size = fullSize * scale,
+            width = textWidth(text, size, style.ls || 0, 0.6);
+          const t = (k / 8) * Math.PI * 2;
+          const cx = p[0] + Math.cos(t) * r,
+            cy = p[1] + Math.sin(t) * r * 0.7;
+          const box = {
+            x0: cx - width / 2,
+            y0: cy - size * 0.9,
+            x1: cx + width / 2,
+            y1: cy + size * 0.3,
+          };
+          if (!layout.isFree(box)) continue;
+          return {
+            size,
+            line: [
+              [cx - width * 0.52, cy + size * 0.2],
+              [cx + width * 0.52, cy + size * 0.2],
+            ],
+            bend: { perGlyph: 0, total: 0 },
+            boxes: [box],
+            hits: 0,
+            hard: 0,
+            straight: true,
+          };
+        }
+  return null;
 }
 
 /**
@@ -419,12 +596,18 @@ function placeAlong(layout, path, text, size, style, preferredWindows) {
         cy = q[1] + up[1] * size * 0.55;
       boxes.push({ x0: cx - half, y0: cy - half, x1: cx + half, y1: cy + half });
     }
-    return { ...c, line, boxes, hits: boxes.filter(bx => !layout.isFree(bx)).length };
+    return {
+      ...c,
+      line,
+      boxes,
+      hits: boxes.filter(bx => !layout.isFree(bx)).length,
+      hard: boxes.filter(bx => !layout.inside(bx) || layout.hardHit(bx)).length,
+    };
   };
 
   let best = null;
   const consider = c => {
-    if (!best || c.hits < best.hits) best = c;
+    if (!best || c.hard < best.hard || (c.hard === best.hard && c.hits < best.hits)) best = c;
     return c.hits === 0;
   };
   const smooth = candidates.filter(c => c.smooth);
@@ -437,9 +620,22 @@ function placeAlong(layout, path, text, size, style, preferredWindows) {
       -size * 3,
       size * 3.8,
       -size * 4.2,
+      size * 5.2,
+      -size * 5.6,
+      size * 6.8,
+      -size * 7.2,
     ])
       for (const c of smooth) if (consider(tryLine(c, offset))) break search;
-    for (const offset of [size * 1.2, -size * 1.4, size * 2.4, -size * 2.8])
+    for (const offset of [
+      size * 1.2,
+      -size * 1.4,
+      size * 2.4,
+      -size * 2.8,
+      size * 4,
+      -size * 4.4,
+      size * 6,
+      -size * 6.4,
+    ])
       for (const c of straight) if (consider(tryLine(c, offset))) break search;
   }
   if (!best) {
@@ -540,10 +736,12 @@ export function lakeLabel(layout, lake, theme) {
   ];
   const boxOf = o => ({ x0: o[3], y0: o[2] - 0.7, x1: o[3] + width, y1: o[2] + 0.3 });
   const free = options.find(o => layout.isFree(boxOf(o)));
+  const usable = free ?? options.find(o => layout.inside(boxOf(o)) && !layout.hardHit(boxOf(o)));
+  if (!usable) return layout.omit(lake.name, 'lake');
   layout.count(!!free, lake.name);
-  const [anchor, x, y] = free || options[0];
-  layout.reserve(boxOf(free || options[0]));
-  layout.note(lake.name, 'lake', [boxOf(free || options[0])]);
+  const [anchor, x, y] = usable;
+  layout.reserve(boxOf(usable), true);
+  layout.note(lake.name, 'lake', [boxOf(usable)]);
   return `<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, { fill: theme.river, halo: 'rgba(255,255,255,0.7)', italic: true })}>${esc(lake.name)}</text>`;
 }
 
@@ -633,6 +831,7 @@ const ring = (rx, ry) => {
   return out;
 };
 const SEA_RING = ring(3.5, 2.5);
+const REGION_RING = ring(2.2, 1.5);
 
 /**
  * Sea names stay at sea and in the open: the requested point, or the nearest nudge that is off land,
@@ -658,10 +857,10 @@ export function seaLabel(layout, sea, theme, landTest) {
   const pick =
     bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { valid, lines: SEA_LINES }) ??
     bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { lines: SEA_LINES });
-  layout.count(!!pick?.clean, sea.name);
-  const at = pick?.at ?? [sea.x, sea.y],
-    boxes = pick?.boxes ?? boxesAt(at);
-  boxes.forEach(b => layout.reserve(b));
+  if (!pick) return layout.omit(sea.name, 'sea');
+  layout.count(!!pick.clean, sea.name);
+  const { at, boxes } = pick;
+  boxes.forEach(b => layout.reserve(b, true));
   layout.note(sea.name, 'sea', boxes);
   const rotate = sea.rotation
     ? ` transform="rotate(${sea.rotation} ${f2(at[0])} ${f2(at[1])})"`
@@ -674,6 +873,8 @@ const REGION_TYPE = [
   [1.05, 0.4],
   [1.0, 0.25],
   [0.92, 0.12],
+  [0.82, 0.08],
+  [0.72, 0.05],
 ];
 
 const REGION_NUDGES = [
@@ -707,10 +908,16 @@ export function regionLabel(layout, region, theme, { penalty } = {}) {
   for (const [size, ls] of REGION_TYPE) {
     const width = textWidth(region.name, size, ls, 0.5);
     const boxesAt = at => labelBoxes(at, width, 1.4, region.rotation || 0);
-    const found = bestNudge(layout, [region.x, region.y], REGION_NUDGES, boxesAt, {
-      lines: [...AREA_LINES, 'river'],
-      penalty,
-    });
+    const found = bestNudge(
+      layout,
+      [region.x, region.y],
+      [...REGION_NUDGES, ...REGION_RING],
+      boxesAt,
+      {
+        lines: [...AREA_LINES, 'river'],
+        penalty,
+      },
+    );
     if (!found) continue;
     found.size = size;
     found.ls = ls;
@@ -718,13 +925,10 @@ export function regionLabel(layout, region, theme, { penalty } = {}) {
     if (!pick || found.score < pick.score) pick = found;
     if (!found.score) break;
   }
-  const [size, ls] = pick ? [pick.size, pick.ls] : REGION_TYPE[0];
-  layout.count(!!pick?.clean, region.name);
-  const at = pick?.at ?? [region.x, region.y],
-    boxes =
-      pick?.boxes ??
-      labelBoxes(at, textWidth(region.name, size, ls, 0.5), 1.4, region.rotation || 0);
-  boxes.forEach(b => layout.reserve(b));
+  if (!pick) return layout.omit(region.name, 'region');
+  const { size, ls, at, boxes } = pick;
+  layout.count(!!pick.clean, region.name);
+  boxes.forEach(b => layout.reserve(b, true));
   layout.note(region.name, 'region', boxes, { at, rotation: region.rotation || 0 });
   const rotate = region.rotation ? ` transform="rotate(${region.rotation} ${at[0]} ${at[1]})"` : '';
   return `<text x="${f2(at[0])}" y="${f2(at[1])}" text-anchor="middle" dominant-baseline="middle"${rotate} ${textAttrs(size, { fill: theme.relief, halo: theme.reliefHalo, italic: true, ls })}>${esc(region.name)}</text>`;
@@ -743,8 +947,8 @@ export function nationLabel(layout, nation, theme, landTest) {
     words = nation.name.split(/\s+/),
     edges = [nation.polygon, ...landTest.polys];
 
-  const fit = p => {
-    const available = horizontalRun(p, inside, 70, 0.4).width;
+  const fit = (p, shrink = 1) => {
+    const available = horizontalRun(p, inside, 70, 0.4).width * shrink;
     let lines = [nation.name],
       size = Math.min(2.4, available / (nation.name.length * (0.62 + ls)));
     if (size < 1.3 && words.length > 1) {
@@ -804,12 +1008,26 @@ export function nationLabel(layout, nation, theme, landTest) {
       const score = f.size * (f.fits ? 1 : 0.55) * (crossed ? 0.5 : 1) + c.clearance * 0.02;
       if (!best || score > best.score) best = { ...f, score };
     }
+    // crowded: smaller names, every candidate point
+    for (const shrink of [0.8, 0.65, 0.5]) {
+      if (best) break;
+      for (const c of candidates.slice(0, 900)) {
+        const f = fit(c.p, shrink);
+        if (!layout.isFree(f.box)) continue;
+        const crossed = layout.linesThrough(f.box, AREA_LINES).length > 0;
+        const score = f.size * (crossed ? 0.5 : 1) + c.clearance * 0.02;
+        if (!best || score > best.score) best = { ...f, score, fits: true };
+      }
+    }
     chosen = best || (candidates[0] && fit(candidates[0].p));
   }
   if (!chosen) return '';
+  // never over other text or a symbol: a requested spot that collides, or a fallback, is given up
+  if (!layout.inside(chosen.box) || layout.hardHit(chosen.box))
+    return layout.omit(nation.name, 'nation');
   layout.count(chosen.score !== undefined || !!nation.labelAt, nation.name); // fallback = collision
   if (!chosen.fits) layout.stats.overflow.push(nation.name);
-  layout.reserve(chosen.box);
+  layout.reserve(chosen.box, true);
   layout.note(nation.name, 'nation', [chosen.box]);
 
   const style = { fill: theme.land, halo: theme.landHalo, ls, w: 600 };

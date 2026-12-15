@@ -214,3 +214,28 @@ test('sea and region names keep clear of a current when they can', () => {
     ),
   );
 });
+
+test('text never overlaps text: crowded places get leader lines, and a name with no clear spot is left out and reported', async () => {
+  const { compositionQA } = await import('../src/render/qa.mjs');
+  const world = testWorld();
+  // a cluster of places one unit apart: there is no room for all their names beside them
+  const cx = 40,
+    cy = 20;
+  world.cities.push(
+    ...[0, 1, 2, 3, 4, 5].map(i => ({
+      name: `Cluster Town ${i}`,
+      x: cx + (i % 3) * 1.1,
+      y: cy + Math.floor(i / 3) * 1.1,
+    })),
+  );
+  const { svg, stats } = composeMap(world, { artHref: null });
+  const qa = compositionQA(world, stats);
+  assert.equal(qa.issues.filter(i => i.check === 'overlapping').length, 0, 'no overlapping text');
+  assert.ok(
+    stats.labels.some(l => l.leader),
+    'at least one crowded name is set away from its place with a leader line',
+  );
+  assert.match(svg, /stroke="#3a2c1c" stroke-width="0.06"/, 'the leader line is drawn');
+  for (const o of stats.omitted)
+    assert.ok(qa.issues.some(i => i.check === 'omitted' && i.text.includes(o.text)));
+});
