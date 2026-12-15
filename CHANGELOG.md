@@ -16,13 +16,27 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - `meta.legend: "full"` keeps the larger legend; the default is now compact.
 - Final map information layer (`compose`, `symbols: false` to leave it out): over the painting, the map's own rivers, lakes, mountains, trees, open-ground marks (grass tufts, dunes) and an ink coastline are drawn as vectors with a paper grain, so they stay sharp at any zoom instead of the painter's blur. A band of sea colour along the coast reopens fjords and inlets the painter closed, and tundra gets a moss wash instead of a blue-grey fog.
 - Ranges take `rock: "dark"` (dark stone instead of warm sandstone) and `mist: true` (low cloud in the valleys between the peaks) in the terrain plan and in `mountains[]`.
+- Escarpments: `kind: "escarpment"` with a `face` compass point, in `mountains[]` and terrain-plan ranges. The final map draws a plateau edge as an ink cliff line with a pale rim, hachures and a shadow band toward the face, instead of peaks; the legend has an Escarpment row.
+- Leader lines: a point label with no free side is moved to the nearest free spot (up to 9 units away) and tied to its place by a thin line that may pass over symbols but never over text. The QA counts names left out (`omitted`).
+- Coastal echo lines: four fading lines repeat the coast out at sea, as on engraved maps (`meta.ripples: false` turns them off).
+- A graduated frame (outer rule, dark and light segments, inner rule) replaces the faint edge line.
+- Scale bar in kilometres when `meta.widthKm` gives the map's width.
 
 ### Changed
+- The painting is texture only: rivers, lakes, mountains and trees are left out of the sketch and the ControlNet guide (`symbols: false`), so they are drawn once, by the information layer, instead of painted and drawn twice. Relief noise is softened and range bands blurred so the texture has no cell pattern.
+- Lakes have irregular shores (several harmonics), shallows, deep water, dashed water lines and an ink shore; salt lakes a stippled crust. Territory fills stop at lake shores.
+- More variety: four peak silhouettes, snow caps cut at a per-peak snow line with a lit and a shaded side, three conifer and three broadleaf builds, per-tree size and lean, mixed stands, grass tufts.
+- Volcanoes are dark cones with a glowing crater, lava streaks and smoke; on small islands mountains and trees shrink to fit, and a volcano is never dropped.
+- Landmark icons are drawn as illustrated pictograms with a white outline: a pickaxe striking an ore rock for a mine, crossed swords (pointed blades, red guard and pommel) for a battle.
+- Text on a path may turn at most 10° between glyphs and 40° in all, less for a short name; flatter stretches are tried first. Labels keep a minimum gap from each other and never overlap.
 - Painter: the map carries its symbols again. Ranges, hills and volcanoes are drawn as illustrated mountains (oblique peaks with a lit and a shaded face, hachures, ink outline, snow on high crests; worn ranges as low broad peaks) and forests as small trees (broad crowns, conifers in the taiga), in colour in the sketch and as ink lines in the ControlNet guide, so the painting restyles them but no longer erases small ranges or turns forests into haze (`src/render/symbols.mjs`). The default style asks for an illustrated, hand-drawn fantasy map instead of a terrain painting, the rainforest and taiga regional prompts ask for drawn trees, and tundra has its own prompt (it was painted as glacier).
 - Map symbols are muted: tree greens are mixed towards an earthy olive, and mountain faces fade into the land at their foot instead of standing on a flat base.
 - Trenches are drawn as a soft gradient on the map and in the sketch: stacked faint strokes that fade to the sides and towards both ends, instead of a dark band with round caps.
 
 ### Fixed
+- Rivers end at the coast: they are clipped to the land and the coastline opens at their mouths instead of crossing the sea.
+- Symbols are drawn over the coastline, never cut by it; a peak whose body sits on a river or lake is left out.
+- Rivers stay visible under labels: they are drawn again over the label halos instead of fading under them.
 - River and range names are written on a smoothed copy of their stretch, turned upright, and set straight beside a tight meander instead of breaking on its bends; a crowded name tries smaller sizes before colliding.
 - A name is written once: a region, sea, lake, nation, city or landmark keeps it over a range, river, route or current with the same name.
 - The legend, compass and title are placed where they cover the least (named seas, cities, sea features, named rivers and ranges, land), and the legend is compact; sea names are never left under them.
