@@ -8,9 +8,10 @@ import { makeLandTest } from './validate.mjs';
 const SNAP_DISTANCE = 0.35; // nation vertices closer than this are treated as the same border point
 const MAX_CITY_NUDGE = 3; // how far (map units) a city in the sea may be moved onto land
 const ROUTE_END_OK = 0.3; // a route end this close to a place already reaches it
-const ROUTE_SNAP = 2.5; // a route end this close to a place is meant to reach it
+const ROUTE_SNAP = 3.5; // a route end this close to a place is meant to reach it
 const ROUTE_MOVE = 1; // closer than this the end point moves; farther, a last leg is added
 const EDGE = 1; // a route end this close to the map edge leaves the map on purpose
+const EDGE_NEAR = 3; // a route end this close to the edge, with no place near, is meant to leave the map
 
 /** @returns {{ world: import('../core/schema.mjs').World, notes: string[] }} */
 export function autofix(input) {
@@ -110,9 +111,29 @@ function moveCitiesOntoLand(world) {
 }
 
 /**
+ * Where the line from `from` through the route end `p` meets the map edge, when that is at most
+ * 1.5 EDGE_NEAR beyond `p` (a slanting course) and `p` is within EDGE_NEAR of the edge; otherwise null.
+ */
+function toEdge(from, p, F) {
+  const near = Math.min(p[0], p[1], F.W - p[0], F.H - p[1]);
+  if (near > EDGE_NEAR) return null;
+  const dx = p[0] - from[0],
+    dy = p[1] - from[1];
+  const ts = [
+    dx < 0 ? -p[0] / dx : dx > 0 ? (F.W - p[0]) / dx : Infinity,
+    dy < 0 ? -p[1] / dy : dy > 0 ? (F.H - p[1]) / dy : Infinity,
+  ];
+  const t = Math.min(...ts);
+  if (!Number.isFinite(t) || Math.hypot(dx * t, dy * t) > EDGE_NEAR * 1.5) return null;
+  return [+(p[0] + dx * t).toFixed(2), +(p[1] + dy * t).toFixed(2)];
+}
+
+/**
  * A route that stops short of a city or a landmark reads as going nowhere. Each end within ROUTE_SNAP
  * of a named place is joined to it: moved onto it when close, or given a last leg when farther, so
- * the drawn course is kept. Ends at the map edge (routes that leave the map) are left alone.
+ * the drawn course is kept. Ends at the map edge (routes that leave the map) are left alone; an end
+ * a little short of the edge, with no place near, is carried on to it (a voyage "to Bristol" that
+ * stops 2 units inside the frame reads as stopping at sea).
  * @returns {string[]} the routes that changed
  */
 export function snapRouteEnds(world) {
@@ -134,7 +155,15 @@ export function snapRouteEnds(world) {
         const d = dist(p, [q.x, q.y]);
         if (!best || d < best.d) best = { q, d };
       }
-      if (!best || best.d > ROUTE_SNAP || best.q === first) continue;
+      if (!best || best.d > ROUTE_SNAP || best.q === first) {
+        const out = toEdge(r.path[head ? 1 : end - 1], p, F);
+        if (out && (!best || best.d > ROUTE_END_OK)) {
+          if (head) r.path.unshift(out);
+          else r.path.push(out);
+          moved = true;
+        }
+        continue;
+      }
       first = best.q; // both ends never join the same place
       if (best.d <= ROUTE_END_OK) continue;
       const at = [best.q.x, best.q.y];

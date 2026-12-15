@@ -28,6 +28,8 @@ const grow = (b, d) => ({ x0: b.x0 - d, y0: b.y0 - d, x1: b.x1 + d, y1: b.y1 + d
  * never overlaps text: a name that can only be set on top of another is left out and reported.
  */
 export const LABEL_GAP = 0.18;
+/** Two area names end to end closer than this (map units) read as one name. */
+const IN_LINE_GAP = 1.5;
 
 /** Registry of occupied boxes (map units), with placement statistics. */
 export class LabelLayout {
@@ -81,6 +83,31 @@ export class LabelLayout {
   hits(box) {
     if (!this.inside(box) || this.hardHit(box)) return Infinity;
     return this.boxes.filter(other => overlaps(other, box)).length;
+  }
+
+  /**
+   * How many names already placed sit in line with a name whose `boxes` are given, end to end within
+   * IN_LINE_GAP: two level names on one baseline read as one ("The Marsh Captain Kidd's Anchorage").
+   * Names are compared whole (a name on a path or a rotated one is many small boxes).
+   */
+  inLine(boxes) {
+    const whole = bs => ({
+      x0: Math.min(...bs.map(b => b.x0)),
+      y0: Math.min(...bs.map(b => b.y0)),
+      x1: Math.max(...bs.map(b => b.x1)),
+      y1: Math.max(...bs.map(b => b.y1)),
+    });
+    const level = b => b.x1 - b.x0 > 2 * (b.y1 - b.y0);
+    const box = whole(boxes);
+    if (!level(box)) return 0;
+    return this.stats.labels.filter(({ boxes: bs }) => {
+      if (!bs?.length) return false;
+      const o = whole(bs);
+      if (!level(o) || overlaps(o, box)) return false;
+      const shared = Math.min(o.y1, box.y1) - Math.max(o.y0, box.y0);
+      const gap = Math.max(o.x0 - box.x1, box.x0 - o.x1);
+      return shared >= 0.5 * Math.min(o.y1 - o.y0, box.y1 - box.y0) && gap < IN_LINE_GAP;
+    }).length;
   }
 
   underFurniture(box) {
@@ -760,6 +787,11 @@ export function lakeLabel(
     ['end', lake.x - rx - 0.3, lake.y + 0.25, lake.x - rx - 0.3 - width],
     ['middle', lake.x, lake.y + ry + 1.1, lake.x - width / 2],
     ['middle', lake.x, lake.y - ry - 0.5, lake.x - width / 2],
+    // the corners, for a crowded spot (a hill under a fort, a shoal among names)
+    ['start', lake.x + rx * 0.7, lake.y - ry - 0.5, lake.x + rx * 0.7],
+    ['end', lake.x - rx * 0.7, lake.y - ry - 0.5, lake.x - rx * 0.7 - width],
+    ['start', lake.x + rx * 0.7, lake.y + ry + 1.1, lake.x + rx * 0.7],
+    ['end', lake.x - rx * 0.7, lake.y + ry + 1.1, lake.x - rx * 0.7 - width],
   ];
   const boxOf = o => ({ x0: o[3], y0: o[2] - 0.7, x1: o[3] + width, y1: o[2] + 0.3 });
   const free = options.find(o => layout.isFree(boxOf(o)));
@@ -839,7 +871,7 @@ function bestNudge(
     const hits = boxes.reduce((sum, b) => sum + layout.hits(b), 0);
     if (hits === Infinity) continue;
     const crossed = new Set(boxes.flatMap(b => layout.linesThrough(b, lines))).size,
-      cost = penalty(at, boxes);
+      cost = penalty(at, boxes) + 8 * layout.inLine(boxes);
     if (!hits && !crossed && !cost) return { at, boxes, clean: true };
     const score = hits * 20 + crossed * 3 + cost + i * 0.01;
     if (!best || score < best.score) best = { at, boxes, clean: !hits, score };
@@ -882,20 +914,43 @@ function edgePoints(b) {
 }
 
 export function seaLabel(layout, sea, theme, landTest) {
-  const [size, ls] = SEA_TYPE[sea.size] || SEA_TYPE.medium,
-    width = textWidth(sea.name, size, ls, 0.5);
-  const boxesAt = at => labelBoxes(at, width, size * 0.8, sea.rotation || 0);
+  const [size0, ls0] = SEA_TYPE[sea.size] || SEA_TYPE.medium;
   // off land: the centre and every point along the boxes' edges are at sea (a sea name with a letter
   // on the coast reads as a name of the land)
   const valid = (q, boxes) =>
     !landTest.inLand(q) && !boxes.some(b => edgePoints(b).some(p => landTest.inLand(p)));
   const nudges = [...SEA_NUDGES, ...SEA_RING];
-  const pick =
-    bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { valid, lines: SEA_LINES }) ??
-    bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { lines: SEA_LINES });
+  // the wide spacing first; tighter, then a little smaller, when the wide name only fits over a line
+  // or another name (a narrow anchorage, a strait)
+  let pick = null,
+    reach = Infinity;
+  for (const [size, ls] of [
+    [size0, ls0],
+    [size0, ls0 * 0.4],
+    [size0 * 0.85, ls0 * 0.3],
+  ]) {
+    const width = textWidth(sea.name, size, ls, 0.5);
+    const boxesAt = at => labelBoxes(at, width, size * 0.8, sea.rotation || 0);
+    let found = bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { valid, lines: SEA_LINES });
+    if (found) found.atSea = true;
+    else found = bestNudge(layout, [sea.x, sea.y], nudges, boxesAt, { lines: SEA_LINES });
+    if (!found) continue;
+    Object.assign(found, { size, ls, score: found.score ?? 0 });
+    // a smaller name only helps where it stands: it may not wander farther off than the full one
+    const off = Math.hypot(found.at[0] - sea.x, found.at[1] - sea.y);
+    if (pick && off > reach) continue;
+    // a spot fully at sea beats one touching the coast; then the cheaper spot, by a clear margin
+    const better =
+      !pick ||
+      (found.atSea && !pick.atSea) ||
+      (found.atSea === pick.atSea && found.score < pick.score - 0.5);
+    if (better) pick = found;
+    if (reach === Infinity) reach = off + 1;
+    if (pick.atSea && !pick.score) break;
+  }
   if (!pick) return layout.omit(sea.name, 'sea');
   layout.count(!!pick.clean, sea.name);
-  const { at, boxes } = pick;
+  const { at, boxes, size, ls } = pick;
   boxes.forEach(b => layout.reserve(b, true));
   layout.note(sea.name, 'sea', boxes);
   const rotate = sea.rotation

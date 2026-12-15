@@ -84,7 +84,13 @@ export function generateTerrain(world, { res = 4 } = {}) {
       }),
     );
   }
-  if (plan.climate) w.biomes = generateBiomes(field, plan, F, { seed, rivers: w.rivers, climate });
+  if (plan.climate)
+    w.biomes = generateBiomes(field, plan, F, {
+      seed,
+      rivers: w.rivers,
+      climate,
+      named: w.regions,
+    });
   const sea = generateSea(field, plan, w.land, seed);
   w.seaFeatures = sea.seaFeatures;
   warnings.push(...sea.warnings);

@@ -79,3 +79,38 @@ test('biomes: generated, never rectangular, and a biome feature forces its type'
   assert.equal(r.metrics.find(m => m.id === 'rectangularBiomes').value, '0');
   assert.deepEqual(validateWorld(w).errors, []);
 });
+
+test('a region named for what grows there gets it, whatever the climate gave', () => {
+  const desert = regions => ({
+    meta: { aspect: '16:9', seed: 3 },
+    regions,
+    terrain: {
+      masses: [
+        {
+          id: 'main',
+          spine: [
+            [32, 28],
+            [84, 28],
+          ],
+          width: 30,
+          rough: 0.3,
+        },
+      ],
+      climate: { latTop: 26, latBottom: 18 },
+    },
+  });
+  const biomeAt = (w, p) => w.biomes.findLast(b => pointInPoly(p, b.polygon))?.type;
+  const { world: bare } = generateTerrain(desert([]));
+  assert.equal(biomeAt(bare, [60, 28]), 'desert');
+  assert.equal(biomeAt(bare, [45, 28]), 'desert');
+  const { world: named } = generateTerrain(
+    desert([
+      { name: 'Grey Woods', x: 60, y: 28 },
+      { name: 'The Marsh', x: 45, y: 28 },
+      { name: 'The Plateau', x: 72, y: 28 },
+    ]),
+  );
+  assert.equal(biomeAt(named, [60, 28]), 'tropical_forest', 'warm woods are tropical');
+  assert.equal(biomeAt(named, [45, 28]), 'wetland');
+  assert.equal(biomeAt(named, [72, 28]), 'desert', 'a name that says nothing changes nothing');
+});

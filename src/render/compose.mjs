@@ -109,6 +109,9 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
       ry = (lake.ry ?? 0.6) + 0.1;
     layout.reserve({ x0: lake.x - rx, y0: lake.y - ry, x1: lake.x + rx, y1: lake.y + ry });
   }
+  // a reef or a shoal is a pattern on the water: a sea name written over its dots reads as its name
+  for (const s of w.seaFeatures)
+    if (!s.path) for (const piece of s.polygons ?? []) layout.reserve({ ...bounds(piece) });
   for (const v of w.volcanoes)
     layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 }, 'symbol');
   for (const p of w.passes)
