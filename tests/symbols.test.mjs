@@ -197,3 +197,18 @@ test('lakes have an irregular shore, shallows, water lines; a salt lake sits in 
   assert.match(svg, /stroke-dasharray/, 'water lines along the shore');
   assert.match(lakeSvg({ ...lake, salt: true }), /#efe9da/, 'salt crust');
 });
+
+test('symbols on a small island fit it; a volcano island keeps its volcano, drawn small', () => {
+  const w = world();
+  w.land.push({ id: 'isle', polygon: square(90, 10, 0.8) });
+  w.volcanoes.push({ x: 90, y: 10 });
+  const v = mountainGlyphs(w).find(g => g.kind === 'volcano' && g.x === 90);
+  assert.ok(v, 'the volcano stays');
+  assert.ok(v.h <= 1.6 * 0.42 + 0.46, `drawn small (${v.h})`);
+  w.biomes.push({ type: 'temperate_forest', polygon: square(90, 10, 0.8) });
+  const trees = treeGlyphs(w).filter(t => Math.abs(t.x - 90) < 1 && Math.abs(t.y - 10) < 1);
+  assert.ok(
+    trees.every(t => t.s <= 1.6 * 0.14 + 1e-9),
+    'trees scaled to the island',
+  );
+});

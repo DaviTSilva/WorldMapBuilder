@@ -14,7 +14,15 @@
 // and tropical forest (dense, overlapping, darker in the tropics), narrow conifers for the taiga, a few
 // crowns for wetlands. Everything is drawn back to front, so nearer symbols overlap farther ones.
 import { normalize, seedOf, BIOMES, frameOf } from '../core/schema.mjs';
-import { rng, resample, pointInPoly, bounds, smoothPathD, polyD } from '../core/geometry.mjs';
+import {
+  rng,
+  resample,
+  pointInPoly,
+  bounds,
+  smoothPathD,
+  polyD,
+  polyArea,
+} from '../core/geometry.mjs';
 
 const f = v => +v.toFixed(2);
 
@@ -79,6 +87,33 @@ function landTester(w) {
   return ([x, y]) =>
     polys.some(p => pointInPoly([x, y], p)) ||
     w.islands.some(i => Math.hypot(x - i.x, y - i.y) < (i.r ?? 0.5));
+}
+
+/**
+ * Symbols on small islands are scaled to fit them: a symbol never outgrows the island it stands on,
+ * and one that would have to shrink below `min` is left out. `size(g)` reads a glyph's height and
+ * `set(g, v)` writes it. Large landmasses are left alone.
+ */
+function fitIslands(glyphs, w, { size, set, share, min }) {
+  const small = [
+    ...w.land
+      .filter(l => Array.isArray(l.polygon) && l.polygon.length >= 3)
+      .map(l => ({ inside: p => pointInPoly(p, l.polygon), area: Math.abs(polyArea(l.polygon)) })),
+    ...w.islands.map(i => ({
+      inside: p => Math.hypot(p[0] - i.x, p[1] - i.y) < (i.r ?? 0.5),
+      area: Math.PI * (i.r ?? 0.5) ** 2,
+    })),
+  ].filter(l => l.area < 40);
+  if (!small.length) return glyphs;
+  return glyphs.filter(g => {
+    const isle = small.find(l => l.inside([g.x, g.y]));
+    if (!isle) return true;
+    // a volcano is never dropped: on a small island the island is the volcano, drawn small
+    const fit = Math.max(Math.sqrt(isle.area) * share, g.kind === 'volcano' ? 0.45 : 0);
+    if (fit < min) return false;
+    if (size(g) > fit) set(g, fit);
+    return true;
+  });
 }
 
 /** A mountain glyph's foot (base corners and centre) must be on land, or the symbol bites the coast. */
@@ -160,7 +195,11 @@ export function mountainGlyphs(world) {
       [g.x + b * 0.55, g.y - g.h * 0.08],
     ].some(p => water.near(p, 0.22));
   };
-  return glyphs.filter(g => g.kind === 'volcano' || (footOnLand(g, onLand) && !onWater(g)));
+  return fitIslands(
+    glyphs.filter(g => g.kind === 'volcano' || (footOnLand(g, onLand) && !onWater(g))),
+    w,
+    { size: g => g.h, set: (g, v) => (g.h = v), share: 0.42, min: 0.35 },
+  );
 }
 
 /**
@@ -197,7 +236,12 @@ export function treeGlyphs(world) {
         });
       }
   }
-  return glyphs;
+  return fitIslands(glyphs, w, {
+    size: g => g.s,
+    set: (g, v) => (g.s = v),
+    share: 0.14,
+    min: 0.14,
+  });
 }
 
 /** Points of a peak silhouette: a jagged triangle with a shoulder on each side. */
@@ -258,8 +302,8 @@ export const SYMBOL_DEFS =
   [
     ['mLit', '#dcc9a0'],
     ['mDark', '#6e5236'],
-    ['mLitV', '#9a8470'],
-    ['mDarkV', '#4d3b30'],
+    ['mLitV', '#7a6a5e'],
+    ['mDarkV', '#33281f'],
     ['mLitD', '#6c6966'],
     ['mDarkD', '#232221'],
   ]
@@ -316,8 +360,16 @@ export function mountainSvg(g, mode = 'color') {
       .map(p => [p[0] + (summit[0] - p[0]) * 0.05, p[1]]);
     svg += `<polygon points="${pts([...cap, [summit[0] + g.h * 0.1, summit[1] + g.h * 0.3], [summit[0] - g.h * 0.05, summit[1] + g.h * 0.24], [summit[0] - g.h * 0.18, summit[1] + g.h * 0.32]])}" fill="#f4f6f8"/>`;
   }
-  if (g.kind === 'volcano')
-    svg += `<ellipse cx="${f(summit[0])}" cy="${f(summit[1] + g.h * 0.03)}" rx="${f(g.h * 0.14)}" ry="${f(g.h * 0.05)}" fill="#b8381f"/>`;
+  if (g.kind === 'volcano') {
+    // a glowing crater, two lava streaks down the slopes and a wisp of smoke
+    const [sx, sy] = summit,
+      h = g.h;
+    svg +=
+      `<path d="M${f(sx - h * 0.04)},${f(sy + h * 0.06)}q${f(-h * 0.12)},${f(h * 0.25)} ${f(-h * 0.16)},${f(h * 0.5)}M${f(sx + h * 0.05)},${f(sy + h * 0.06)}q${f(h * 0.06)},${f(h * 0.2)} ${f(h * 0.2)},${f(h * 0.38)}" stroke="#d2522a" stroke-width="${f(h * 0.045)}" fill="none" stroke-linecap="round" opacity="0.9"/>` +
+      `<ellipse cx="${f(sx)}" cy="${f(sy + h * 0.03)}" rx="${f(h * 0.15)}" ry="${f(h * 0.055)}" fill="#e0622e" stroke="#7a1d0e" stroke-width="${f(h * 0.02)}"/>`;
+    if (mode === 'map')
+      svg += `<path d="M${f(sx)},${f(sy - h * 0.04)}c${f(-h * 0.15)},${f(-h * 0.15)} ${f(h * 0.12)},${f(-h * 0.25)} ${f(-h * 0.02)},${f(-h * 0.42)}c${f(-h * 0.1)},${f(-h * 0.12)} ${f(h * 0.14)},${f(-h * 0.2)} ${f(h * 0.06)},${f(-h * 0.34)}" stroke="#8d8a86" stroke-width="${f(h * 0.07)}" fill="none" stroke-linecap="round" opacity="0.55"/>`;
+  }
   svg += `<polyline points="${pts(outline)}" fill="none" stroke="#3e2b1a" stroke-width="${lw}" stroke-linejoin="round"/>`;
   svg += `<polyline points="${pts(ridge)}" fill="none" stroke="#3e2b1a" stroke-width="${f(lw * 0.8)}" stroke-linejoin="round"/>`;
   return svg;
