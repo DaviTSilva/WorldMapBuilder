@@ -59,7 +59,7 @@ export const volcanoSymbol = (x, y, k = 1) =>
 const INK = '#1d1a16';
 
 /**
- * Landmark icons in the manner of illustrated fantasy maps: crossed pickaxes for a mine, crossed
+ * Landmark icons in the manner of illustrated fantasy maps: a pickaxe striking an ore rock for a mine, crossed
  * swords for a battle, broken columns for a ruin, a pillared temple, a castle, a cave mouth in a rock,
  * a palm over a pool... Each is a list of parts in a unit box (about one map unit across, centred on
  * 0,0): `d` a path, `fill` and/or `stroke` colours, `w` a stroke width. A white outline is drawn
@@ -70,25 +70,35 @@ const BLOOD = '#8e2016',
   WATER_ICON = '#4a8ac0',
   PALM = '#3f6d35';
 const P = p => `${f2(p[0])},${f2(p[1])}`;
-// a pickaxe: a thin wooden handle and, across its top, an iron crescent thick in the middle and
-// pointed at both ends, arching over the handle (as on the classic crossed-picks sign)
-const pickaxe = m => {
-  const c = [-0.32 * m, -0.3],
-    foot = [0.3 * m, 0.46];
-  const len = Math.hypot(c[0] - foot[0], c[1] - foot[1]);
-  const u = [(c[0] - foot[0]) / len, (c[1] - foot[1]) / len],
-    n = [u[1] * m, -u[0] * m];
-  // the head lies across the handle's end: tips a little back down the handle, the arch above it
-  const at = (s, t) => [c[0] + n[0] * s + u[0] * t, c[1] + n[1] * s + u[1] * t];
-  const left = at(-0.19, -0.1),
-    right = at(0.19, -0.1),
-    outer = at(0, 0.25),
-    inner = at(0, 0.05);
+// a mine: one pickaxe striking a rock, chips flying. The pick's iron head is a curved bar across the
+// top of the handle, a long point bending down onto the rock and a shorter one behind, held by a
+// dark collar; the rock is a faceted lump with a lit face.
+const MINE = (() => {
+  const foot = [-0.46, 0.4],
+    top = [-0.06, -0.14];
+  const len = Math.hypot(top[0] - foot[0], top[1] - foot[1]);
+  const u = [(top[0] - foot[0]) / len, (top[1] - foot[1]) / len],
+    n = [-u[1], u[0]];
+  // s across the handle (+ toward the rock), t along it (+ beyond its top)
+  const at = (s, t) => [top[0] + n[0] * s + u[0] * t, top[1] + n[1] * s + u[1] * t];
+  const head = [
+    `M${P(at(-0.24, -0.07))}`,
+    `Q${P(at(-0.13, 0.1))} ${P(at(0, 0.1))}`,
+    `Q${P(at(0.24, 0.08))} ${P(at(0.38, -0.12))}`,
+    `Q${P(at(0.17, 0.02))} ${P(at(0, 0.03))}`,
+    `Q${P(at(-0.1, 0.03))} ${P(at(-0.24, -0.07))} Z`,
+  ].join(' ');
+  const collar = [at(-0.06, -0.06), at(0.06, -0.06), at(0.06, 0.05), at(-0.06, 0.05)];
   return [
-    { d: `M${P(foot)} L${P(at(0, 0.05))}`, stroke: '#7a5232', w: 0.07 },
-    { d: `M${P(left)} Q${P(outer)} ${P(right)} Q${P(inner)} ${P(left)} Z`, fill: INK },
+    { d: 'M0.06,0.44 L0.12,0.2 L0.24,0.06 L0.35,0.1 L0.43,0.21 L0.5,0.44 Z', fill: '#5a5450' },
+    { d: 'M0.12,0.2 L0.24,0.06 L0.28,0.25 L0.2,0.44 L0.06,0.44 Z', fill: '#8a837c' },
+    { d: 'M0.36,0.24 L0.4,0.2 L0.43,0.25 L0.39,0.29 Z', fill: '#e0b84a' },
+    { d: 'M0.31,0.35 L0.34,0.32 L0.36,0.36 L0.33,0.39 Z', fill: '#e0b84a' },
+    { d: `M${P(foot)} L${P(at(0, 0))}`, stroke: '#7a5232', w: 0.08 },
+    { d: head, fill: '#9aa0a8', stroke: '#3d4046', w: 0.025 },
+    { d: `M${collar.map(P).join(' L')} Z`, fill: '#3d4046' },
   ];
-};
+})();
 // a sword: a broad steel blade with a pointed tip, a red crossguard, a brown grip and a red pommel
 const sword = m => {
   const pommel = [-0.37 * m, 0.37],
@@ -122,7 +132,7 @@ const sword = m => {
   ];
 };
 const ICONS = {
-  mine: [...pickaxe(1), ...pickaxe(-1)],
+  mine: MINE,
   battle: [...sword(1), ...sword(-1)],
   ruin: [
     { d: 'M-0.32,0.24 L-0.32,-0.22 L-0.26,-0.3 L-0.2,-0.2 L-0.14,-0.26 L-0.14,0.24 Z', fill: INK },
