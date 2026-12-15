@@ -47,7 +47,7 @@ export function terrainText() {
     .join('\n');
   return `"terrain": {
   "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5 } ],
-  "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true, "straight": false } ],
+  "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old", "snow": true, "rock": "dark", "mist": false, "straight": false } ],
   "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river or lake name"?, "major": true } ],
   "features": [ { "type": "<type>", "name": "string?", ... } ],
   "climate":  { "latTop": 66, "latBottom": -5 },

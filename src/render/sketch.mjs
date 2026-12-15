@@ -1,10 +1,11 @@
 // world.json -> the two images the painter is conditioned on:
 //
-//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, hills, ranges,
-//               rivers, lakes and peaks, multiplied by a synthetic hillshade (render/relief.mjs)
-//   guide.png   white-on-black line art for ControlNet: coasts, rivers and lakes. It pins the geography,
-//               so the painting cannot move a coastline (peaks are no longer drawn: lineart turned them
-//               into rows of chevrons)
+//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, rivers, lakes
+//               and the map symbols (illustrated mountains and trees, render/symbols.mjs), multiplied
+//               by a synthetic hillshade (render/relief.mjs)
+//   guide.png   white-on-black line art for ControlNet: coasts, rivers, lakes and the symbols as ink
+//               lines. It pins the geography and the symbols, so the painting can restyle a mountain
+//               or a forest but not erase or move it
 //   depth.png   greyscale height for a second ControlNet in depth mode: where the mountains are and
 //               their form (spurs, valleys, foothills), without dictating how to draw them
 //   regions/    one soft mask per biome family (rainforest, desert, ice...) and regions.json with the
@@ -28,6 +29,7 @@ import { svgToPng, svgToPixels, encodePng } from './raster.mjs';
 import { f2, softTrench } from './svg.mjs';
 import { heightField, applyHillshade, depthPixels } from './relief.mjs';
 import { regionMasks } from '../paint/regions.mjs';
+import { symbolsSvg } from './symbols.mjs';
 
 const SEA = '#2d5b7e';
 const WATER = '#3b78b0';
@@ -257,15 +259,13 @@ ${sea ? `<g filter="url(#b3)">${sea}</g>\n` : ''}<g fill="${LAND_BASE}">${landSh
   ${biomeTexture(w)}
   ${ranges}
   ${rivers}${lakes}
-  ${peaksOf(w)
-    .map(p => peakSvg(p, 'sketch'))
-    .join('')}
+  ${symbolsSvg(w, 'color')}
 </g>
 <g fill="none" stroke="#2b3a2a" stroke-width="0.12" stroke-linejoin="round">${landShapes}</g>
 </svg>`;
 }
 
-export function guideSvg(world, { lines = 0.17, peaks = false } = {}) {
+export function guideSvg(world, { lines = 0.17, peaks = false, symbols = true } = {}) {
   const w = normalize(world),
     land = buildLand(w),
     { F } = land;
@@ -282,6 +282,7 @@ export function guideSvg(world, { lines = 0.17, peaks = false } = {}) {
           .join('')
       : ''
   }
+  ${symbols ? `<g stroke-width="${lines * 0.5}">${symbolsSvg(w, 'ink')}</g>` : ''}
   ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * (r.stream ? 0.5 : 0.8)}"/>`).join('')}
   ${w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('')}
 </g></svg>`;

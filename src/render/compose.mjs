@@ -28,6 +28,7 @@ import {
   SEA_PATTERNS,
 } from './svg.mjs';
 import { placeFurniture } from './furniture.mjs';
+import { mapSymbolsLayer } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
 import {
@@ -53,7 +54,7 @@ import {
  * @returns {{ svg: string, stats: { placed: number, forced: number } }}
  *   stats.forced counts labels that could not find a collision-free position
  */
-export function composeMap(world, { artHref, theme: themeOverride, styleId } = {}) {
+export function composeMap(world, { artHref, theme: themeOverride, styleId, symbols = true } = {}) {
   const w = normalize(world);
   const frame = frameOf(w);
   const { W, H } = frame;
@@ -236,7 +237,7 @@ ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
+${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
 <g id="routes">${routes}</g>
 <g id="geography-labels">${geography.join('\n')}</g>
