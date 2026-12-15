@@ -6,7 +6,7 @@ import { EXAMPLE_DIR, exampleWorld } from './helpers.mjs';
 import { Project } from '../src/core/project.mjs';
 import { readStory } from '../src/core/story.mjs';
 import { buildSketch } from '../src/render/sketch.mjs';
-import { compose, composeMap } from '../src/render/compose.mjs';
+import { compose, composeMap, neatline } from '../src/render/compose.mjs';
 import { svgToPng } from '../src/render/raster.mjs';
 
 test('sketch, guide and final SVG/PNG are produced from world.json alone', () => {
@@ -71,4 +71,12 @@ test('readStory converts html to text', () => {
   assert.match(text, /A & B/);
   assert.doesNotMatch(text, /p\{\}/);
   assert.match(readStory(resolve(EXAMPLE_DIR, 'story.md')), /Hallund/);
+});
+
+test('the frame is a graduated border inside the label margin', () => {
+  const svg = neatline(100, 56.25, {});
+  assert.match(svg, /^<g id="neatline">/);
+  assert.equal((svg.match(/<rect /g) || []).length, 4);
+  assert.match(svg, /stroke-dasharray="2 2"/, 'alternating segments');
+  for (const m of svg.matchAll(/x="([\d.]+)"/g)) assert.ok(+m[1] < 0.4, 'within the 0.4 margin');
 });
