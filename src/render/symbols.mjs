@@ -14,15 +14,37 @@
 // and tropical forest (dense, overlapping, darker in the tropics), narrow conifers for the taiga, a few
 // crowns for wetlands. Everything is drawn back to front, so nearer symbols overlap farther ones.
 import { normalize, seedOf, BIOMES, frameOf } from '../core/schema.mjs';
-import { rng, resample, pointInPoly, bounds, smoothPathD, polyD } from '../core/geometry.mjs';
+import {
+  rng,
+  resample,
+  pointInPoly,
+  bounds,
+  smoothPathD,
+  polyD,
+  polyArea,
+} from '../core/geometry.mjs';
 
 const f = v => +v.toFixed(2);
 
 /** Glyph kinds for each forest biome: icon, spacing (map units), size, share of spots filled. */
 export const TREE_STYLE = {
   tropical_forest: { icon: 'broadleaf', spacing: 0.72, size: 0.52, cover: 0.97, tone: 0.82 },
-  temperate_forest: { icon: 'broadleaf', spacing: 0.72, size: 0.46, cover: 0.85, tone: 0.95 },
-  boreal_forest: { icon: 'conifer', spacing: 0.62, size: 0.42, cover: 0.85, tone: 0.72 },
+  temperate_forest: {
+    icon: 'broadleaf',
+    spacing: 0.72,
+    size: 0.46,
+    cover: 0.85,
+    tone: 0.95,
+    mixed: 0.15,
+  },
+  boreal_forest: {
+    icon: 'conifer',
+    spacing: 0.62,
+    size: 0.42,
+    cover: 0.85,
+    tone: 0.72,
+    mixed: 0.1,
+  },
   wetland: { icon: 'broadleaf', spacing: 1.1, size: 0.3, cover: 0.35, tone: 0.8 },
 };
 
@@ -49,14 +71,14 @@ export const muted = (hex, t = 0.35) =>
     .join('');
 
 /** A spatial hash of points (rivers, lakes) to keep symbols off the water quickly. */
-function waterIndex(w, cell = 1) {
+function waterIndex(w, cell = 1, keep = () => true) {
   const grid = new Map();
   const add = p => {
     const key = `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`;
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push(p);
   };
-  for (const r of w.rivers) if (r.path?.length >= 2) resample(r.path, 0.25).forEach(add);
+  for (const r of w.rivers) if (r.path?.length >= 2 && keep(r)) resample(r.path, 0.25).forEach(add);
   return {
     near([x, y], d) {
       const cx = Math.floor(x / cell),
@@ -79,6 +101,33 @@ function landTester(w) {
   return ([x, y]) =>
     polys.some(p => pointInPoly([x, y], p)) ||
     w.islands.some(i => Math.hypot(x - i.x, y - i.y) < (i.r ?? 0.5));
+}
+
+/**
+ * Symbols on small islands are scaled to fit them: a symbol never outgrows the island it stands on,
+ * and one that would have to shrink below `min` is left out. `size(g)` reads a glyph's height and
+ * `set(g, v)` writes it. Large landmasses are left alone.
+ */
+function fitIslands(glyphs, w, { size, set, share, min }) {
+  const small = [
+    ...w.land
+      .filter(l => Array.isArray(l.polygon) && l.polygon.length >= 3)
+      .map(l => ({ inside: p => pointInPoly(p, l.polygon), area: Math.abs(polyArea(l.polygon)) })),
+    ...w.islands.map(i => ({
+      inside: p => Math.hypot(p[0] - i.x, p[1] - i.y) < (i.r ?? 0.5),
+      area: Math.PI * (i.r ?? 0.5) ** 2,
+    })),
+  ].filter(l => l.area < 40);
+  if (!small.length) return glyphs;
+  return glyphs.filter(g => {
+    const isle = small.find(l => l.inside([g.x, g.y]));
+    if (!isle) return true;
+    // a volcano is never dropped: on a small island the island is the volcano, drawn small
+    const fit = Math.max(Math.sqrt(isle.area) * share, g.kind === 'volcano' ? 0.45 : 0);
+    if (fit < min) return false;
+    if (size(g) > fit) set(g, fit);
+    return true;
+  });
 }
 
 /** A mountain glyph's foot (base corners and centre) must be on land, or the symbol bites the coast. */
@@ -148,7 +197,23 @@ export function mountainGlyphs(world) {
   }
   for (const v of w.volcanoes)
     glyphs.push({ kind: 'volcano', x: v.x, y: v.y, h: 1.5, snow: false, seed: random() });
-  return glyphs.filter(g => g.kind === 'volcano' || footOnLand(g, onLand));
+  // a river runs between the peaks, never through one: a peak whose body or foot sits on a river or a
+  // lake is left out (streams included: a stream crossing a drawn peak reads as a crack in it)
+  const water = waterIndex(w);
+  const onWater = g => {
+    const b = g.h * (g.kind === 'hill' ? 1.1 : 0.9);
+    return [
+      [g.x, g.y - g.h * 0.5],
+      [g.x, g.y - g.h * 0.2],
+      [g.x - b * 0.55, g.y - g.h * 0.08],
+      [g.x + b * 0.55, g.y - g.h * 0.08],
+    ].some(p => water.near(p, 0.22));
+  };
+  return fitIslands(
+    glyphs.filter(g => g.kind === 'volcano' || (footOnLand(g, onLand) && !onWater(g))),
+    w,
+    { size: g => g.h, set: (g, v) => (g.h = v), share: 0.42, min: 0.35 },
+  );
 }
 
 /**
@@ -175,34 +240,67 @@ export function treeGlyphs(world) {
         if (random() > style.cover || !pointInPoly([x, y], biome.polygon)) continue;
         if (water.near([x, y], style.size * 0.9)) continue;
         if (!onLand([x - style.size * 0.6, y]) || !onLand([x + style.size * 0.6, y])) continue;
+        // mixed stands: a few conifers in a broadleaf forest, a few birches in the taiga
+        const other = random() < (style.mixed ?? 0);
+        const kind = other ? (style.icon === 'conifer' ? 'broadleaf' : 'conifer') : style.icon;
+        const tone = other ? (kind === 'broadleaf' ? 1.25 : 0.8) : 1;
         glyphs.push({
-          kind: style.icon,
+          kind,
           x,
           y,
-          s: style.size * (0.8 + random() * 0.4),
-          fill: shade(fill, 0.9 + random() * 0.2),
+          s: style.size * (0.72 + random() * 0.6),
+          fill: shade(fill, tone * (0.86 + random() * 0.28)),
           seed: random(),
         });
       }
   }
-  return glyphs;
+  return fitIslands(glyphs, w, {
+    size: g => g.s,
+    set: (g, v) => (g.s = v),
+    share: 0.14,
+    min: 0.14,
+  });
 }
 
 /** Points of a peak silhouette: a jagged triangle with a shoulder on each side. */
 function peakShape({ x, y, h, seed, worn }) {
   if (worn) h *= 0.85;
-  const b = h * (worn ? 1.25 : 0.95),
-    j = (seed - 0.5) * h * 0.18;
+  // four silhouettes, picked by the seed, so a range is not one stamp repeated: a shouldered peak,
+  // a twin peak, a steep crag and a lopsided peak with a long eastern slope (worn ranges: shouldered
+  // or lopsided only, they have no crags)
+  const variant = worn ? (seed < 0.5 ? 0 : 3) : Math.floor(seed * 4) % 4;
+  const b = h * (worn ? 1.25 : variant === 2 ? 0.75 : 0.95),
+    j = (seed - 0.5) * h * 0.18 - (variant === 3 ? b * 0.25 : 0);
   const summit = [x + j, y - h];
+  const east = [
+    [
+      [x + b * 0.35, y - h * (0.5 + seed * 0.1)],
+      [x + b * 0.6, y - h * 0.32],
+    ],
+    [
+      [x + b * 0.2, y - h * 0.62],
+      [x + b * 0.4, y - h * 0.76],
+      [x + b * 0.52, y - h * 0.6],
+      [x + b * 0.7, y - h * 0.34],
+    ],
+    [
+      [x + b * 0.25, y - h * 0.62],
+      [x + b * 0.45, y - h * 0.48],
+      [x + b * 0.7, y - h * 0.18],
+    ],
+    [
+      [x + b * 0.2, y - h * 0.72],
+      [x + b * 0.65, y - h * 0.38],
+    ],
+  ][variant];
   return {
     summit,
     outline: [
       [x - b, y],
       [x - b * 0.55, y - h * (0.42 + seed * 0.12)],
-      [x - b * 0.32, y - h * 0.55],
+      [x - b * (variant === 2 ? 0.28 : 0.32), y - h * (variant === 2 ? 0.7 : 0.55)],
       summit,
-      [x + b * 0.35, y - h * (0.5 + seed * 0.1)],
-      [x + b * 0.6, y - h * 0.32],
+      ...east,
       [x + b, y],
     ],
     // the ridge runs from the summit down towards the base, a little east of centre
@@ -213,8 +311,19 @@ function peakShape({ x, y, h, seed, worn }) {
 const pts = list => list.map(p => `${f(p[0])},${f(p[1])}`).join(' ');
 
 /** Hachures on the shaded face: short strokes from the ridge down and right. */
-function hachures({ h }, ridge, n = 4) {
+function hachures({ h }, ridge, n = 4, outline = null) {
   const b = h * 0.95;
+  // the east edge of the silhouette at height y: a hachure never runs past it
+  const edge = y => {
+    if (!outline) return Infinity;
+    const right = outline.slice(3);
+    for (let i = 0; i < right.length - 1; i++) {
+      const [a, c] = [right[i], right[i + 1]];
+      if ((y - a[1]) * (y - c[1]) <= 0 && a[1] !== c[1])
+        return a[0] + ((c[0] - a[0]) * (y - a[1])) / (c[1] - a[1]);
+    }
+    return Infinity;
+  };
   let d = '';
   for (let k = 1; k <= n; k++) {
     const t = k / (n + 1);
@@ -222,7 +331,10 @@ function hachures({ h }, ridge, n = 4) {
       ridge[0][0] + (ridge[2][0] - ridge[0][0]) * t,
       ridge[0][1] + (ridge[2][1] - ridge[0][1]) * t,
     ];
-    d += `M${f(top[0] + h * 0.04)},${f(top[1] + h * 0.02)}L${f(top[0] + b * 0.38 * (1 - t * 0.3))},${f(top[1] + h * 0.16)}`;
+    const endY = top[1] + h * 0.16;
+    const endX = Math.min(top[0] + b * 0.38 * (1 - t * 0.3), edge(endY) - h * 0.06);
+    if (endX - top[0] < h * 0.08) continue;
+    d += `M${f(top[0] + h * 0.04)},${f(top[1] + h * 0.02)}L${f(endX)},${f(endY)}`;
   }
   return d;
 }
@@ -246,14 +358,14 @@ export const SYMBOL_DEFS =
   [
     ['mLit', '#dcc9a0'],
     ['mDark', '#6e5236'],
-    ['mLitV', '#9a8470'],
-    ['mDarkV', '#4d3b30'],
+    ['mLitV', '#7a6a5e'],
+    ['mDarkV', '#33281f'],
     ['mLitD', '#6c6966'],
     ['mDarkD', '#232221'],
   ]
     .map(
       ([id, c]) =>
-        `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="0.7" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`,
+        `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="0.86" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.45"/></linearGradient>`,
     )
     .join('') +
   '</defs>';
@@ -279,7 +391,7 @@ export function mountainSvg(g, mode = 'color') {
   const { outline, ridge, summit } = peakShape(g);
   const lit = [...outline.slice(0, 4), ...ridge.slice(1)];
   const dark = [...ridge, ...outline.slice(3).reverse()];
-  const hach = hachures(g, ridge, g.h > 1.4 ? 5 : 3);
+  const hach = hachures(g, ridge, g.h > 1.4 ? 5 : 3, outline);
   if (ink)
     return (
       `<polyline points="${pts(outline)}"/><polyline points="${pts(ridge)}"/>` +
@@ -304,8 +416,16 @@ export function mountainSvg(g, mode = 'color') {
       .map(p => [p[0] + (summit[0] - p[0]) * 0.05, p[1]]);
     svg += `<polygon points="${pts([...cap, [summit[0] + g.h * 0.1, summit[1] + g.h * 0.3], [summit[0] - g.h * 0.05, summit[1] + g.h * 0.24], [summit[0] - g.h * 0.18, summit[1] + g.h * 0.32]])}" fill="#f4f6f8"/>`;
   }
-  if (g.kind === 'volcano')
-    svg += `<ellipse cx="${f(summit[0])}" cy="${f(summit[1] + g.h * 0.03)}" rx="${f(g.h * 0.14)}" ry="${f(g.h * 0.05)}" fill="#b8381f"/>`;
+  if (g.kind === 'volcano') {
+    // a glowing crater, two lava streaks down the slopes and a wisp of smoke
+    const [sx, sy] = summit,
+      h = g.h;
+    svg +=
+      `<path d="M${f(sx - h * 0.04)},${f(sy + h * 0.06)}q${f(-h * 0.12)},${f(h * 0.25)} ${f(-h * 0.16)},${f(h * 0.5)}M${f(sx + h * 0.05)},${f(sy + h * 0.06)}q${f(h * 0.06)},${f(h * 0.2)} ${f(h * 0.2)},${f(h * 0.38)}" stroke="#d2522a" stroke-width="${f(h * 0.045)}" fill="none" stroke-linecap="round" opacity="0.9"/>` +
+      `<ellipse cx="${f(sx)}" cy="${f(sy + h * 0.03)}" rx="${f(h * 0.15)}" ry="${f(h * 0.055)}" fill="#e0622e" stroke="#7a1d0e" stroke-width="${f(h * 0.02)}"/>`;
+    if (mode === 'map')
+      svg += `<path d="M${f(sx)},${f(sy - h * 0.04)}c${f(-h * 0.15)},${f(-h * 0.15)} ${f(h * 0.12)},${f(-h * 0.25)} ${f(-h * 0.02)},${f(-h * 0.42)}c${f(-h * 0.1)},${f(-h * 0.12)} ${f(h * 0.14)},${f(-h * 0.2)} ${f(h * 0.06)},${f(-h * 0.34)}" stroke="#8d8a86" stroke-width="${f(h * 0.07)}" fill="none" stroke-linecap="round" opacity="0.55"/>`;
+  }
   svg += `<polyline points="${pts(outline)}" fill="none" stroke="#3e2b1a" stroke-width="${lw}" stroke-linejoin="round"/>`;
   svg += `<polyline points="${pts(ridge)}" fill="none" stroke="#3e2b1a" stroke-width="${f(lw * 0.8)}" stroke-linejoin="round"/>`;
   return svg;
@@ -314,34 +434,46 @@ export function mountainSvg(g, mode = 'color') {
 /** One tree glyph as SVG ('color' for the sketch, 'ink' for the guide). */
 export function treeSvg(t, mode = 'color') {
   const { x, y, s } = t;
+  const v = Math.floor((t.seed ?? 0) * 3);
   if (t.kind === 'conifer') {
-    const top = [x, y - s * 2.1],
-      tiers = [
-        [x - s * 0.62, y - s * 0.25],
-        [x - s * 0.36, y - s * 0.95],
-        [x + s * 0.36, y - s * 0.95],
-        [x + s * 0.62, y - s * 0.25],
-      ];
-    const outline = [
-      tiers[0],
-      tiers[1],
-      [x - s * 0.5, y - s * 0.95],
-      top,
-      [x + s * 0.5, y - s * 0.95],
-      tiers[2],
-      tiers[3],
-    ];
+    // three builds: a standard spruce, a slim tall fir and a short wide pine with three tiers
+    const wide = [1, 0.8, 1.2][v],
+      tall = [2.1, 2.5, 1.8][v];
+    const top = [x, y - s * tall];
+    const left =
+      v === 2
+        ? [
+            [x - s * 0.62 * wide, y - s * 0.25],
+            [x - s * 0.3 * wide, y - s * 0.75],
+            [x - s * 0.5 * wide, y - s * 0.75],
+            [x - s * 0.2 * wide, y - s * 1.25],
+            [x - s * 0.36 * wide, y - s * 1.25],
+          ]
+        : [
+            [x - s * 0.62 * wide, y - s * 0.25],
+            [x - s * 0.36 * wide, y - s * 0.95],
+            [x - s * 0.5 * wide, y - s * 0.95],
+          ];
+    const right = left.map(([px, py]) => [2 * x - px, py]).reverse();
+    const outline = [...left, top, ...right];
     if (mode === 'ink') return `<polygon points="${pts(outline)}"/>`;
     return (
       `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x)}" y2="${f(y - s * 0.3)}" stroke="#4a3622" stroke-width="${f(s * 0.16)}"/>` +
       `<polygon points="${pts(outline)}" fill="${t.fill}" stroke="#1f2a1a" stroke-width="${f(s * 0.1)}" stroke-linejoin="round"/>` +
-      `<polygon points="${pts([top, [x + s * 0.5, y - s * 0.95], tiers[2], tiers[3], [x, y - s * 0.25]])}" fill="#000" opacity="0.22"/>`
+      `<polygon points="${pts([top, ...right, [x, y - s * 0.25]])}" fill="#000" opacity="0.22"/>`
     );
   }
   // a broad crown: three bumps on top, flat-ish base, shadow on the lower right
-  const r = s * 0.62,
-    cy = y - s * 0.75;
-  const crown = `M${f(x - r)},${f(cy + r * 0.35)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.35)},${f(-r * 0.95)} a${f(r * 0.55)},${f(r * 0.55)} 0 0 1 ${f(r * 1.1)},${f(-r * 0.12)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.55)},${f(r * 1.07)} q${f(-r)},${f(r * 0.45)} ${f(-r * 2)},0 Z`;
+  const r = s * [0.62, 0.52, 0.72][v],
+    cy = y - s * [0.75, 0.95, 0.68][v];
+  const crown =
+    v === 1
+      ? // a tall oval crown (poplar, cypress-like)
+        `M${f(x - r * 0.8)},${f(cy + r * 0.4)} C${f(x - r * 0.95)},${f(cy - r * 0.6)} ${f(x - r * 0.3)},${f(cy - r * 1.7)} ${f(x)},${f(cy - r * 1.7)} C${f(x + r * 0.35)},${f(cy - r * 1.7)} ${f(x + r * 0.95)},${f(cy - r * 0.6)} ${f(x + r * 0.8)},${f(cy + r * 0.4)} q${f(-r * 0.8)},${f(r * 0.35)} ${f(-r * 1.6)},0 Z`
+      : v === 2
+        ? // a wide crown with four bumps (oak-like)
+          `M${f(x - r)},${f(cy + r * 0.3)} a${f(r * 0.42)},${f(r * 0.42)} 0 0 1 ${f(r * 0.2)},${f(-r * 0.75)} a${f(r * 0.45)},${f(r * 0.45)} 0 0 1 ${f(r * 0.75)},${f(-r * 0.3)} a${f(r * 0.45)},${f(r * 0.45)} 0 0 1 ${f(r * 0.75)},${f(r * 0.2)} a${f(r * 0.42)},${f(r * 0.42)} 0 0 1 ${f(r * 0.3)},${f(r * 0.85)} q${f(-r)},${f(r * 0.4)} ${f(-r * 2)},0 Z`
+        : `M${f(x - r)},${f(cy + r * 0.35)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.35)},${f(-r * 0.95)} a${f(r * 0.55)},${f(r * 0.55)} 0 0 1 ${f(r * 1.1)},${f(-r * 0.12)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.55)},${f(r * 1.07)} q${f(-r)},${f(r * 0.45)} ${f(-r * 2)},0 Z`;
   if (mode === 'ink') return `<path d="${crown}"/>`;
   return (
     `<ellipse cx="${f(x + s * 0.15)}" cy="${f(y)}" rx="${f(r * 0.9)}" ry="${f(r * 0.3)}" fill="#000" opacity="0.18"/>` +
@@ -375,17 +507,76 @@ const WATER_EDGE = '#2c5d86',
   WATER_FILL = '#4a8ac0';
 
 /** Rivers as crisp double strokes (dark bank, water), widest for major rivers, thin for streams. */
+/**
+ * A lake's shoreline: the lake's ellipse with a wandering, irregular edge (low harmonics, so it
+ * has bays and points rather than a ragged rim), always the same for the same lake.
+ * @returns {number[][]} closed outline (first point not repeated)
+ */
+export function lakeShape(lake, grow = 1, salt = 0) {
+  const rx = (lake.rx ?? 1) * grow,
+    ry = (lake.ry ?? 0.6) * grow;
+  const random = rng(Math.round(lake.x * 977 + lake.y * 131) + 17 + salt);
+  const waves = [2, 3, 5, 7, 11, 13, 17].map((k, i) => ({
+    k,
+    a: [0.13, 0.1, 0.06, 0.04, 0.025, 0.018, 0.01][i] * (0.6 + random() * 0.8),
+    p: random() * Math.PI * 2,
+  }));
+  const n = 120;
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i / n) * Math.PI * 2;
+    const r = 1 + waves.reduce((sum, w) => sum + w.a * Math.sin(w.k * t + w.p), 0);
+    return [lake.x + Math.cos(t) * rx * r, lake.y + Math.sin(t) * ry * r];
+  });
+}
+
+const closedD = pts => `M${pts.map(p => `${f(p[0])},${f(p[1])}`).join('L')}Z`;
+
+/**
+ * A lake as a drawn map lake: an irregular shore, pale shallows along it and deeper water inside, an
+ * ink shoreline and two broken water lines following the shore. A salt lake sits in a pale crust.
+ */
+/** Salt crust stipple: fine dots between the shore and the crust's edge. */
+function saltStipple(lake) {
+  const random = rng(Math.round(lake.x * 31 + lake.y * 7) + 5);
+  const crust = lakeShape(lake, 1.4, 99),
+    shore = lakeShape(lake);
+  let d = '';
+  for (let i = 0; i < 140; i++) {
+    const t = Math.floor(random() * crust.length),
+      k = random();
+    const p = [
+      shore[t][0] + (crust[t][0] - shore[t][0]) * k,
+      shore[t][1] + (crust[t][1] - shore[t][1]) * k,
+    ];
+    d += `M${f(p[0])},${f(p[1])}h0.01`;
+  }
+  return `<path d="${d}" stroke="#a89a7a" stroke-width="0.07" stroke-linecap="round" opacity="0.6"/>`;
+}
+
+export function lakeSvg(lake) {
+  const shore = lakeShape(lake);
+  const ring = k => closedD(lakeShape(lake, k));
+  const deep = lake.salt ? '#6fb0b8' : '#3f7fae',
+    shallow = lake.salt ? '#a9d6d4' : '#7fb6d2';
+  return (
+    (lake.salt
+      ? `<path d="${closedD(lakeShape(lake, 1.4, 99))}" fill="#efe9da" fill-opacity="0.8" stroke="#9c8f72" stroke-width="0.05" stroke-dasharray="0.12 0.1"/>` +
+        saltStipple(lake)
+      : '') +
+    `<path d="${closedD(shore)}" fill="${shallow}"/>` +
+    `<path d="${ring(0.72)}" fill="${deep}" opacity="0.85"/>` +
+    `<g fill="none" stroke="${WATER_EDGE}" stroke-linecap="round" stroke-opacity="0.45" stroke-width="0.045">` +
+    `<path d="${ring(0.84)}" stroke-dasharray="0.9 0.35 0.3 0.35"/><path d="${ring(0.62)}" stroke-dasharray="0.5 0.6"/></g>` +
+    `<path d="${closedD(shore)}" fill="none" stroke="${WATER_EDGE}" stroke-width="0.09" stroke-linejoin="round"/>`
+  );
+}
+
 export function riversSvg(world) {
   const w = normalize(world);
   const width = r => (r.major ? 0.34 : r.stream ? 0.09 : 0.2);
   const d = r => smoothPathD(r.path);
   const rivers = w.rivers.filter(r => Array.isArray(r.path) && r.path.length >= 2);
-  const lakes = w.lakes
-    .map(
-      l =>
-        `<ellipse cx="${f(l.x)}" cy="${f(l.y)}" rx="${f(l.rx ?? 1)}" ry="${f(l.ry ?? 0.6)}" fill="${l.salt ? '#5aa1b0' : WATER_FILL}" stroke="${WATER_EDGE}" stroke-width="0.09"/>`,
-    )
-    .join('');
+  const lakes = w.lakes.map(l => lakeSvg(l)).join('');
   return (
     `<g fill="none" stroke-linecap="round" stroke-linejoin="round">` +
     rivers
@@ -398,12 +589,6 @@ export function riversSvg(world) {
   );
 }
 
-/**
- * The information layer of the final map: rivers, lakes, mountains and trees drawn crisp at any
- * resolution over the painting, and an ink coastline. The painting gives colour and texture; what a
- * reader must be able to read (a range, a forest, a river, the coast) never depends on how sharp the
- * painting is when zoomed in.
- */
 /** Open ground marks: sparse grass tufts, tundra shrubs and dune arcs, so plains are drawn, not a blur. */
 const GROUND_STYLE = {
   grassland: { mark: 'tuft', spacing: 2.2, cover: 0.55, color: '#4e5a2c' },
@@ -430,6 +615,19 @@ export function biomeWashSvg(world) {
     : '';
 }
 
+/** A grass tuft: two to four blades of varied length and lean, never the same stamp twice. */
+function tuftD(x, y, k, random) {
+  const n = 2 + Math.floor(random() * 3);
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const at = (i - (n - 1) / 2) * 0.16 * k + (random() - 0.5) * 0.05 * k;
+    const lean = at * 0.45 + (random() - 0.5) * 0.12 * k,
+      len = (0.24 + random() * 0.18) * k * (i === Math.floor(n / 2) ? 1.15 : 1);
+    d += `M${f(x + at)},${f(y)}q${f(lean * 0.3)},${f(-len * 0.5)} ${f(lean)},${f(-len)}`;
+  }
+  return d;
+}
+
 export function groundMarksSvg(world) {
   const w = normalize(world);
   const random = rng(seedOf(w) + 5150);
@@ -451,8 +649,7 @@ export function groundMarksSvg(world) {
         if (water.near([x, y], 0.6) || !onLand([x - 0.5, y]) || !onLand([x + 0.5, y])) continue;
         if (st.mark === 'dune')
           d += `M${f(x - 0.55 * k)},${f(y)}q${f(0.35 * k)},${f(-0.28 * k)} ${f(0.75 * k)},${f(-0.05 * k)}q${f(0.2 * k)},${f(0.08 * k)} ${f(0.35 * k)},${f(0.2 * k)}`;
-        else
-          d += `M${f(x - 0.18 * k)},${f(y)}l${f(-0.06 * k)},${f(-0.3 * k)}M${f(x)},${f(y)}l0,${f(-0.38 * k)}M${f(x + 0.18 * k)},${f(y)}l${f(0.07 * k)},${f(-0.3 * k)}`;
+        else d += tuftD(x, y, k, random);
       }
     if (d) (groups[st.color] ??= []).push(d);
   }
@@ -501,7 +698,51 @@ function coastWaterSvg(world, land) {
   );
 }
 
+/** The ink coastline, opened where rivers reach the sea. */
+function coastlineSvg(world, coastInner) {
+  const { W, H } = frameOf(normalize(world));
+  const holes = riverMouths(world)
+    .map(m => `<circle cx="${f(m.x)}" cy="${f(m.y)}" r="${f(m.r)}" fill="#000"/>`)
+    .join('');
+  return (
+    `<mask id="mouths" maskUnits="userSpaceOnUse" x="0" y="0" width="${f(W)}" height="${f(H)}"><rect width="${f(W)}" height="${f(H)}" fill="#fff"/>${holes}</mask>` +
+    `<g id="coastline" mask="url(#mouths)" fill="none" stroke="#2b2418" stroke-width="0.13" stroke-linejoin="round">${coastInner}</g>\n`
+  );
+}
+
 /**
+ * Where rivers meet the sea: the first point of each river path that leaves the land, or, for a
+ * river that stops just short of the coast, the point just past its end.
+ * @returns {{ x: number, y: number, r: number }[]}
+ */
+export function riverMouths(world) {
+  const w = normalize(world);
+  const onLand = landTester(w);
+  const out = [];
+  for (const r of w.rivers) {
+    if (!Array.isArray(r.path) || r.path.length < 2) continue;
+    const pts = resample(r.path, 0.15);
+    let mouth = pts.find(p => !onLand(p));
+    if (!mouth) {
+      const [a, b] = [pts.at(-2), pts.at(-1)],
+        len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const past = [b[0] + ((b[0] - a[0]) / len) * 0.5, b[1] + ((b[1] - a[1]) / len) * 0.5];
+      if (!onLand(past)) mouth = past;
+    }
+    if (mouth) out.push({ x: mouth[0], y: mouth[1], r: r.major ? 0.45 : r.stream ? 0.2 : 0.32 });
+  }
+  return out;
+}
+
+/**
+ * The information layer of the final map, drawn crisp over the painting: sea band, ink coastline,
+ * rivers and lakes, ground marks, mist, mountains and trees. The painting gives colour and texture;
+ * what a reader must read (a range, a forest, a river, the coast) never depends on how sharp the
+ * painting is when zoomed in.
+ *
+ * Order matters: the symbols come after the coastline (a tree or a peak at the shore is drawn over
+ * it, never cut by it); rivers are clipped to the land and the coastline is opened at their mouths,
+ * so a river flows into the sea instead of running over it.
  * @param {object} world
  * @param {{ polys: number[][][] } | undefined} land  buildLand() result: draws the ink coastline
  * @param {string} [coastInner]  the land outline as SVG elements (landClipInner)
@@ -509,17 +750,15 @@ function coastWaterSvg(world, land) {
 export function mapSymbolsLayer(world, land, coastInner) {
   return (
     (land ? `<g id="coast-water">${coastWaterSvg(world, land)}</g>\n` : '') +
-    `<g id="water-lines">${riversSvg(world)}</g>\n` +
+    `<g id="biome-wash" clip-path="url(#landclip)">${biomeWashSvg(world)}</g>\n` +
+    (coastInner ? coastlineSvg(world, coastInner) : '') +
+    `<g id="water-lines" clip-path="url(#landclip)">${riversSvg(world)}</g>\n` +
     // one opacity for the whole layer (no stacking where symbols overlap) and a paper grain, so the
     // symbols sit in the painting instead of floating on it as flat clip-art
     `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.38  0 0 0 0.55 0" result="g"/><feComposite in="g" in2="SourceGraphic" operator="in" result="gi"/><feBlend in="gi" in2="SourceGraphic" mode="multiply"/></filter>\n` +
-    `<g id="biome-wash" clip-path="url(#landclip)">${biomeWashSvg(world)}</g>\n` +
     `<g id="ground-marks">${groundMarksSvg(world)}</g>\n` +
     // mist lies under the peaks: it fills the valleys between them and the summits rise out of it
     mistSvg(world) +
-    `<g id="relief-symbols" opacity="0.9" filter="url(#grain)">${symbolsSvg(world, 'map')}</g>\n` +
-    (coastInner
-      ? `<g id="coastline" fill="none" stroke="#2b2418" stroke-width="0.13" stroke-linejoin="round">${coastInner}</g>\n`
-      : '')
+    `<g id="relief-symbols" opacity="0.9" filter="url(#grain)">${symbolsSvg(world, 'map')}</g>\n`
   );
 }

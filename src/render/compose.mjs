@@ -28,7 +28,7 @@ import {
   SEA_PATTERNS,
 } from './svg.mjs';
 import { placeFurniture } from './furniture.mjs';
-import { mapSymbolsLayer } from './symbols.mjs';
+import { mapSymbolsLayer, riversSvg, lakeShape } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
 import {
@@ -94,6 +94,7 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     t,
     hasBorders: borderLines.length > 0,
     landTest,
+    symbols,
   });
 
   // ---- lines area labels keep clear of ----
@@ -214,7 +215,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     geography.push(
       regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
     );
-  for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
+  // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
+  if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
     geography.push(passSymbol(p.x, p.y));
     if (p.name)
@@ -237,19 +239,71 @@ ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
+${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
 <g id="routes">${routes}</g>
-<g id="geography-labels">${geography.join('\n')}</g>
-<g id="landmarks">${landmarks.join('\n')}</g>
-<g id="nation-labels">${nations.join('\n')}</g>
-<g id="cities">${cities.join('\n')}</g>
+${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
 ${titleSvg}
 <rect x="0.15" y="0.15" width="${W - 0.3}" height="${f2(H - 0.3)}" fill="none" stroke="${theme.panel}" stroke-opacity="0.55" stroke-width="0.12"/>
 </svg>`;
   return { svg, stats: layout.stats };
+}
+
+/** Territory fills and hatches stop at lake shores: a mask with the lakes cut out. */
+function lakeHoles(w) {
+  if (!w.lakes.length) return '';
+  const { W, H } = frameOf(w);
+  const holes = w.lakes
+    .map(
+      l =>
+        `<path d="M${lakeShape(l, l.salt ? 1.4 : 1, l.salt ? 99 : 0)
+          .map(p => `${f2(p[0])},${f2(p[1])}`)
+          .join('L')}Z" fill="#000"/>`,
+    )
+    .join('');
+  return `<mask id="lakeholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>\n`;
+}
+
+/**
+ * Labels in two passes: every halo first, then every letter. With symbols on, the rivers are drawn
+ * again between the two, masked to the halos: a name's halo keeps it legible without washing out
+ * the river it sits on (a river under a name keeps its colour, and the letters still sit on top).
+ */
+function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
+  const groups = { 'geography-labels': geography, landmarks, 'nation-labels': nations, cities };
+  const all = Object.values(groups).flat().join('\n');
+  // a name set on a curve sits in a scaled group: keep the group with its text
+  const texts =
+    all.match(/<g transform="[^"]*"><text[\s\S]*?<\/text><\/g>|<text[\s\S]*?<\/text>/g) ?? [];
+  const haloed = texts.filter(t => /<text[^>]*paint-order="stroke"/.test(t));
+  const halo = haloed.map(t => t.replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="none"')).join('');
+  const noHalo = markup =>
+    markup.replace(/<text[^>]*>/g, tag =>
+      tag.replace(
+        / stroke="[^"]*" stroke-width="[^"]*" stroke-linejoin="round" paint-order="stroke"/,
+        '',
+      ),
+    );
+  const river =
+    symbols && haloed.length
+      ? `<mask id="halomask"><g fill="#fff">${haloed
+          .map(t =>
+            t
+              .replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="#fff"')
+              .replace(/(<text[^>]*?) stroke="[^"]*"/, '$1 stroke="#fff"'),
+          )
+          .join(
+            '',
+          )}</g></mask><g id="rivers-over-halos" mask="url(#halomask)" clip-path="url(#landclip)">${riversSvg(w)}</g>\n`
+      : '';
+  return (
+    `<g id="label-halos">${halo}</g>\n${river}` +
+    Object.entries(groups)
+      .map(([id, items]) => `<g id="${id}">${noHalo(items.join('\n'))}</g>`)
+      .join('\n')
+  );
 }
 
 /** Names compared for de-duplication: case, accents and surrounding spaces do not count. */

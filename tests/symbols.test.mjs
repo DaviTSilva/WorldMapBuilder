@@ -5,9 +5,14 @@ import {
   treeGlyphs,
   symbolsSvg,
   mountainSvg,
+  treeSvg,
   mapSymbolsLayer,
   groundMarksSvg,
+  riverMouths,
+  lakeShape,
+  lakeSvg,
 } from '../src/render/symbols.mjs';
+import { distToPolyline } from '../src/core/geometry.mjs';
 import { guideSvg, sketchSvg, buildLand } from '../src/render/sketch.mjs';
 
 const square = (x, y, s) => [
@@ -84,11 +89,12 @@ test('trees fill forest biomes by kind and stay off the river', () => {
     broad = trees.filter(t => t.kind === 'broadleaf');
   assert.ok(conifers.length > 40 && broad.length > 60);
   assert.ok(
-    conifers.every(t => t.x < 37),
-    'conifers only in the taiga',
+    conifers.filter(t => t.x < 37).length > conifers.length * 0.75,
+    'conifers mostly in the taiga (a few mix into the broadleaf forest)',
   );
-  // the river runs along y ~ 30-31 between x 56 and 68: no tree sits on it
-  const onRiver = broad.filter(t => t.x > 56 && t.x < 68 && Math.abs(t.y - 30.5) < 0.2);
+  // no tree stands on the river
+  const river = world().rivers[0].path;
+  const onRiver = trees.filter(t => distToPolyline([t.x, t.y], river) < 0.3);
   assert.equal(onRiver.length, 0);
 });
 
@@ -131,4 +137,117 @@ test('the map layer: dark rock and mist where a range asks, ground marks, coast 
   assert.ok(groundMarksSvg(w).length > 100, 'open ground is drawn with marks');
   w.mountains[0].mist = false;
   assert.doesNotMatch(mapSymbolsLayer(w), /id="mist"/, 'no mist unless asked');
+});
+
+test('rivers flow into the sea: clipped to the land, the coastline opened at the mouth', () => {
+  const w = world();
+  w.rivers.push({
+    name: 'Out',
+    path: [
+      [60, 40],
+      [70, 50],
+      [80, 60],
+    ],
+    major: true,
+  });
+  const mouths = riverMouths(w);
+  assert.equal(mouths.length, 1, 'only the river that leaves the land has a mouth');
+  assert.ok(Math.abs(mouths[0].x - 73) < 0.5 && Math.abs(mouths[0].y - 53) < 0.5);
+  const layer = mapSymbolsLayer(w, buildLand(w), '<path d="M0,0"/>');
+  assert.match(layer, /id="water-lines" clip-path="url\(#landclip\)"/);
+  assert.match(layer, /<mask id="mouths"[^]*<circle cx="73/);
+  assert.ok(
+    layer.indexOf('id="coastline"') < layer.indexOf('id="relief-symbols"'),
+    'symbols are drawn over the coastline',
+  );
+});
+
+test('no mountain symbol sits on a river: the river runs between the peaks', () => {
+  const w = world();
+  const crossing = {
+    name: 'Cross',
+    path: [
+      [45, 10],
+      [45, 26],
+    ],
+  };
+  const without = mountainGlyphs(w);
+  const glyphs = mountainGlyphs({ ...w, rivers: [...w.rivers, crossing] });
+  assert.ok(glyphs.length < without.length, 'peaks on the river are left out');
+  assert.ok(
+    glyphs.filter(g => g.kind === 'peak').every(g => Math.abs(g.x - 45) > 0.2),
+    'no peak centred on the river',
+  );
+});
+
+test('names keep their halo without washing out rivers: halos first, rivers again, then letters', async () => {
+  const { composeMap } = await import('../src/render/compose.mjs');
+  const { readFileSync } = await import('node:fs');
+  const ex = JSON.parse(readFileSync(new URL('../examples/vesper/world.json', import.meta.url)));
+  const { svg } = composeMap(ex, { artHref: null });
+  const halos = svg.indexOf('id="label-halos"'),
+    rivers = svg.indexOf('id="rivers-over-halos"'),
+    letters = svg.indexOf('id="geography-labels"');
+  assert.ok(halos > 0 && halos < rivers && rivers < letters);
+  const lettersPart = svg.slice(letters, svg.indexOf('</g>', svg.indexOf('id="cities"')));
+  assert.doesNotMatch(lettersPart, /paint-order="stroke"/, 'letters carry no halo of their own');
+});
+
+test('lakes have an irregular shore, shallows, water lines; a salt lake sits in a crust', () => {
+  const lake = { name: 'L', x: 50, y: 30, rx: 2, ry: 1.2 };
+  const shore = lakeShape(lake);
+  const radii = shore.map(([x, y]) => Math.hypot((x - 50) / 2, (y - 30) / 1.2));
+  assert.ok(Math.max(...radii) - Math.min(...radii) > 0.15, 'not an ellipse');
+  assert.deepEqual(lakeShape(lake), shore, 'the same lake always has the same shore');
+  const svg = lakeSvg(lake);
+  assert.doesNotMatch(svg, /<ellipse/);
+  assert.match(svg, /stroke-dasharray/, 'water lines along the shore');
+  assert.match(lakeSvg({ ...lake, salt: true }), /#efe9da/, 'salt crust');
+});
+
+test('symbols on a small island fit it; a volcano island keeps its volcano, drawn small', () => {
+  const w = world();
+  w.land.push({ id: 'isle', polygon: square(90, 10, 0.8) });
+  w.volcanoes.push({ x: 90, y: 10 });
+  const v = mountainGlyphs(w).find(g => g.kind === 'volcano' && g.x === 90);
+  assert.ok(v, 'the volcano stays');
+  assert.ok(v.h <= 1.6 * 0.42 + 0.46, `drawn small (${v.h})`);
+  w.biomes.push({ type: 'temperate_forest', polygon: square(90, 10, 0.8) });
+  const trees = treeGlyphs(w).filter(t => Math.abs(t.x - 90) < 1 && Math.abs(t.y - 10) < 1);
+  assert.ok(
+    trees.every(t => t.s <= 1.6 * 0.14 + 1e-9),
+    'trees scaled to the island',
+  );
+});
+
+test('symbols vary: several mountain silhouettes, tree builds, mixed stands', () => {
+  const w = world();
+  const shapes = new Set(
+    mountainGlyphs(w)
+      .filter(g => g.kind === 'peak' && !g.worn)
+      .map(
+        g =>
+          mountainSvg(g, 'ink')
+            .match(/<polyline points="([^"]*)"/)[1]
+            .split(' ').length,
+      ),
+  );
+  assert.ok(shapes.size >= 3, `silhouettes with different outlines (${[...shapes]})`);
+  const trees = treeGlyphs(w);
+  const crowns = new Set(trees.map(t => treeSvg(t, 'ink').match(/[CAa]/)?.[0] ?? 'polygon'));
+  assert.ok(crowns.size >= 2, 'more than one crown build');
+  assert.ok(
+    trees.some(t => t.kind === 'conifer' && t.x > 50),
+    'a few conifers in the broadleaf forest',
+  );
+});
+
+test('landmark icons are distinct and thematic (pickaxes for a mine, swords for a battle)', async () => {
+  const { landmarkSymbol, LANDMARK_KINDS } = await import('../src/render/svg.mjs');
+  const icons = LANDMARK_KINDS.map(k => landmarkSymbol(k, 0, 0));
+  assert.equal(new Set(icons).size, LANDMARK_KINDS.length, 'one icon per kind');
+  assert.notEqual(landmarkSymbol('mine', 0, 0), landmarkSymbol('battle', 0, 0));
+  assert.match(landmarkSymbol('mine', 0, 0), /#6b4a2b/, 'wooden pick handles');
+  assert.match(landmarkSymbol('battle', 0, 0), /#8e2016/, 'red sword hilts');
+  assert.match(landmarkSymbol('mine', 5, 5), /stroke="#fff"/, 'white outline under the icon');
 });

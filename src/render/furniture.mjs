@@ -21,6 +21,7 @@ import {
   SEA_FEATURE_KINDS,
   LANDMARK_KINDS,
 } from './svg.mjs';
+import { mountainSvg } from './symbols.mjs';
 
 const MARGIN = 1.2;
 
@@ -93,7 +94,7 @@ function spots(W, H, w, h, edges) {
  * Places the legend, the title and the compass, in that order (largest first), each at its cheapest
  * free spot, and reserves their boxes as furniture. Returns their SVG.
  */
-export function placeFurniture(layout, world, { theme, t, hasBorders, landTest }) {
+export function placeFurniture(layout, world, { theme, t, hasBorders, landTest, symbols = false }) {
   const { width: W, height: H } = layout;
   const taken = [];
   const cheapest = (w, h, candidates, pad = 0.3) => {
@@ -109,7 +110,12 @@ export function placeFurniture(layout, world, { theme, t, hasBorders, landTest }
 
   // legend: anywhere along the frame
   let legendSvg = '';
-  const block = legendBlock(world, { t, hasBorders, compact: world.meta.legend !== 'full' });
+  const block = legendBlock(world, {
+    t,
+    hasBorders,
+    symbols,
+    compact: world.meta.legend !== 'full',
+  });
   if (block) {
     const at = cheapest(block.w, block.h, spots(W, H, block.w, block.h, true));
     layout.reserveFurniture('legend', at.box);
@@ -156,7 +162,7 @@ export function placeFurniture(layout, world, { theme, t, hasBorders, landTest }
 }
 
 /** Legend rows are generated from what the map actually contains. */
-function legendRows(world, { t, hasBorders }) {
+function legendRows(world, { t, hasBorders, symbols = false }) {
   const rows = [];
   if (world.cities.some(c => c.capital))
     rows.push([t('capital'), (x, y) => citySymbol(x, y, true, 0.9)]);
@@ -263,7 +269,13 @@ function legendRows(world, { t, hasBorders }) {
         ]);
   }
   if (world.passes.length) rows.push([t('pass'), (x, y) => passSymbol(x, y, 0.7)]);
-  if (world.volcanoes.length) rows.push([t('volcano'), (x, y) => volcanoSymbol(x, y, 0.7)]);
+  if (world.volcanoes.length)
+    rows.push([
+      t('volcano'),
+      symbols
+        ? (x, y) => mountainSvg({ kind: 'volcano', x, y: y + 0.4, h: 0.9, seed: 0.5 }, 'map')
+        : (x, y) => volcanoSymbol(x, y, 0.7),
+    ]);
   return rows;
 }
 
@@ -295,8 +307,8 @@ const LEGEND_TYPE = {
  * grows sideways along the frame instead of up into the map.
  * @returns {{ w: number, h: number, draw: (x: number, y: number, theme: object) => string } | null}
  */
-export function legendBlock(world, { t, hasBorders, compact = true }) {
-  const rows = legendRows(world, { t, hasBorders });
+export function legendBlock(world, { t, hasBorders, symbols = false, compact = true }) {
+  const rows = legendRows(world, { t, hasBorders, symbols });
   if (!rows.length) return null;
   const L = compact ? LEGEND_TYPE.compact : LEGEND_TYPE.full;
   const columns = Math.min(3, Math.ceil(rows.length / L.perColumn)),
