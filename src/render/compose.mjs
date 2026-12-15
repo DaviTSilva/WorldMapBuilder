@@ -94,6 +94,7 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     t,
     hasBorders: borderLines.length > 0,
     landTest,
+    symbols,
   });
 
   // ---- lines area labels keep clear of ----
@@ -214,7 +215,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     geography.push(
       regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
     );
-  for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
+  // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
+  if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
     geography.push(passSymbol(p.x, p.y));
     if (p.name)
