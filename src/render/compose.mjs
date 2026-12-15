@@ -28,6 +28,7 @@ import {
   SEA_PATTERNS,
 } from './svg.mjs';
 import { placeFurniture } from './furniture.mjs';
+import { mapSymbolsLayer, riversSvg, lakeShape } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
 import {
@@ -53,7 +54,7 @@ import {
  * @returns {{ svg: string, stats: { placed: number, forced: number } }}
  *   stats.forced counts labels that could not find a collision-free position
  */
-export function composeMap(world, { artHref, theme: themeOverride, styleId } = {}) {
+export function composeMap(world, { artHref, theme: themeOverride, styleId, symbols = true } = {}) {
   const w = normalize(world);
   const frame = frameOf(w);
   const { W, H } = frame;
@@ -88,11 +89,12 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
     .join('');
 
   // ---- furniture first: each piece takes the spot where it covers the least ----
-  const { legendSvg, compassSvg, titleSvg } = placeFurniture(layout, w, {
+  const { legendSvg, compassSvg, titleSvg, scaleSvg } = placeFurniture(layout, w, {
     theme,
     t,
     hasBorders: borderLines.length > 0,
     landTest,
+    symbols,
   });
 
   // ---- lines area labels keep clear of ----
@@ -108,21 +110,24 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
     layout.reserve({ x0: lake.x - rx, y0: lake.y - ry, x1: lake.x + rx, y1: lake.y + ry });
   }
   for (const v of w.volcanoes)
-    layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 });
+    layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 }, 'symbol');
   for (const p of w.passes)
     if (p.name)
-      layout.reserve({
-        x0: p.x + 0.8,
-        y0: p.y - 1.4,
-        x1: p.x + 0.9 + textWidth(p.name, 0.72, 0, 0.5),
-        y1: p.y - 0.1,
-      });
+      layout.reserve(
+        {
+          x0: p.x + 0.8,
+          y0: p.y - 1.4,
+          x1: p.x + 0.9 + textWidth(p.name, 0.72, 0, 0.5),
+          y1: p.y - 0.1,
+        },
+        true,
+      );
   for (const c of w.cities)
-    layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 });
+    layout.reserve({ x0: c.x - 0.5, y0: c.y - 0.5, x1: c.x + 0.5, y1: c.y + 0.5 }, 'symbol');
   for (const p of w.passes)
-    layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 });
+    layout.reserve({ x0: p.x - 0.7, y0: p.y - 0.7, x1: p.x + 0.7, y1: p.y + 0.7 }, 'symbol');
   for (const l of w.landmarks)
-    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 });
+    layout.reserve({ x0: l.x - 0.55, y0: l.y - 0.6, x1: l.x + 0.55, y1: l.y + 0.55 }, 'symbol');
 
   // ---- labels, in priority order ----
   const byCapitalFirst = (a, b) => (b.capital ? 1 : 0) - (a.capital ? 1 : 0);
@@ -213,7 +218,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId } = {
     geography.push(
       regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
     );
-  for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
+  // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
+  if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
     geography.push(passSymbol(p.x, p.y));
     if (p.name)
@@ -236,19 +242,91 @@ ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
+${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
 <g id="routes">${routes}</g>
-<g id="geography-labels">${geography.join('\n')}</g>
-<g id="landmarks">${landmarks.join('\n')}</g>
-<g id="nation-labels">${nations.join('\n')}</g>
-<g id="cities">${cities.join('\n')}</g>
+${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
-${titleSvg}
-<rect x="0.15" y="0.15" width="${W - 0.3}" height="${f2(H - 0.3)}" fill="none" stroke="${theme.panel}" stroke-opacity="0.55" stroke-width="0.12"/>
+${scaleSvg}${titleSvg}
+${neatline(W, H, theme)}
 </svg>`;
   return { svg, stats: layout.stats };
+}
+
+/**
+ * The map's frame, as on an engraved map: a heavy outer rule, a band of alternating dark and light
+ * segments (the graduated border of old charts) and a fine inner rule. It stays inside the 0.4-unit
+ * margin labels keep from the edge.
+ */
+export function neatline(W, H, theme) {
+  const ink = theme.ink ?? '#2b2418',
+    paper = theme.paper ?? '#efe6cf';
+  const rect = (inset, attrs) =>
+    `<rect x="${f2(inset)}" y="${f2(inset)}" width="${f2(W - 2 * inset)}" height="${f2(H - 2 * inset)}" fill="none" ${attrs}/>`;
+  return (
+    `<g id="neatline">` +
+    rect(0.23, `stroke="${paper}" stroke-width="0.18"`) +
+    rect(0.23, `stroke="${ink}" stroke-width="0.18" stroke-dasharray="2 2"`) +
+    rect(0.08, `stroke="${ink}" stroke-width="0.14"`) +
+    rect(0.35, `stroke="${ink}" stroke-width="0.04"`) +
+    `</g>`
+  );
+}
+
+/** Territory fills and hatches stop at lake shores: a mask with the lakes cut out. */
+function lakeHoles(w) {
+  if (!w.lakes.length) return '';
+  const { W, H } = frameOf(w);
+  const holes = w.lakes
+    .map(
+      l =>
+        `<path d="M${lakeShape(l, l.salt ? 1.4 : 1, l.salt ? 99 : 0)
+          .map(p => `${f2(p[0])},${f2(p[1])}`)
+          .join('L')}Z" fill="#000"/>`,
+    )
+    .join('');
+  return `<mask id="lakeholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>\n`;
+}
+
+/**
+ * Labels in two passes: every halo first, then every letter. With symbols on, the rivers are drawn
+ * again between the two, masked to the halos: a name's halo keeps it legible without washing out
+ * the river it sits on (a river under a name keeps its colour, and the letters still sit on top).
+ */
+function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
+  const groups = { 'geography-labels': geography, landmarks, 'nation-labels': nations, cities };
+  const all = Object.values(groups).flat().join('\n');
+  // a name set on a curve sits in a scaled group: keep the group with its text
+  const texts =
+    all.match(/<g transform="[^"]*"><text[\s\S]*?<\/text><\/g>|<text[\s\S]*?<\/text>/g) ?? [];
+  const haloed = texts.filter(t => /<text[^>]*paint-order="stroke"/.test(t));
+  const halo = haloed.map(t => t.replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="none"')).join('');
+  const noHalo = markup =>
+    markup.replace(/<text[^>]*>/g, tag =>
+      tag.replace(
+        / stroke="[^"]*" stroke-width="[^"]*" stroke-linejoin="round" paint-order="stroke"/,
+        '',
+      ),
+    );
+  const river =
+    symbols && haloed.length
+      ? `<mask id="halomask"><g fill="#fff">${haloed
+          .map(t =>
+            t
+              .replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="#fff"')
+              .replace(/(<text[^>]*?) stroke="[^"]*"/, '$1 stroke="#fff"'),
+          )
+          .join(
+            '',
+          )}</g></mask><g id="rivers-over-halos" mask="url(#halomask)" clip-path="url(#landclip)">${riversSvg(w)}</g>\n`
+      : '';
+  return (
+    `<g id="label-halos">${halo}</g>\n${river}` +
+    Object.entries(groups)
+      .map(([id, items]) => `<g id="${id}">${noHalo(items.join('\n'))}</g>`)
+      .join('\n')
+  );
 }
 
 /** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
@@ -293,7 +371,7 @@ export function compose(project, { pngWidth = 3840, embed = true, styleId } = {}
   writeFileSync(files.overlay, overlay);
   svgToPng(svg, files.png, { width: pngWidth });
   const grid = artPath ? readImageGrid(artPath, frameOf(world), 400) : undefined;
-  const qa = compositionQA(world, stats, { grid });
+  const qa = compositionQA(world, stats, { grid, vectorWater: true });
   writeFileSync(files.qaFile, JSON.stringify(qa, null, 2) + '\n');
   return { ...files, art: artPath, stats, qa };
 }

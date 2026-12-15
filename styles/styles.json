@@ -1,14 +1,14 @@
 {
   "_doc": "Painter presets. Geography always comes from the sketch + guide; a style only decides how it is painted. An optional per-style 'negative' is appended to common.negative. 'theme' tells the SVG composer which label colours read well on that art.",
   "common": {
-    "negative": "text, letters, words, labels, numbers, writing, handwriting, calligraphy, annotations, inscriptions, captions, typography, scribbles, signs, symbols, runes, watermark, signature, logo, grid, graticule, frame, border, compass rose, legend, cartouche, scale bar, cities, buildings, towns, roads, people, ships, boats, sea monsters, dragons, cartoon, flat vector, childish, clipart, 3d render, photo, satellite image, hdr, oversaturated, neon, glow, bloom, blurry, jpeg artifacts, deformed coastline, random mountains in flat areas, mountains in the desert, mountains in the sea, contour lines, topographic lines, lime green, neon green, solid flat color",
+    "negative": "text, letters, words, labels, numbers, writing, handwriting, calligraphy, annotations, inscriptions, captions, typography, scribbles, signs, runes, watermark, signature, logo, grid, graticule, frame, border, compass rose, legend, cartouche, scale bar, cities, buildings, towns, roads, people, ships, boats, sea monsters, dragons, flat vector, childish, 3d render, photo, satellite image, aerial photograph, realistic terrain, blurry smudges, hdr, oversaturated, neon, glow, bloom, blurry, jpeg artifacts, deformed coastline, random mountains in flat areas, mountains in the desert, mountains in the sea, contour lines, rivers, streams, lakes, mountain drawings, tree drawings, icons, symbols, topographic lines, lime green, neon green, solid flat color",
     "sampler": "dpmpp_2m",
     "scheduler": "karras"
   },
   "styles": {
     "fantasy-parchment": {
       "label": "Fantasy atlas (painted, parchment)",
-      "positive": "epic fantasy terrain painting of an imaginary continent seen from above, hand-painted illustration, empty open sea, no writing, painterly ink and gouache, hand-inked relief only where mountains are drawn, painted forests, fine ink coastlines with engraved ripple lines in the water, deep teal ocean, earthy muted colors, warm vignette, masterpiece, highly detailed",
+      "positive": "hand-painted terrain texture for an illustrated fantasy map of an imaginary continent, empty open sea, no writing, ink and watercolor on parchment, soft earthy land colours that change with the terrain, rocky shaded highlands, soft painted forest greens, deep teal ocean, fine ink coastlines, warm vignette, masterpiece, highly detailed",
       "denoise": 0.6,
       "strength": 0.8,
       "endPercent": 0.9,
@@ -51,7 +51,7 @@
       "strength": 0.85,
       "endPercent": 0.95,
       "steps": 30,
-      "cfg": 6.0,
+      "cfg": 6,
       "theme": {
         "sea": "#E4F0F6",
         "seaShadow": "#0B2236",
@@ -70,7 +70,7 @@
       "strength": 0.8,
       "endPercent": 0.9,
       "steps": 30,
-      "cfg": 6.0,
+      "cfg": 6,
       "theme": {
         "sea": "#27506E",
         "seaShadow": "rgba(255,255,255,0.7)",
@@ -89,7 +89,7 @@
       "strength": 0.85,
       "endPercent": 0.95,
       "steps": 32,
-      "cfg": 7.0,
+      "cfg": 7,
       "theme": {
         "sea": "#3A2E22",
         "seaShadow": "rgba(255,248,230,0.8)",

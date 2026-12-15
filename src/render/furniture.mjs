@@ -21,6 +21,7 @@ import {
   SEA_FEATURE_KINDS,
   LANDMARK_KINDS,
 } from './svg.mjs';
+import { mountainSvg, escarpmentSvg } from './symbols.mjs';
 
 const MARGIN = 1.2;
 
@@ -93,7 +94,7 @@ function spots(W, H, w, h, edges) {
  * Places the legend, the title and the compass, in that order (largest first), each at its cheapest
  * free spot, and reserves their boxes as furniture. Returns their SVG.
  */
-export function placeFurniture(layout, world, { theme, t, hasBorders, landTest }) {
+export function placeFurniture(layout, world, { theme, t, hasBorders, landTest, symbols = false }) {
   const { width: W, height: H } = layout;
   const taken = [];
   const cheapest = (w, h, candidates, pad = 0.3) => {
@@ -109,7 +110,12 @@ export function placeFurniture(layout, world, { theme, t, hasBorders, landTest }
 
   // legend: anywhere along the frame
   let legendSvg = '';
-  const block = legendBlock(world, { t, hasBorders, compact: world.meta.legend !== 'full' });
+  const block = legendBlock(world, {
+    t,
+    hasBorders,
+    symbols,
+    compact: world.meta.legend !== 'full',
+  });
   if (block) {
     const at = cheapest(block.w, block.h, spots(W, H, block.w, block.h, true));
     layout.reserveFurniture('legend', at.box);
@@ -151,12 +157,54 @@ export function placeFurniture(layout, world, { theme, t, hasBorders, landTest }
   const box = { x0: at.x, y0: at.y, x1: at.x + cw, y1: at.y + ch };
   layout.reserveFurniture('compass', box);
   const compassSvg = compass(at.x + cw / 2, at.y + 3.4, theme);
+  taken.push(box);
 
-  return { legendSvg, titleSvg, compassSvg };
+  // scale bar: only when the world says how wide the map is
+  let scaleSvg = '';
+  const bar = scaleBar(world.meta.widthKm, W);
+  if (bar) {
+    const bottom = spots(W, H, bar.w, bar.h, true);
+    const at = cheapest(bar.w, bar.h, { bl: bottom.bl, br: bottom.br, bc: bottom.bc });
+    if (at) {
+      layout.reserveFurniture('scale', at.box);
+      scaleSvg = bar.draw(at.x, at.y);
+    }
+  }
+
+  return { legendSvg, titleSvg, compassSvg, scaleSvg };
+}
+
+/**
+ * A scale bar in kilometres for a map `widthKm` wide: a round length near an eighth of the map,
+ * in four segments, dark and light in turn, with 0, the half and the whole length written above.
+ * @returns {{ w: number, h: number, draw: (x: number, y: number) => string } | null}
+ */
+export function scaleBar(widthKm, W) {
+  if (!(widthKm > 0)) return null;
+  const perUnit = widthKm / W,
+    target = (W / 8) * perUnit,
+    p = 10 ** Math.floor(Math.log10(target));
+  const km = [1, 2, 5, 10]
+    .map(k => k * p)
+    .reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a));
+  const len = km / perUnit,
+    h = 2.1;
+  const fmt = v => `${Math.round(v).toLocaleString('en-US').replace(/,/g, '\u2009')}`;
+  const draw = (x, y) => {
+    const by = y + 1.3,
+      seg = len / 4;
+    let s = '';
+    for (let k = 0; k < 4; k++)
+      s += `<rect x="${f2(x + 0.3 + k * seg)}" y="${f2(by)}" width="${f2(seg)}" height="0.32" fill="${k % 2 ? '#f4efe2' : '#2b2418'}" stroke="#2b2418" stroke-width="0.05"/>`;
+    const label = (dx, text, anchor = 'middle') =>
+      `<text x="${f2(x + 0.3 + dx)}" y="${f2(by - 0.3)}" text-anchor="${anchor}" font-family="${SANS}" font-size="0.62" font-weight="600" fill="#1E1E1E" stroke="#f4efe2" stroke-width="0.18" paint-order="stroke">${text}</text>`;
+    return `<g id="scale-bar">${s}${label(0, '0')}${label(len / 2, fmt(km / 2))}${label(len, `${fmt(km)} km`)}</g>`;
+  };
+  return { w: len + 2.4, h, draw };
 }
 
 /** Legend rows are generated from what the map actually contains. */
-function legendRows(world, { t, hasBorders }) {
+function legendRows(world, { t, hasBorders, symbols = false }) {
   const rows = [];
   if (world.cities.some(c => c.capital))
     rows.push([t('capital'), (x, y) => citySymbol(x, y, true, 0.9)]);
@@ -263,7 +311,32 @@ function legendRows(world, { t, hasBorders }) {
         ]);
   }
   if (world.passes.length) rows.push([t('pass'), (x, y) => passSymbol(x, y, 0.7)]);
-  if (world.volcanoes.length) rows.push([t('volcano'), (x, y) => volcanoSymbol(x, y, 0.7)]);
+  if (symbols && world.mountains.some(m => m.kind === 'escarpment'))
+    rows.push([
+      t('escarpment'),
+      (x, y) =>
+        escarpmentSvg({
+          meta: { seed: 1 },
+          mountains: [
+            {
+              kind: 'escarpment',
+              face: 's',
+              width: 0.6,
+              path: [
+                [+x - 0.8, +y - 0.15],
+                [+x + 0.8, +y - 0.15],
+              ],
+            },
+          ],
+        }).replace(' clip-path="url(#landclip)"', ''),
+    ]);
+  if (world.volcanoes.length)
+    rows.push([
+      t('volcano'),
+      symbols
+        ? (x, y) => mountainSvg({ kind: 'volcano', x, y: y + 0.4, h: 0.9, seed: 0.5 }, 'map')
+        : (x, y) => volcanoSymbol(x, y, 0.7),
+    ]);
   return rows;
 }
 
@@ -295,8 +368,8 @@ const LEGEND_TYPE = {
  * grows sideways along the frame instead of up into the map.
  * @returns {{ w: number, h: number, draw: (x: number, y: number, theme: object) => string } | null}
  */
-export function legendBlock(world, { t, hasBorders, compact = true }) {
-  const rows = legendRows(world, { t, hasBorders });
+export function legendBlock(world, { t, hasBorders, symbols = false, compact = true }) {
+  const rows = legendRows(world, { t, hasBorders, symbols });
   if (!rows.length) return null;
   const L = compact ? LEGEND_TYPE.compact : LEGEND_TYPE.full;
   const columns = Math.min(3, Math.ceil(rows.length / L.perColumn)),

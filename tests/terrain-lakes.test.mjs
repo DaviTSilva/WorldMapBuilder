@@ -90,7 +90,7 @@ test('a salt lake on the coast is an error; one close to it is a warning', () =>
 });
 
 test('the sketch paints a salt lake as water inside a salt crust, not as a pale disc', () => {
-  const svg = sketchSvg({
+  const world = {
     meta: { aspect: '16:9' },
     land: [
       {
@@ -103,7 +103,10 @@ test('the sketch paints a salt lake as water inside a salt crust, not as a pale 
       },
     ],
     lakes: [{ name: 'Brine', x: 50, y: 28, rx: 1.2, ry: 0.8, salt: true }],
-  });
+  };
+  // texture-only by default: the vector layer draws the lake; with symbols the painting carries it
+  assert.doesNotMatch(sketchSvg(world), /fill="#ece7dc"/);
+  const svg = sketchSvg(world, { symbols: true });
   assert.match(svg, /rx="1.65" ry="1.15" fill="#ece7dc"/);
   assert.match(svg, /rx="1.2" ry="0.8" fill="#4f97a8"/);
 });

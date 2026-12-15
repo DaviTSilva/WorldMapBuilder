@@ -13,7 +13,7 @@
  *   land: { id?: string, name?: string, polygon: Point[], roughness?: number }[],
  *   islands: { name?: string, x: number, y: number, r?: number }[],
  *   biomes: { type: string, polygon: Point[] }[],
- *   mountains: { name?: string, path: Point[], width?: number, snow?: boolean, kind?: string }[],
+ *   mountains: { name?: string, path: Point[], width?: number, snow?: boolean, kind?: string, face?: string, rock?: 'dark', mist?: boolean }[],
  *   volcanoes: { name?: string, x: number, y: number }[],
  *   hills: { name?: string, x: number, y: number, rx?: number, ry?: number }[],
  *   rivers: { name?: string, path: Point[], major?: boolean }[],

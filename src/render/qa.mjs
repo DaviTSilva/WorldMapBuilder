@@ -5,10 +5,11 @@
 // the label layout that composeMap() recorded (layout.stats: every label's boxes and line, the
 // furniture boxes) together with the world, and counts:
 //
-//   broken        text on a path that bends more than LABEL_BEND under the name
+//   broken        text on a path that bends more than bendLimit allows under the name
 //   duplicates    the same name written twice
 //   underFurniture a label under the legend, compass or title
 //   overlapping   a label on top of another label
+//   omitted       a name left out because it could only be written over other text or a symbol
 //   crossed       a border, current or route through a nation, sea or region name
 //   routeEnds     a route that stops short of (or overshoots) the place it links: > 0.3 units
 //   regionBiome   a region name outside the biome its name implies ("... Forest" over desert)
@@ -18,7 +19,7 @@
 import { pointInPoly, dist, polylineHitsBox } from '../core/geometry.mjs';
 import { frameOf, normalize } from '../core/schema.mjs';
 import { deriveBorders } from '../core/geometry.mjs';
-import { LABEL_BEND } from './labels.mjs';
+import { bendLimit, bendOk } from './labels.mjs';
 import { makeLandTest } from '../analysis/validate.mjs';
 
 /** The checks, in report order, with a short description for the printed report. */
@@ -27,6 +28,7 @@ export const QA_CHECKS = {
   duplicates: 'names written twice',
   underFurniture: 'labels under the legend, compass or title',
   overlapping: 'labels on top of another label',
+  omitted: 'names left out (no spot clear of other text)',
   crossed: 'lines through a nation, sea or region name',
   routeEnds: 'route ends more than 0.3 u from a place',
   regionBiome: 'region names outside their biome',
@@ -102,7 +104,7 @@ const looksLikeWater = (r, g, b, salt) =>
  *   grid: the painting as an RGBA grid covering the frame (analysis/base-image.mjs readImageGrid)
  * @returns {{ counts: Record<string, number>, issues: { check: string, text: string }[], total: number }}
  */
-export function compositionQA(world, stats, { grid } = {}) {
+export function compositionQA(world, stats, { grid, vectorWater = false } = {}) {
   const w = normalize(world);
   const landTest = makeLandTest(w);
   const F = frameOf(w);
@@ -112,15 +114,13 @@ export function compositionQA(world, stats, { grid } = {}) {
 
   // broken text on a path
   for (const l of labels)
-    if (
-      l.bend &&
-      !l.straight &&
-      (l.bend.perGlyph > LABEL_BEND.perGlyph || l.bend.total > LABEL_BEND.total)
-    )
+    if (l.bend && !l.straight && !bendOk(l.bend, l.text)) {
+      const limit = bendLimit(l.text);
       add(
         'broken',
-        `"${l.text}" bends ${l.bend.perGlyph.toFixed(0)}° between glyphs and ${l.bend.total.toFixed(0)}° in all (limits ${LABEL_BEND.perGlyph}° and ${LABEL_BEND.total}°)`,
+        `"${l.text}" bends ${l.bend.perGlyph.toFixed(0)}° between glyphs and ${l.bend.total.toFixed(0)}° in all (limits ${limit.perGlyph}° and ${limit.total.toFixed(0)}°)`,
       );
+    }
 
   // duplicates
   const byName = new Map();
@@ -144,6 +144,9 @@ export function compositionQA(world, stats, { grid } = {}) {
     for (let j = i + 1; j < labels.length; j++)
       if (labels[i].boxes.some(a => labels[j].boxes.some(b => overlaps(a, b, 0.1))))
         add('overlapping', `"${labels[i].text}" and "${labels[j].text}" overlap`);
+
+  for (const o of stats.omitted ?? [])
+    add('omitted', `${o.kind} "${o.text}" left out: no spot clear of other text and symbols`);
 
   // lines through area names
   const lines = [
@@ -213,8 +216,8 @@ export function compositionQA(world, stats, { grid } = {}) {
         );
     }
 
-  // named lakes the painting does not show
-  if (grid)
+  // named lakes the painting does not show (not asked when the vector layer draws the water)
+  if (grid && !vectorWater)
     for (const lake of w.lakes.filter(l => l.name)) {
       const rx = lake.rx ?? 1,
         ry = lake.ry ?? 0.6;
