@@ -49,7 +49,7 @@ test('routes and landmarks are drawn, listed in the legend and rasterise', () =>
   const png = resolve(process.env.WMB_PROJECTS, 'routes.png');
   svgToPng(svg, png, { width: 400 }); // resvg rejects malformed SVG (e.g. a duplicated attribute)
   assert.ok(existsSync(png));
-  assert.match(svg, /<g id="routes"><polyline/);
+  assert.match(svg, /<g id="routes"[^>]*><polyline/);
   assert.match(svg, /Minas de Prata/);
   for (const row of ['Rota marítima', 'Trilha', 'Mina', 'Campo de batalha'])
     assert.ok(svg.includes(row), row);

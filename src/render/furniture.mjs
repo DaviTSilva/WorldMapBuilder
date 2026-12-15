@@ -59,6 +59,10 @@ export function coverCost(box, world, landTest) {
     const pts = s.path?.length >= 2 ? resample(s.path, 1) : (s.polygons ?? []).flat();
     cost += pts.filter(p => inBox(p, box)).length * COVER_COST.seaFeature;
   }
+  // routes count even unnamed: a dashed lane through the title reads as a strike-through
+  for (const r of world.routes)
+    if (r.path?.length >= 2)
+      cost += resample(r.path, 1).filter(p => inBox(p, box)).length * COVER_COST.line;
   for (const f of [...world.rivers, ...world.mountains])
     if (f.name && f.path?.length >= 2)
       cost += resample(f.path, 1).filter(p => inBox(p, box)).length * COVER_COST.line;
