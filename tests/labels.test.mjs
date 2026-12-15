@@ -136,7 +136,9 @@ test('a tightly meandering river is named on a smooth or straight upright line',
 test('a name shared by a region and a range is written once, and check warns', () => {
   const world = testWorld();
   const { svg, stats } = composeMap(world, { artHref: null });
-  assert.equal(svg.split('>High Downs<').length - 1, 1, 'written once');
+  // labels come in two passes (halos, then letters): count the letters
+  const letters = svg.slice(svg.indexOf('<g id="geography-labels"'));
+  assert.equal(letters.split('>High Downs<').length - 1, 1, 'written once');
   assert.equal(stats.labels.filter(l => l.text === 'High Downs').length, 1);
   assert.equal(stats.labels.find(l => l.text === 'High Downs').kind, 'region', 'the area keeps it');
   assert.deepEqual(duplicateNames(world), [['High Downs', ['region', 'mountain range']]]);

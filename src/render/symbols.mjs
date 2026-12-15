@@ -49,14 +49,14 @@ export const muted = (hex, t = 0.35) =>
     .join('');
 
 /** A spatial hash of points (rivers, lakes) to keep symbols off the water quickly. */
-function waterIndex(w, cell = 1) {
+function waterIndex(w, cell = 1, keep = () => true) {
   const grid = new Map();
   const add = p => {
     const key = `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`;
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push(p);
   };
-  for (const r of w.rivers) if (r.path?.length >= 2) resample(r.path, 0.25).forEach(add);
+  for (const r of w.rivers) if (r.path?.length >= 2 && keep(r)) resample(r.path, 0.25).forEach(add);
   return {
     near([x, y], d) {
       const cx = Math.floor(x / cell),
@@ -148,7 +148,19 @@ export function mountainGlyphs(world) {
   }
   for (const v of w.volcanoes)
     glyphs.push({ kind: 'volcano', x: v.x, y: v.y, h: 1.5, snow: false, seed: random() });
-  return glyphs.filter(g => g.kind === 'volcano' || footOnLand(g, onLand));
+  // a river runs between the peaks, never through one: a peak whose body or foot sits on a river or a
+  // lake is left out (streams included: a stream crossing a drawn peak reads as a crack in it)
+  const water = waterIndex(w);
+  const onWater = g => {
+    const b = g.h * (g.kind === 'hill' ? 1.1 : 0.9);
+    return [
+      [g.x, g.y - g.h * 0.5],
+      [g.x, g.y - g.h * 0.2],
+      [g.x - b * 0.55, g.y - g.h * 0.08],
+      [g.x + b * 0.55, g.y - g.h * 0.08],
+    ].some(p => water.near(p, 0.22));
+  };
+  return glyphs.filter(g => g.kind === 'volcano' || (footOnLand(g, onLand) && !onWater(g)));
 }
 
 /**
@@ -398,12 +410,6 @@ export function riversSvg(world) {
   );
 }
 
-/**
- * The information layer of the final map: rivers, lakes, mountains and trees drawn crisp at any
- * resolution over the painting, and an ink coastline. The painting gives colour and texture; what a
- * reader must be able to read (a range, a forest, a river, the coast) never depends on how sharp the
- * painting is when zoomed in.
- */
 /** Open ground marks: sparse grass tufts, tundra shrubs and dune arcs, so plains are drawn, not a blur. */
 const GROUND_STYLE = {
   grassland: { mark: 'tuft', spacing: 2.2, cover: 0.55, color: '#4e5a2c' },
@@ -501,7 +507,51 @@ function coastWaterSvg(world, land) {
   );
 }
 
+/** The ink coastline, opened where rivers reach the sea. */
+function coastlineSvg(world, coastInner) {
+  const { W, H } = frameOf(normalize(world));
+  const holes = riverMouths(world)
+    .map(m => `<circle cx="${f(m.x)}" cy="${f(m.y)}" r="${f(m.r)}" fill="#000"/>`)
+    .join('');
+  return (
+    `<mask id="mouths" maskUnits="userSpaceOnUse" x="0" y="0" width="${f(W)}" height="${f(H)}"><rect width="${f(W)}" height="${f(H)}" fill="#fff"/>${holes}</mask>` +
+    `<g id="coastline" mask="url(#mouths)" fill="none" stroke="#2b2418" stroke-width="0.13" stroke-linejoin="round">${coastInner}</g>\n`
+  );
+}
+
 /**
+ * Where rivers meet the sea: the first point of each river path that leaves the land, or, for a
+ * river that stops just short of the coast, the point just past its end.
+ * @returns {{ x: number, y: number, r: number }[]}
+ */
+export function riverMouths(world) {
+  const w = normalize(world);
+  const onLand = landTester(w);
+  const out = [];
+  for (const r of w.rivers) {
+    if (!Array.isArray(r.path) || r.path.length < 2) continue;
+    const pts = resample(r.path, 0.15);
+    let mouth = pts.find(p => !onLand(p));
+    if (!mouth) {
+      const [a, b] = [pts.at(-2), pts.at(-1)],
+        len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const past = [b[0] + ((b[0] - a[0]) / len) * 0.5, b[1] + ((b[1] - a[1]) / len) * 0.5];
+      if (!onLand(past)) mouth = past;
+    }
+    if (mouth) out.push({ x: mouth[0], y: mouth[1], r: r.major ? 0.45 : r.stream ? 0.2 : 0.32 });
+  }
+  return out;
+}
+
+/**
+ * The information layer of the final map, drawn crisp over the painting: sea band, ink coastline,
+ * rivers and lakes, ground marks, mist, mountains and trees. The painting gives colour and texture;
+ * what a reader must read (a range, a forest, a river, the coast) never depends on how sharp the
+ * painting is when zoomed in.
+ *
+ * Order matters: the symbols come after the coastline (a tree or a peak at the shore is drawn over
+ * it, never cut by it); rivers are clipped to the land and the coastline is opened at their mouths,
+ * so a river flows into the sea instead of running over it.
  * @param {object} world
  * @param {{ polys: number[][][] } | undefined} land  buildLand() result: draws the ink coastline
  * @param {string} [coastInner]  the land outline as SVG elements (landClipInner)
@@ -509,17 +559,15 @@ function coastWaterSvg(world, land) {
 export function mapSymbolsLayer(world, land, coastInner) {
   return (
     (land ? `<g id="coast-water">${coastWaterSvg(world, land)}</g>\n` : '') +
-    `<g id="water-lines">${riversSvg(world)}</g>\n` +
+    `<g id="biome-wash" clip-path="url(#landclip)">${biomeWashSvg(world)}</g>\n` +
+    (coastInner ? coastlineSvg(world, coastInner) : '') +
+    `<g id="water-lines" clip-path="url(#landclip)">${riversSvg(world)}</g>\n` +
     // one opacity for the whole layer (no stacking where symbols overlap) and a paper grain, so the
     // symbols sit in the painting instead of floating on it as flat clip-art
     `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.38  0 0 0 0.55 0" result="g"/><feComposite in="g" in2="SourceGraphic" operator="in" result="gi"/><feBlend in="gi" in2="SourceGraphic" mode="multiply"/></filter>\n` +
-    `<g id="biome-wash" clip-path="url(#landclip)">${biomeWashSvg(world)}</g>\n` +
     `<g id="ground-marks">${groundMarksSvg(world)}</g>\n` +
     // mist lies under the peaks: it fills the valleys between them and the summits rise out of it
     mistSvg(world) +
-    `<g id="relief-symbols" opacity="0.9" filter="url(#grain)">${symbolsSvg(world, 'map')}</g>\n` +
-    (coastInner
-      ? `<g id="coastline" fill="none" stroke="#2b2418" stroke-width="0.13" stroke-linejoin="round">${coastInner}</g>\n`
-      : '')
+    `<g id="relief-symbols" opacity="0.9" filter="url(#grain)">${symbolsSvg(world, 'map')}</g>\n`
   );
 }

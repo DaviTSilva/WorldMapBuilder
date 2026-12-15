@@ -28,7 +28,7 @@ import {
   SEA_PATTERNS,
 } from './svg.mjs';
 import { placeFurniture } from './furniture.mjs';
-import { mapSymbolsLayer } from './symbols.mjs';
+import { mapSymbolsLayer, riversSvg } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
 import {
@@ -240,16 +240,53 @@ ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
 ${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
 <g id="routes">${routes}</g>
-<g id="geography-labels">${geography.join('\n')}</g>
-<g id="landmarks">${landmarks.join('\n')}</g>
-<g id="nation-labels">${nations.join('\n')}</g>
-<g id="cities">${cities.join('\n')}</g>
+${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
 ${titleSvg}
 <rect x="0.15" y="0.15" width="${W - 0.3}" height="${f2(H - 0.3)}" fill="none" stroke="${theme.panel}" stroke-opacity="0.55" stroke-width="0.12"/>
 </svg>`;
   return { svg, stats: layout.stats };
+}
+
+/**
+ * Labels in two passes: every halo first, then every letter. With symbols on, the rivers are drawn
+ * again between the two, masked to the halos: a name's halo keeps it legible without washing out
+ * the river it sits on (a river under a name keeps its colour, and the letters still sit on top).
+ */
+function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
+  const groups = { 'geography-labels': geography, landmarks, 'nation-labels': nations, cities };
+  const all = Object.values(groups).flat().join('\n');
+  // a name set on a curve sits in a scaled group: keep the group with its text
+  const texts =
+    all.match(/<g transform="[^"]*"><text[\s\S]*?<\/text><\/g>|<text[\s\S]*?<\/text>/g) ?? [];
+  const haloed = texts.filter(t => /<text[^>]*paint-order="stroke"/.test(t));
+  const halo = haloed.map(t => t.replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="none"')).join('');
+  const noHalo = markup =>
+    markup.replace(/<text[^>]*>/g, tag =>
+      tag.replace(
+        / stroke="[^"]*" stroke-width="[^"]*" stroke-linejoin="round" paint-order="stroke"/,
+        '',
+      ),
+    );
+  const river =
+    symbols && haloed.length
+      ? `<mask id="halomask"><g fill="#fff">${haloed
+          .map(t =>
+            t
+              .replace(/(<text[^>]*?) fill="[^"]*"/, '$1 fill="#fff"')
+              .replace(/(<text[^>]*?) stroke="[^"]*"/, '$1 stroke="#fff"'),
+          )
+          .join(
+            '',
+          )}</g></mask><g id="rivers-over-halos" mask="url(#halomask)" clip-path="url(#landclip)">${riversSvg(w)}</g>\n`
+      : '';
+  return (
+    `<g id="label-halos">${halo}</g>\n${river}` +
+    Object.entries(groups)
+      .map(([id, items]) => `<g id="${id}">${noHalo(items.join('\n'))}</g>`)
+      .join('\n')
+  );
 }
 
 /** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
