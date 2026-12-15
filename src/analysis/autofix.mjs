@@ -22,6 +22,8 @@ export function autofix(input) {
 
   for (const city of moveCitiesOntoLand(world)) notes.push(`moved city "${city}" onto land`);
 
+  for (const hill of moveHillsOntoLand(world)) notes.push(`moved hill "${hill}" onto land`);
+
   for (const r of snapRouteEnds(world)) notes.push(`joined the end of route "${r}" to its place`);
 
   for (const n of world.nations) if (!n.status) n.status = 'sovereign';
@@ -43,6 +45,39 @@ function snapSharedVertices(nations) {
       } else if (!seen.some(q => q[0] === p[0] && q[1] === p[1])) seen.push(p);
     }
   return snapped;
+}
+
+/**
+ * A hill the model set where the drawn coast leaves sea (the terrain generator carved a bay there) would
+ * be dropped by the renderer. It moves to the nearest point at least a little way inland.
+ * @returns {string[]} the hills moved
+ */
+function moveHillsOntoLand(world) {
+  const land = makeLandTest(world);
+  const moved = [];
+  for (const [i, hill] of world.hills.entries()) {
+    const inland = Math.min(1, Math.max(hill.rx ?? 1, hill.ry ?? 1) * 0.6);
+    const ok = q => land.inLand(q) && land.coastDist(q) >= inland;
+    if (ok([hill.x, hill.y])) continue;
+    let best = null;
+    for (let r = 0.3; r <= MAX_CITY_NUDGE && !best; r += 0.3)
+      for (let a = 0; a < 24; a++) {
+        const q = [
+          hill.x + r * Math.cos((a * Math.PI) / 12),
+          hill.y + r * Math.sin((a * Math.PI) / 12),
+        ];
+        if (ok(q)) {
+          best = q;
+          break;
+        }
+      }
+    if (best) {
+      hill.x = +best[0].toFixed(2);
+      hill.y = +best[1].toFixed(2);
+      moved.push(hill.name || `hills[${i}]`);
+    }
+  }
+  return moved;
 }
 
 /** Moves each city that sits in the sea to the nearest land point inside its own nation (spiral search). */

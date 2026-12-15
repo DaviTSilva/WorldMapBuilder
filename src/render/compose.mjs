@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { frameOf, normalize } from '../core/schema.mjs';
-import { deriveBorders, polyD, bounds } from '../core/geometry.mjs';
+import { deriveBorders, polyD, bounds, pointInPoly, distToPolyline } from '../core/geometry.mjs';
 import { makeLandTest } from '../analysis/validate.mjs';
 import { resolveStyle } from '../paint/styles.mjs';
 import { buildLand, landClipInner } from './sketch.mjs';
@@ -162,7 +162,16 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     if (firstTime(m.name)) geography.push(mountainLabel(onPath, m, theme));
   for (const r of w.rivers) if (firstTime(r.name)) geography.push(riverLabel(onPath, r, theme));
   for (const l of w.lakes) if (l.name) geography.push(lakeLabel(layout, l, theme));
-  for (const s of w.seas) geography.push(seaLabel(layout, s, theme, landTest));
+  // a named hill is named beside it, like a lake, in the colour of the relief names
+  for (const h of w.hills)
+    if (landTest.inLand([h.x, h.y]) && firstTime(h.name))
+      geography.push(
+        lakeLabel(layout, h, theme, { kind: 'hill', fill: theme.relief, halo: theme.reliefHalo }),
+      );
+  // a sea label that repeats the name of a reef or shoal gives way to the name beside the shoal itself
+  const shoalNames = new Set(w.seaFeatures.filter(s => !s.path).map(s => nameKey(s.name)));
+  for (const s of w.seas)
+    if (!shoalNames.has(nameKey(s.name))) geography.push(seaLabel(layout, s, theme, landTest));
   for (const r of w.routes)
     if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   for (const s of w.seaFeatures) {
@@ -218,6 +227,28 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     geography.push(
       regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
     );
+  // a named island no nation covers (an uninhabited island, a map without states) is named like a
+  // region, unless a region, sea or place already carries that name
+  for (const land of w.land) {
+    if (!land.name || land.polygon?.length < 3) continue;
+    const at = interiorPoint(land.polygon);
+    if (w.nations.some(n => n.polygon?.length >= 3 && pointInPoly(at, n.polygon))) continue;
+    if (firstTime(land.name)) {
+      // the island's name stays on the island
+      const offIsland = (_, boxes) =>
+        boxes
+          .flatMap(box => [
+            [box.x0, box.y0],
+            [box.x1, box.y0],
+            [box.x0, box.y1],
+            [box.x1, box.y1],
+          ])
+          .filter(p => !pointInPoly(p, land.polygon)).length * 6;
+      geography.push(
+        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, { penalty: offIsland }),
+      );
+    }
+  }
   // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
   if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
@@ -240,11 +271,12 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
 <filter id="shadow" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="0.05" stdDeviation="0.12" flood-color="${theme.seaShadow}" flood-opacity="0.75"/></filter>
 ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
+${furnitureHoles(layout.stats.furniture, W, H)}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
+${seaFeatures ? `<g id="sea-features" mask="url(#furnitureholes)">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
-<g id="routes">${routes}</g>
+<g id="routes" mask="url(#furnitureholes)">${routes}</g>
 ${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
 ${legendSvg}
 ${compassSvg}
@@ -291,8 +323,8 @@ function lakeHoles(w) {
 
 /**
  * Labels in two passes: every halo first, then every letter. With symbols on, the rivers are drawn
- * again between the two, masked to the halos: a name's halo keeps it legible without washing out
- * the river it sits on (a river under a name keeps its colour, and the letters still sit on top).
+ * again between the two, masked to the halos and faint: the river stays traceable under a name, but
+ * the halo still separates the letters from it (a full-strength river there crossed the letters).
  */
 function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
   const groups = { 'geography-labels': geography, landmarks, 'nation-labels': nations, cities };
@@ -319,7 +351,7 @@ function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
           )
           .join(
             '',
-          )}</g></mask><g id="rivers-over-halos" mask="url(#halomask)" clip-path="url(#landclip)">${riversSvg(w)}</g>\n`
+          )}</g></mask><g id="rivers-over-halos" opacity="0.3" mask="url(#halomask)" clip-path="url(#landclip)">${riversSvg(w)}</g>\n`
       : '';
   return (
     `<g id="label-halos">${halo}</g>\n${river}` +
@@ -327,6 +359,17 @@ function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
       .map(([id, items]) => `<g id="${id}">${noHalo(items.join('\n'))}</g>`)
       .join('\n')
   );
+}
+
+/** Routes and currents stop at the legend, title and compass instead of running through their text. */
+function furnitureHoles(furniture, W, H) {
+  const holes = furniture
+    .map(
+      ({ box: b }) =>
+        `<rect x="${f2(b.x0)}" y="${f2(b.y0)}" width="${f2(b.x1 - b.x0)}" height="${f2(b.y1 - b.y0)}" fill="#000"/>`,
+    )
+    .join('');
+  return `<mask id="furnitureholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>`;
 }
 
 /** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
@@ -374,4 +417,19 @@ export function compose(project, { pngWidth = 3840, embed = true, styleId } = {}
   const qa = compositionQA(world, stats, { grid, vectorWater: true });
   writeFileSync(files.qaFile, JSON.stringify(qa, null, 2) + '\n');
   return { ...files, art: artPath, stats, qa };
+}
+
+/** The point of a polygon farthest from its outline, on a coarse grid: where its name reads best. */
+function interiorPoint(polygon) {
+  const b = bounds(polygon),
+    step = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 24;
+  let best = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2],
+    bestDist = -1;
+  for (let y = b.y0 + step / 2; y < b.y1; y += step)
+    for (let x = b.x0 + step / 2; x < b.x1; x += step) {
+      if (!pointInPoly([x, y], polygon)) continue;
+      const d = distToPolyline([x, y], polygon, true);
+      if (d > bestDist) [best, bestDist] = [[x, y], d];
+    }
+  return best;
 }

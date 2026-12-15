@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EXAMPLE_DIR, exampleWorld } from './helpers.mjs';
-import { validateWorld } from '../src/analysis/validate.mjs';
+import { validateWorld, makeLandTest } from '../src/analysis/validate.mjs';
+import { normalize } from '../src/core/schema.mjs';
 import { autofix } from '../src/analysis/autofix.mjs';
 import { extractJson } from '../src/analysis/llm.mjs';
 import { analyze } from '../src/analysis/analyze.mjs';
@@ -78,6 +79,11 @@ test('extractJson tolerates fences, prose and trailing commas', () => {
   assert.throws(() => extractJson('no json here'));
 });
 
+test('extractJson keeps the first object when the model adds a closing brace or a second object', () => {
+  assert.deepEqual(extractJson('{"a": {"b": "x } y"}}}'), { a: { b: 'x } y' } });
+  assert.deepEqual(extractJson('{"a": "q\\"}"} and {"c": 2}'), { a: 'q"}' });
+});
+
 test('analysis runs digest -> design -> world and repairs a broken answer (mock LLM)', async () => {
   const mock = await startMock();
   try {
@@ -108,4 +114,17 @@ test('analysis runs digest -> design -> world and repairs a broken answer (mock 
   } finally {
     mock.close();
   }
+});
+
+test('autofix moves a hill the coast left in the sea a little way inland, and warns otherwise', () => {
+  const world = exampleWorld();
+  world.hills = [{ name: 'Offshore Knoll', x: 11, y: 30, rx: 1, ry: 0.8 }];
+  const land = makeLandTest(normalize(world));
+  assert.ok(!land.inLand([11, 30]));
+  const { notes, world: fixed } = autofix(world);
+  assert.ok(notes.some(n => /moved hill "Offshore Knoll"/.test(n)));
+  const [h] = fixed.hills;
+  assert.ok(land.inLand([h.x, h.y]) && Math.hypot(h.x - 11, h.y - 30) <= 3);
+  world.hills = [{ name: 'Far Knoll', x: 3, y: 30 }];
+  assert.ok(validateWorld(world).warnings.some(w => /hill "Far Knoll".*in the sea/.test(w)));
 });

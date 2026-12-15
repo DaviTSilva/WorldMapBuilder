@@ -268,8 +268,7 @@ ${sea ? `<g filter="url(#b3)">${sea}</g>\n` : ''}<g fill="${LAND_BASE}">${landSh
   <g filter="url(#b3)" opacity="0.6">${ranges}</g>
   ${symbols ? `${rivers}${lakes}\n  ${symbolsSvg(w, 'color')}` : ''}
 </g>
-<g fill="none" stroke="#2b3a2a" stroke-width="0.12" stroke-linejoin="round">${landShapes}</g>
-</svg>`;
+${symbols ? `<g fill="none" stroke="#2b3a2a" stroke-width="0.12" stroke-linejoin="round">${landShapes}</g>\n` : ''}</svg>`;
 }
 
 /**
