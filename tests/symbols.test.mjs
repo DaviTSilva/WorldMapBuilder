@@ -322,3 +322,18 @@ test('an escarpment is a cliff line with hachures toward its face, and no peaks'
   assert.deepEqual(facing('e'), [1, 0]);
   assert.ok(Math.abs(facing('nw')[0] + Math.SQRT1_2) < 1e-9 && facing('nw')[1] < 0);
 });
+
+test('the coast is echoed out at sea by fading lines, unless the world turns them off', () => {
+  const w = world();
+  const land = buildLand(w);
+  const layer = mapSymbolsLayer(w, land, '<path d="M0,0"/>');
+  assert.match(layer, /<g id="coast-ripples" clip-path="url\(#seaclip\)"/);
+  const mask = layer.match(/<mask id="ripplemask"[\s\S]*?<\/mask>/)[0];
+  assert.equal((mask.match(/stroke="#000"/g) || []).length, 4, 'four rings');
+  const off = mapSymbolsLayer(
+    { ...w, meta: { ...w.meta, ripples: false } },
+    land,
+    '<path d="M0,0"/>',
+  );
+  assert.doesNotMatch(off, /coast-ripples/);
+});
