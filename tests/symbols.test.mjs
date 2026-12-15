@@ -254,7 +254,7 @@ test('landmark icons are distinct and thematic (pickaxes for a mine, swords for 
   const icons = LANDMARK_KINDS.map(k => landmarkSymbol(k, 0, 0));
   assert.equal(new Set(icons).size, LANDMARK_KINDS.length, 'one icon per kind');
   assert.notEqual(landmarkSymbol('mine', 0, 0), landmarkSymbol('battle', 0, 0));
-  assert.match(landmarkSymbol('mine', 0, 0), /#7a5232/, 'wooden pick handles');
+  assert.match(landmarkSymbol('mine', 0, 0), /#7a5232/, 'wooden pick handle');
   assert.match(landmarkSymbol('battle', 0, 0), /#8e2016/, 'red sword hilts');
   assert.match(landmarkSymbol('mine', 5, 5), /stroke="#fff"/, 'white outline under the icon');
 });
