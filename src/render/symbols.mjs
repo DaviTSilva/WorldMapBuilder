@@ -339,6 +339,56 @@ function hachures({ h }, ridge, n = 4, outline = null) {
   return d;
 }
 
+/** The part of a polygon above the horizontal line y = ys (Sutherland-Hodgman against one edge). */
+function clipAbove(poly, ys) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i],
+      b = poly[(i + 1) % poly.length];
+    const ina = a[1] <= ys,
+      inb = b[1] <= ys;
+    if (ina) out.push(a);
+    if (ina !== inb) out.push([a[0] + ((b[0] - a[0]) * (ys - a[1])) / (b[1] - a[1]), ys]);
+  }
+  return out;
+}
+
+/**
+ * Snow on a peak, inside its silhouette: the face polygons cut at the snow line, with tongues of snow
+ * running down the gullies (kept inside the face), white on the lit face and blue-grey in shadow.
+ * How far the snow reaches varies from peak to peak (`g.seed`).
+ */
+function snowCap(g, lit, dark, summit) {
+  const depth = 0.2 + ((g.seed * 7.31) % 1) * 0.26;
+  const ys = summit[1] + g.h * depth;
+  const tongues = (face, fill) => {
+    const cap = clipAbove(face, ys);
+    if (cap.length < 3) return '';
+    // two or three tongues hanging from the cut, only where they stay inside the face
+    const xs = cap.filter(p => Math.abs(p[1] - ys) < 1e-6).map(p => p[0]);
+    let d = '';
+    if (xs.length >= 2) {
+      const [x0, x1] = [Math.min(...xs), Math.max(...xs)],
+        n = 1 + Math.floor(((g.seed * 3.7) % 1) * 2);
+      for (let k = 0; k < n; k++) {
+        const cx = x0 + ((k + 0.5) / n) * (x1 - x0),
+          half = ((x1 - x0) / n) * (0.3 + ((g.seed * (k + 3) * 2.9) % 1) * 0.2),
+          tip = [
+            cx + half * (((g.seed * (k + 5) * 3.1) % 1) - 0.5),
+            ys + g.h * (0.05 + ((g.seed * (k + 2) * 5.3) % 1) * 0.12),
+          ];
+        if (pointInPoly(tip, face))
+          d += `M${f(cx - half)},${f(ys - 0.001)}L${f(tip[0])},${f(tip[1])}L${f(cx + half)},${f(ys - 0.001)}Z`;
+      }
+    }
+    return (
+      `<polygon points="${pts(cap)}" fill="${fill}"/>` +
+      (d ? `<path d="${d}" fill="${fill}"/>` : '')
+    );
+  };
+  return tongues(lit, '#f4f6f8') + tongues(dark, '#a9b6c4');
+}
+
 /** Spurs on the lit face: two thin ink lines running down from the shoulders, for a drawn look. */
 function spurs(g, outline, lw) {
   const [, s1, s2, top] = outline;
@@ -410,12 +460,7 @@ export function mountainSvg(g, mode = 'color') {
     `<polygon points="${pts(dark)}" fill="url(#${g.kind === 'volcano' ? 'mDarkV' : g.dark ? 'mDarkD' : 'mDark'})" fill-opacity="${darkA}"/>` +
     spurs(g, outline, lw) +
     `<path d="${hach}" stroke="#3e2b1a" stroke-width="${f(lw * 0.7)}" fill="none" stroke-linecap="round"/>`;
-  if (g.snow) {
-    const cap = outline
-      .filter(p => p[1] < summit[1] + g.h * 0.32)
-      .map(p => [p[0] + (summit[0] - p[0]) * 0.05, p[1]]);
-    svg += `<polygon points="${pts([...cap, [summit[0] + g.h * 0.1, summit[1] + g.h * 0.3], [summit[0] - g.h * 0.05, summit[1] + g.h * 0.24], [summit[0] - g.h * 0.18, summit[1] + g.h * 0.32]])}" fill="#f4f6f8"/>`;
-  }
+  if (g.snow) svg += snowCap(g, lit, dark, summit);
   if (g.kind === 'volcano') {
     // a glowing crater, two lava streaks down the slopes and a wisp of smoke
     const [sx, sy] = summit,
@@ -431,8 +476,22 @@ export function mountainSvg(g, mode = 'color') {
   return svg;
 }
 
-/** One tree glyph as SVG ('color' for the sketch, 'ink' for the guide). */
+/**
+ * One tree glyph as SVG ('color' for the map and sketch, 'ink' for the guide). Each tree gets its own
+ * small distortion (width, height, lean) from its seed, on top of its build, so no two trees in a
+ * forest are the same stamp.
+ */
 export function treeSvg(t, mode = 'color') {
+  const seed = t.seed ?? 0;
+  const frac = k => (seed * k) % 1;
+  const sx = 0.86 + frac(17.3) * 0.28,
+    sy = 0.88 + frac(29.1) * 0.26,
+    lean = (frac(43.7) - 0.5) * 0.2;
+  const m = [sx, 0, lean * sy, sy, t.x - sx * t.x - lean * sy * t.y, t.y - sy * t.y].map(f);
+  return `<g transform="matrix(${m.join(' ')})">${treeShape(t, mode)}</g>`;
+}
+
+function treeShape(t, mode) {
   const { x, y, s } = t;
   const v = Math.floor((t.seed ?? 0) * 3);
   if (t.kind === 'conifer') {

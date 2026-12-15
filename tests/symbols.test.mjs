@@ -234,8 +234,15 @@ test('symbols vary: several mountain silhouettes, tree builds, mixed stands', ()
   );
   assert.ok(shapes.size >= 3, `silhouettes with different outlines (${[...shapes]})`);
   const trees = treeGlyphs(w);
-  const crowns = new Set(trees.map(t => treeSvg(t, 'ink').match(/[CAa]/)?.[0] ?? 'polygon'));
+  const crowns = new Set(
+    trees.map(t => treeSvg(t, 'ink').match(/ d="[^"]*?([CAa])/)?.[1] ?? 'polygon'),
+  );
   assert.ok(crowns.size >= 2, 'more than one crown build');
+  assert.equal(
+    new Set(trees.map(t => treeSvg(t, 'ink'))).size,
+    trees.length,
+    'every tree has its own shape',
+  );
   assert.ok(
     trees.some(t => t.kind === 'conifer' && t.x > 50),
     'a few conifers in the broadleaf forest',
@@ -250,4 +257,25 @@ test('landmark icons are distinct and thematic (pickaxes for a mine, swords for 
   assert.match(landmarkSymbol('mine', 0, 0), /#6b4a2b/, 'wooden pick handles');
   assert.match(landmarkSymbol('battle', 0, 0), /#8e2016/, 'red sword hilts');
   assert.match(landmarkSymbol('mine', 5, 5), /stroke="#fff"/, 'white outline under the icon');
+});
+
+test('snow stays inside the peak, shaded on the dark face, and its depth varies', () => {
+  const svgs = [0.07, 0.31, 0.55, 0.79].map(seed =>
+    mountainSvg({ kind: 'peak', x: 5, y: 5, h: 2, seed, snow: true }, 'map'),
+  );
+  assert.ok(
+    svgs.every(s => s.includes('#a9b6c4')),
+    'snow in shadow is blue-grey',
+  );
+  const lowest = s =>
+    Math.max(
+      ...[...s.matchAll(/<polygon points="([^"]*)" fill="#f4f6f8"/g)].flatMap(m =>
+        m[1].split(' ').map(p => +p.split(',')[1]),
+      ),
+    );
+  assert.ok(new Set(svgs.map(lowest).map(v => v.toFixed(2))).size >= 3, 'snow lines differ');
+  assert.ok(
+    svgs.every(s => lowest(s) < 5 - 2 * 0.5),
+    'snow stays on the upper half',
+  );
 });
