@@ -122,6 +122,30 @@ test('autofix: route ends join the place they stop short of', () => {
   );
 });
 
+test('autofix: a route that stops just short of the edge leaves the map', () => {
+  const w = routed([
+    {
+      kind: 'sea',
+      path: [
+        [70, 30],
+        [97.5, 20],
+      ],
+    },
+    {
+      kind: 'sea',
+      path: [
+        [70, 45],
+        [90, 45],
+      ],
+    },
+  ]);
+  snapRouteEnds(w);
+  const [out, inner] = w.routes;
+  assert.equal(out.path.at(-1)[0], 100, 'carried on to the edge along its course');
+  assert.ok(Math.abs(out.path.at(-1)[1] - 19.09) < 0.01);
+  assert.deepEqual(inner.path.at(-1), [90, 45], 'an end far from the edge stays');
+});
+
 test('validate: a volcano on a named place is a warning', () => {
   const w = routed([]);
   w.volcanoes = [{ x: 40.2, y: 40.1 }];
