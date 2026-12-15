@@ -1,11 +1,12 @@
 // world.json -> the two images the painter is conditioned on:
 //
-//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, rivers, lakes
-//               and the map symbols (illustrated mountains and trees, render/symbols.mjs), multiplied
-//               by a synthetic hillshade (render/relief.mjs)
-//   guide.png   white-on-black line art for ControlNet: coasts, rivers, lakes and the symbols as ink
-//               lines. It pins the geography and the symbols, so the painting can restyle a mountain
-//               or a forest but not erase or move it
+//   sketch.png  colour layout used as the img2img start image: sea, coast halo, biomes, canopy marks
+//               and rocky bands under the ranges, multiplied by a synthetic hillshade
+//               (render/relief.mjs). Texture only: rivers, lakes and the map symbols are drawn crisp by
+//               the final map's vector layer (render/symbols.mjs), so the painting never holds a
+//               second, misaligned copy of them. `symbols: true` paints them as well.
+//   guide.png   white-on-black line art for ControlNet: the coast (plus rivers, lakes and the symbols
+//               as ink lines with `symbols: true`)
 //   depth.png   greyscale height for a second ControlNet in depth mode: where the mountains are and
 //               their form (spurs, valleys, foothills), without dictating how to draw them
 //   regions/    one soft mask per biome family (rainforest, desert, ice...) and regions.json with the
@@ -191,7 +192,13 @@ function peakSvg(peak, mode) {
 const svgOpen = F =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${F.PW}" height="${F.PH}" viewBox="0 0 ${F.W} ${F.H}">`;
 
-export function sketchSvg(world) {
+/**
+ * The painter's start image. By default it carries texture only: biome colours, canopy and tundra
+ * marks, rocky bands under the ranges, and the coast. Rivers, lakes and the map symbols are drawn by
+ * the final map's vector layer instead, so the painting never holds a second, misaligned copy of them.
+ * `symbols: true` paints them too (for a map composed without the vector layer).
+ */
+export function sketchSvg(world, { symbols = false } = {}) {
   const w = normalize(world),
     land = buildLand(w),
     { F } = land;
@@ -258,14 +265,17 @@ ${sea ? `<g filter="url(#b3)">${sea}</g>\n` : ''}<g fill="${LAND_BASE}">${landSh
   <g filter="url(#b2)">${hills}</g>
   ${biomeTexture(w)}
   ${ranges}
-  ${rivers}${lakes}
-  ${symbolsSvg(w, 'color')}
+  ${symbols ? `${rivers}${lakes}\n  ${symbolsSvg(w, 'color')}` : ''}
 </g>
 <g fill="none" stroke="#2b3a2a" stroke-width="0.12" stroke-linejoin="round">${landShapes}</g>
 </svg>`;
 }
 
-export function guideSvg(world, { lines = 0.17, peaks = false, symbols = true } = {}) {
+/**
+ * ControlNet line art. By default only the coast: the vector layer draws rivers, lakes and symbols.
+ * `symbols: true` adds them as ink lines, for a painting that carries them itself.
+ */
+export function guideSvg(world, { lines = 0.17, peaks = false, symbols = false } = {}) {
   const w = normalize(world),
     land = buildLand(w),
     { F } = land;
@@ -283,8 +293,8 @@ export function guideSvg(world, { lines = 0.17, peaks = false, symbols = true } 
       : ''
   }
   ${symbols ? `<g stroke-width="${lines * 0.5}">${symbolsSvg(w, 'ink')}</g>` : ''}
-  ${w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * (r.stream ? 0.5 : 0.8)}"/>`).join('')}
-  ${w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('')}
+  ${symbols ? w.rivers.map(r => `<path d="${smoothPathD(r.path)}" stroke-width="${lines * (r.stream ? 0.5 : 0.8)}"/>`).join('') : ''}
+  ${symbols ? w.lakes.map(l => `<ellipse cx="${l.x}" cy="${l.y}" rx="${l.rx ?? 1}" ry="${l.ry ?? 0.6}"/>`).join('') : ''}
 </g></svg>`;
 }
 
@@ -295,10 +305,13 @@ function landMaskSvg(world) {
   return `${svgOpen(F)}<rect width="${F.W}" height="${F.H}" fill="#000"/><g fill="#fff">${landClipInner(land)}</g></svg>`;
 }
 
-/** Writes sketch.svg, sketch.png (hill-shaded unless relief=false), guide.png, depth.png and regions/ into `dir`. */
-export function buildSketch(world, dir, { relief = true } = {}) {
+/**
+ * Writes sketch.svg, sketch.png (hill-shaded unless relief=false), guide.png, depth.png and regions/
+ * into `dir`. `symbols: true` puts rivers, lakes and map symbols into the painting too.
+ */
+export function buildSketch(world, dir, { relief = true, symbols = false } = {}) {
   mkdirSync(dir, { recursive: true });
-  const sketch = sketchSvg(world);
+  const sketch = sketchSvg(world, { symbols });
   writeFileSync(resolve(dir, 'sketch.svg'), sketch);
   const mask = svgToPixels(landMaskSvg(world));
   const field = heightField(world);
@@ -311,7 +324,7 @@ export function buildSketch(world, dir, { relief = true } = {}) {
     resolve(dir, 'depth.png'),
     encodePng(field.PW, field.PH, depthPixels(world, field, mask.data)),
   );
-  svgToPng(guideSvg(world), resolve(dir, 'guide.png'));
+  svgToPng(guideSvg(world, { symbols }), resolve(dir, 'guide.png'));
   const regionDir = resolve(dir, 'regions');
   mkdirSync(regionDir, { recursive: true });
   const regions = regionMasks(world).map(({ id, text, svg }) => {

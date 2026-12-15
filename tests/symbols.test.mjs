@@ -92,12 +92,16 @@ test('trees fill forest biomes by kind and stay off the river', () => {
   assert.equal(onRiver.length, 0);
 });
 
-test('symbols are drawn in colour in the sketch and as ink lines in the guide', () => {
+test('the painter gets texture only by default; symbols: true paints them in colour and ink', () => {
   const w = world();
-  assert.match(sketchSvg(w), /url\(#mLit\)/, 'lit mountain face in the sketch');
-  const guide = guideSvg(w);
+  assert.match(sketchSvg(w, { symbols: true }), /url\(#mLit\)/, 'lit mountain face in the sketch');
+  assert.doesNotMatch(sketchSvg(w), /url\(#mLit\)/, 'the default sketch is texture only');
+  const guide = guideSvg(w, { symbols: true });
   assert.ok(guide.includes(symbolsSvg(w, 'ink').slice(0, 200)), 'guide carries the ink symbols');
-  assert.ok(!guideSvg(w, { symbols: false }).includes(symbolsSvg(w, 'ink').slice(0, 200)));
+  assert.ok(
+    !guideSvg(w).includes(symbolsSvg(w, 'ink').slice(0, 200)),
+    'the default guide is the coast only',
+  );
   const ink = mountainSvg({ kind: 'peak', x: 5, y: 5, h: 2, seed: 0.5 }, 'ink');
   assert.doesNotMatch(ink, /fill="#/, 'ink symbols are lines only');
 });

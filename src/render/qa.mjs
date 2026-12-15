@@ -102,7 +102,7 @@ const looksLikeWater = (r, g, b, salt) =>
  *   grid: the painting as an RGBA grid covering the frame (analysis/base-image.mjs readImageGrid)
  * @returns {{ counts: Record<string, number>, issues: { check: string, text: string }[], total: number }}
  */
-export function compositionQA(world, stats, { grid } = {}) {
+export function compositionQA(world, stats, { grid, vectorWater = false } = {}) {
   const w = normalize(world);
   const landTest = makeLandTest(w);
   const F = frameOf(w);
@@ -213,8 +213,8 @@ export function compositionQA(world, stats, { grid } = {}) {
         );
     }
 
-  // named lakes the painting does not show
-  if (grid)
+  // named lakes the painting does not show (not asked when the vector layer draws the water)
+  if (grid && !vectorWater)
     for (const lake of w.lakes.filter(l => l.name)) {
       const rx = lake.rx ?? 1,
         ry = lake.ry ?? 0.6;
