@@ -28,7 +28,7 @@ import {
   SEA_PATTERNS,
 } from './svg.mjs';
 import { placeFurniture } from './furniture.mjs';
-import { mapSymbolsLayer, riversSvg } from './symbols.mjs';
+import { mapSymbolsLayer, riversSvg, lakeShape } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
 import {
@@ -237,7 +237,7 @@ ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}<g id="territories" clip-path="url(#landclip)">${territories}</g>
+${seaFeatures ? `<g id="sea-features">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
 <g id="routes">${routes}</g>
 ${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
@@ -247,6 +247,21 @@ ${titleSvg}
 <rect x="0.15" y="0.15" width="${W - 0.3}" height="${f2(H - 0.3)}" fill="none" stroke="${theme.panel}" stroke-opacity="0.55" stroke-width="0.12"/>
 </svg>`;
   return { svg, stats: layout.stats };
+}
+
+/** Territory fills and hatches stop at lake shores: a mask with the lakes cut out. */
+function lakeHoles(w) {
+  if (!w.lakes.length) return '';
+  const { W, H } = frameOf(w);
+  const holes = w.lakes
+    .map(
+      l =>
+        `<path d="M${lakeShape(l, l.salt ? 1.4 : 1, l.salt ? 99 : 0)
+          .map(p => `${f2(p[0])},${f2(p[1])}`)
+          .join('L')}Z" fill="#000"/>`,
+    )
+    .join('');
+  return `<mask id="lakeholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>\n`;
 }
 
 /**
