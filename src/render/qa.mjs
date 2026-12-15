@@ -5,7 +5,7 @@
 // the label layout that composeMap() recorded (layout.stats: every label's boxes and line, the
 // furniture boxes) together with the world, and counts:
 //
-//   broken        text on a path that bends more than LABEL_BEND under the name
+//   broken        text on a path that bends more than bendLimit allows under the name
 //   duplicates    the same name written twice
 //   underFurniture a label under the legend, compass or title
 //   overlapping   a label on top of another label
@@ -19,7 +19,7 @@
 import { pointInPoly, dist, polylineHitsBox } from '../core/geometry.mjs';
 import { frameOf, normalize } from '../core/schema.mjs';
 import { deriveBorders } from '../core/geometry.mjs';
-import { LABEL_BEND } from './labels.mjs';
+import { bendLimit, bendOk } from './labels.mjs';
 import { makeLandTest } from '../analysis/validate.mjs';
 
 /** The checks, in report order, with a short description for the printed report. */
@@ -114,15 +114,13 @@ export function compositionQA(world, stats, { grid, vectorWater = false } = {}) 
 
   // broken text on a path
   for (const l of labels)
-    if (
-      l.bend &&
-      !l.straight &&
-      (l.bend.perGlyph > LABEL_BEND.perGlyph || l.bend.total > LABEL_BEND.total)
-    )
+    if (l.bend && !l.straight && !bendOk(l.bend, l.text)) {
+      const limit = bendLimit(l.text);
       add(
         'broken',
-        `"${l.text}" bends ${l.bend.perGlyph.toFixed(0)}° between glyphs and ${l.bend.total.toFixed(0)}° in all (limits ${LABEL_BEND.perGlyph}° and ${LABEL_BEND.total}°)`,
+        `"${l.text}" bends ${l.bend.perGlyph.toFixed(0)}° between glyphs and ${l.bend.total.toFixed(0)}° in all (limits ${limit.perGlyph}° and ${limit.total.toFixed(0)}°)`,
       );
+    }
 
   // duplicates
   const byName = new Map();

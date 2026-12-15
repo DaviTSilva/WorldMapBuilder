@@ -5,6 +5,8 @@ import { composeMap } from '../src/render/compose.mjs';
 import {
   LabelLayout,
   LABEL_BEND,
+  bendLimit,
+  bendOk,
   bendOf,
   smoothLabelLine,
   upright,
@@ -97,9 +99,10 @@ test('segmentHitsBox: through, beside and inside a box', () => {
 test('a meander bends far past the limit; its smoothed line does not', () => {
   const raw = meander(20, 35, 0.8, 4);
   assert.ok(bendOf(raw, 0.5).total > LABEL_BEND.total * 3);
-  const smooth = smoothLabelLine(raw, 2);
+  const smooth = smoothLabelLine(raw, 4);
   const bend = bendOf(smooth, 0.5);
   assert.ok(bend.perGlyph <= LABEL_BEND.perGlyph, `per glyph ${bend.perGlyph}`);
+  assert.ok(bend.total <= LABEL_BEND.total, `in all ${bend.total}`);
   // the smoothed line still follows the river's course
   assert.ok(smooth.every(p => Math.abs(p[1] - 28) < 1));
 });
@@ -125,10 +128,7 @@ test('a tightly meandering river is named on a smooth or straight upright line',
   label(meander(), 'Winding River', 0.8, { ls: 0.04 }, [[0.25, 0.75]], 'river');
   const [placed] = layout.stats.labels;
   assert.equal(placed.kind, 'river');
-  assert.ok(
-    placed.straight ||
-      (placed.bend.perGlyph <= LABEL_BEND.perGlyph && placed.bend.total <= LABEL_BEND.total),
-  );
+  assert.ok(placed.straight || bendOk(placed.bend, placed.text));
   assert.ok(placed.line[0][0] < placed.line.at(-1)[0], 'left to right');
   assert.equal(layout.stats.forced, 0);
 });
@@ -238,4 +238,23 @@ test('text never overlaps text: crowded places get leader lines, and a name with
   assert.match(svg, /stroke="#3a2c1c" stroke-width="0.06"/, 'the leader line is drawn');
   for (const o of stats.omitted)
     assert.ok(qa.issues.some(i => i.check === 'omitted' && i.text.includes(o.text)));
+});
+
+test('a short name may bend less than a long one', () => {
+  assert.ok(bendLimit('Ash').total < bendLimit('The Long Winding River').total);
+  assert.equal(bendLimit('The Long Winding River').total, LABEL_BEND.total);
+  assert.ok(!bendOk({ perGlyph: 8, total: 30 }, 'Ash'));
+  assert.ok(bendOk({ perGlyph: 8, total: 30 }, 'Riverbend Road'));
+});
+
+test('a name on a bending river sits on a near-straight sweep', () => {
+  // a quarter circle: the flattest stretch the name fits on, not the hook
+  const arc = Array.from({ length: 60 }, (_, i) => {
+    const a = (i / 59) * (Math.PI / 2);
+    return [40 + 14 * Math.cos(a), 20 + 14 * Math.sin(a)];
+  });
+  const layout = new LabelLayout(100, 56.25);
+  pathLabeler(layout, [])(arc, 'Sedge', 0.8, { ls: 0.04 }, [], 'river');
+  const [placed] = layout.stats.labels;
+  assert.ok(placed.straight || bendOk(placed.bend, placed.text), JSON.stringify(placed.bend));
 });

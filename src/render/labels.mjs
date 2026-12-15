@@ -348,9 +348,25 @@ function subPath(pts, a, b) {
 
 /**
  * How far text on a path may bend before it reads as broken: the largest turn between two
- * neighbouring glyphs and the total turn under the whole name, in degrees.
+ * neighbouring glyphs and the total turn under the whole name, in degrees. A short name gets less
+ * total turn than a long one (see bendLimit): a gentle sweep reads, a hook under five letters does not.
  */
-export const LABEL_BEND = { perGlyph: 22, total: 70 };
+export const LABEL_BEND = { perGlyph: 10, total: 40, perChar: 3.5, base: 6 };
+
+/** The bend allowed under one name: { perGlyph, total } in degrees. */
+export function bendLimit(text) {
+  const chars = [...String(text)].filter(ch => ch.trim()).length;
+  return {
+    perGlyph: LABEL_BEND.perGlyph,
+    total: Math.min(LABEL_BEND.total, LABEL_BEND.base + LABEL_BEND.perChar * chars),
+  };
+}
+
+/** Whether a bend is within the limit for a name. */
+export const bendOk = (bend, text) => {
+  const limit = bendLimit(text);
+  return bend.perGlyph <= limit.perGlyph && bend.total <= limit.total;
+};
 
 /** Turning of a polyline sampled every `step` units: { perGlyph: max turn, total: sum of |turns| }. */
 export function bendOf(line, step) {
@@ -425,8 +441,8 @@ export function upright(line) {
 /**
  * Creates a path-label placer. The placer scans windows of the path (preferred ones first, then sliding
  * windows of several lengths). Each window is smoothed (see smoothLabelLine) and turned upright; a window
- * whose smoothed line still bends more than LABEL_BEND is not used for curved text. Among the rest it
- * keeps the one whose 10 sample boxes hit the fewest reserved boxes, trying the line slightly above and
+ * whose smoothed line still bends more than bendLimit allows is not used for curved text. Among the
+ * rest, flatter ones first, it keeps the one whose 10 sample boxes hit the fewest reserved boxes, trying the line slightly above and
  * below the feature as well. When no window is smooth enough (a tight meander), the name is set straight,
  * parallel to the stretch, beside the feature. Every label's line, bend and boxes go to layout.stats.labels
  * so the composition can be measured (render/qa.mjs).
@@ -531,7 +547,7 @@ function placeAlong(layout, path, text, size, style, preferredWindows) {
     for (let a = 0; a + span <= 1.001; a += 0.05)
       windows.push([+a.toFixed(2), +(a + span).toFixed(2)]);
 
-  const radius = Math.max(size * 1.5, width * 0.18);
+  const radius = Math.max(size * 1.8, width * 0.22);
   const candidates = [],
     seen = new Set();
   for (const win of windows) {
@@ -554,7 +570,7 @@ function placeAlong(layout, path, text, size, style, preferredWindows) {
     candidates.push({
       line,
       bend,
-      smooth: bend.perGlyph <= LABEL_BEND.perGlyph && bend.total <= LABEL_BEND.total,
+      smooth: bendOk(bend, text),
     });
   }
   // straight fallbacks: the chord of each window, so a tight meander is named beside it
@@ -610,7 +626,13 @@ function placeAlong(layout, path, text, size, style, preferredWindows) {
     if (!best || c.hard < best.hard || (c.hard === best.hard && c.hits < best.hits)) best = c;
     return c.hits === 0;
   };
-  const smooth = candidates.filter(c => c.smooth);
+  // flatter stretches first (in steps of 8 degrees, so the preferred windows keep their order among
+  // equally calm ones): a name reads best on a near-straight sweep
+  const smooth = candidates
+    .filter(c => c.smooth)
+    .map((c, i) => ({ c, i, k: Math.floor(c.bend.total / 8) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map(x => x.c);
   search: {
     for (const offset of [
       0,
