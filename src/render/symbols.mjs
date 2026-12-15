@@ -29,8 +29,22 @@ const f = v => +v.toFixed(2);
 /** Glyph kinds for each forest biome: icon, spacing (map units), size, share of spots filled. */
 export const TREE_STYLE = {
   tropical_forest: { icon: 'broadleaf', spacing: 0.72, size: 0.52, cover: 0.97, tone: 0.82 },
-  temperate_forest: { icon: 'broadleaf', spacing: 0.72, size: 0.46, cover: 0.85, tone: 0.95 },
-  boreal_forest: { icon: 'conifer', spacing: 0.62, size: 0.42, cover: 0.85, tone: 0.72 },
+  temperate_forest: {
+    icon: 'broadleaf',
+    spacing: 0.72,
+    size: 0.46,
+    cover: 0.85,
+    tone: 0.95,
+    mixed: 0.15,
+  },
+  boreal_forest: {
+    icon: 'conifer',
+    spacing: 0.62,
+    size: 0.42,
+    cover: 0.85,
+    tone: 0.72,
+    mixed: 0.1,
+  },
   wetland: { icon: 'broadleaf', spacing: 1.1, size: 0.3, cover: 0.35, tone: 0.8 },
 };
 
@@ -226,12 +240,16 @@ export function treeGlyphs(world) {
         if (random() > style.cover || !pointInPoly([x, y], biome.polygon)) continue;
         if (water.near([x, y], style.size * 0.9)) continue;
         if (!onLand([x - style.size * 0.6, y]) || !onLand([x + style.size * 0.6, y])) continue;
+        // mixed stands: a few conifers in a broadleaf forest, a few birches in the taiga
+        const other = random() < (style.mixed ?? 0);
+        const kind = other ? (style.icon === 'conifer' ? 'broadleaf' : 'conifer') : style.icon;
+        const tone = other ? (kind === 'broadleaf' ? 1.25 : 0.8) : 1;
         glyphs.push({
-          kind: style.icon,
+          kind,
           x,
           y,
-          s: style.size * (0.8 + random() * 0.4),
-          fill: shade(fill, 0.9 + random() * 0.2),
+          s: style.size * (0.72 + random() * 0.6),
+          fill: shade(fill, tone * (0.86 + random() * 0.28)),
           seed: random(),
         });
       }
@@ -247,18 +265,42 @@ export function treeGlyphs(world) {
 /** Points of a peak silhouette: a jagged triangle with a shoulder on each side. */
 function peakShape({ x, y, h, seed, worn }) {
   if (worn) h *= 0.85;
-  const b = h * (worn ? 1.25 : 0.95),
-    j = (seed - 0.5) * h * 0.18;
+  // four silhouettes, picked by the seed, so a range is not one stamp repeated: a shouldered peak,
+  // a twin peak, a steep crag and a lopsided peak with a long eastern slope (worn ranges: shouldered
+  // or lopsided only, they have no crags)
+  const variant = worn ? (seed < 0.5 ? 0 : 3) : Math.floor(seed * 4) % 4;
+  const b = h * (worn ? 1.25 : variant === 2 ? 0.75 : 0.95),
+    j = (seed - 0.5) * h * 0.18 - (variant === 3 ? b * 0.25 : 0);
   const summit = [x + j, y - h];
+  const east = [
+    [
+      [x + b * 0.35, y - h * (0.5 + seed * 0.1)],
+      [x + b * 0.6, y - h * 0.32],
+    ],
+    [
+      [x + b * 0.2, y - h * 0.62],
+      [x + b * 0.4, y - h * 0.76],
+      [x + b * 0.52, y - h * 0.6],
+      [x + b * 0.7, y - h * 0.34],
+    ],
+    [
+      [x + b * 0.25, y - h * 0.62],
+      [x + b * 0.45, y - h * 0.48],
+      [x + b * 0.7, y - h * 0.18],
+    ],
+    [
+      [x + b * 0.2, y - h * 0.72],
+      [x + b * 0.65, y - h * 0.38],
+    ],
+  ][variant];
   return {
     summit,
     outline: [
       [x - b, y],
       [x - b * 0.55, y - h * (0.42 + seed * 0.12)],
-      [x - b * 0.32, y - h * 0.55],
+      [x - b * (variant === 2 ? 0.28 : 0.32), y - h * (variant === 2 ? 0.7 : 0.55)],
       summit,
-      [x + b * 0.35, y - h * (0.5 + seed * 0.1)],
-      [x + b * 0.6, y - h * 0.32],
+      ...east,
       [x + b, y],
     ],
     // the ridge runs from the summit down towards the base, a little east of centre
@@ -269,8 +311,19 @@ function peakShape({ x, y, h, seed, worn }) {
 const pts = list => list.map(p => `${f(p[0])},${f(p[1])}`).join(' ');
 
 /** Hachures on the shaded face: short strokes from the ridge down and right. */
-function hachures({ h }, ridge, n = 4) {
+function hachures({ h }, ridge, n = 4, outline = null) {
   const b = h * 0.95;
+  // the east edge of the silhouette at height y: a hachure never runs past it
+  const edge = y => {
+    if (!outline) return Infinity;
+    const right = outline.slice(3);
+    for (let i = 0; i < right.length - 1; i++) {
+      const [a, c] = [right[i], right[i + 1]];
+      if ((y - a[1]) * (y - c[1]) <= 0 && a[1] !== c[1])
+        return a[0] + ((c[0] - a[0]) * (y - a[1])) / (c[1] - a[1]);
+    }
+    return Infinity;
+  };
   let d = '';
   for (let k = 1; k <= n; k++) {
     const t = k / (n + 1);
@@ -278,7 +331,10 @@ function hachures({ h }, ridge, n = 4) {
       ridge[0][0] + (ridge[2][0] - ridge[0][0]) * t,
       ridge[0][1] + (ridge[2][1] - ridge[0][1]) * t,
     ];
-    d += `M${f(top[0] + h * 0.04)},${f(top[1] + h * 0.02)}L${f(top[0] + b * 0.38 * (1 - t * 0.3))},${f(top[1] + h * 0.16)}`;
+    const endY = top[1] + h * 0.16;
+    const endX = Math.min(top[0] + b * 0.38 * (1 - t * 0.3), edge(endY) - h * 0.06);
+    if (endX - top[0] < h * 0.08) continue;
+    d += `M${f(top[0] + h * 0.04)},${f(top[1] + h * 0.02)}L${f(endX)},${f(endY)}`;
   }
   return d;
 }
@@ -309,7 +365,7 @@ export const SYMBOL_DEFS =
   ]
     .map(
       ([id, c]) =>
-        `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="0.7" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`,
+        `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="0.86" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.45"/></linearGradient>`,
     )
     .join('') +
   '</defs>';
@@ -335,7 +391,7 @@ export function mountainSvg(g, mode = 'color') {
   const { outline, ridge, summit } = peakShape(g);
   const lit = [...outline.slice(0, 4), ...ridge.slice(1)];
   const dark = [...ridge, ...outline.slice(3).reverse()];
-  const hach = hachures(g, ridge, g.h > 1.4 ? 5 : 3);
+  const hach = hachures(g, ridge, g.h > 1.4 ? 5 : 3, outline);
   if (ink)
     return (
       `<polyline points="${pts(outline)}"/><polyline points="${pts(ridge)}"/>` +
@@ -378,34 +434,46 @@ export function mountainSvg(g, mode = 'color') {
 /** One tree glyph as SVG ('color' for the sketch, 'ink' for the guide). */
 export function treeSvg(t, mode = 'color') {
   const { x, y, s } = t;
+  const v = Math.floor((t.seed ?? 0) * 3);
   if (t.kind === 'conifer') {
-    const top = [x, y - s * 2.1],
-      tiers = [
-        [x - s * 0.62, y - s * 0.25],
-        [x - s * 0.36, y - s * 0.95],
-        [x + s * 0.36, y - s * 0.95],
-        [x + s * 0.62, y - s * 0.25],
-      ];
-    const outline = [
-      tiers[0],
-      tiers[1],
-      [x - s * 0.5, y - s * 0.95],
-      top,
-      [x + s * 0.5, y - s * 0.95],
-      tiers[2],
-      tiers[3],
-    ];
+    // three builds: a standard spruce, a slim tall fir and a short wide pine with three tiers
+    const wide = [1, 0.8, 1.2][v],
+      tall = [2.1, 2.5, 1.8][v];
+    const top = [x, y - s * tall];
+    const left =
+      v === 2
+        ? [
+            [x - s * 0.62 * wide, y - s * 0.25],
+            [x - s * 0.3 * wide, y - s * 0.75],
+            [x - s * 0.5 * wide, y - s * 0.75],
+            [x - s * 0.2 * wide, y - s * 1.25],
+            [x - s * 0.36 * wide, y - s * 1.25],
+          ]
+        : [
+            [x - s * 0.62 * wide, y - s * 0.25],
+            [x - s * 0.36 * wide, y - s * 0.95],
+            [x - s * 0.5 * wide, y - s * 0.95],
+          ];
+    const right = left.map(([px, py]) => [2 * x - px, py]).reverse();
+    const outline = [...left, top, ...right];
     if (mode === 'ink') return `<polygon points="${pts(outline)}"/>`;
     return (
       `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x)}" y2="${f(y - s * 0.3)}" stroke="#4a3622" stroke-width="${f(s * 0.16)}"/>` +
       `<polygon points="${pts(outline)}" fill="${t.fill}" stroke="#1f2a1a" stroke-width="${f(s * 0.1)}" stroke-linejoin="round"/>` +
-      `<polygon points="${pts([top, [x + s * 0.5, y - s * 0.95], tiers[2], tiers[3], [x, y - s * 0.25]])}" fill="#000" opacity="0.22"/>`
+      `<polygon points="${pts([top, ...right, [x, y - s * 0.25]])}" fill="#000" opacity="0.22"/>`
     );
   }
   // a broad crown: three bumps on top, flat-ish base, shadow on the lower right
-  const r = s * 0.62,
-    cy = y - s * 0.75;
-  const crown = `M${f(x - r)},${f(cy + r * 0.35)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.35)},${f(-r * 0.95)} a${f(r * 0.55)},${f(r * 0.55)} 0 0 1 ${f(r * 1.1)},${f(-r * 0.12)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.55)},${f(r * 1.07)} q${f(-r)},${f(r * 0.45)} ${f(-r * 2)},0 Z`;
+  const r = s * [0.62, 0.52, 0.72][v],
+    cy = y - s * [0.75, 0.95, 0.68][v];
+  const crown =
+    v === 1
+      ? // a tall oval crown (poplar, cypress-like)
+        `M${f(x - r * 0.8)},${f(cy + r * 0.4)} C${f(x - r * 0.95)},${f(cy - r * 0.6)} ${f(x - r * 0.3)},${f(cy - r * 1.7)} ${f(x)},${f(cy - r * 1.7)} C${f(x + r * 0.35)},${f(cy - r * 1.7)} ${f(x + r * 0.95)},${f(cy - r * 0.6)} ${f(x + r * 0.8)},${f(cy + r * 0.4)} q${f(-r * 0.8)},${f(r * 0.35)} ${f(-r * 1.6)},0 Z`
+      : v === 2
+        ? // a wide crown with four bumps (oak-like)
+          `M${f(x - r)},${f(cy + r * 0.3)} a${f(r * 0.42)},${f(r * 0.42)} 0 0 1 ${f(r * 0.2)},${f(-r * 0.75)} a${f(r * 0.45)},${f(r * 0.45)} 0 0 1 ${f(r * 0.75)},${f(-r * 0.3)} a${f(r * 0.45)},${f(r * 0.45)} 0 0 1 ${f(r * 0.75)},${f(r * 0.2)} a${f(r * 0.42)},${f(r * 0.42)} 0 0 1 ${f(r * 0.3)},${f(r * 0.85)} q${f(-r)},${f(r * 0.4)} ${f(-r * 2)},0 Z`
+        : `M${f(x - r)},${f(cy + r * 0.35)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.35)},${f(-r * 0.95)} a${f(r * 0.55)},${f(r * 0.55)} 0 0 1 ${f(r * 1.1)},${f(-r * 0.12)} a${f(r * 0.5)},${f(r * 0.5)} 0 0 1 ${f(r * 0.55)},${f(r * 1.07)} q${f(-r)},${f(r * 0.45)} ${f(-r * 2)},0 Z`;
   if (mode === 'ink') return `<path d="${crown}"/>`;
   return (
     `<ellipse cx="${f(x + s * 0.15)}" cy="${f(y)}" rx="${f(r * 0.9)}" ry="${f(r * 0.3)}" fill="#000" opacity="0.18"/>` +
@@ -547,6 +615,19 @@ export function biomeWashSvg(world) {
     : '';
 }
 
+/** A grass tuft: two to four blades of varied length and lean, never the same stamp twice. */
+function tuftD(x, y, k, random) {
+  const n = 2 + Math.floor(random() * 3);
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const at = (i - (n - 1) / 2) * 0.16 * k + (random() - 0.5) * 0.05 * k;
+    const lean = at * 0.45 + (random() - 0.5) * 0.12 * k,
+      len = (0.24 + random() * 0.18) * k * (i === Math.floor(n / 2) ? 1.15 : 1);
+    d += `M${f(x + at)},${f(y)}q${f(lean * 0.3)},${f(-len * 0.5)} ${f(lean)},${f(-len)}`;
+  }
+  return d;
+}
+
 export function groundMarksSvg(world) {
   const w = normalize(world);
   const random = rng(seedOf(w) + 5150);
@@ -568,8 +649,7 @@ export function groundMarksSvg(world) {
         if (water.near([x, y], 0.6) || !onLand([x - 0.5, y]) || !onLand([x + 0.5, y])) continue;
         if (st.mark === 'dune')
           d += `M${f(x - 0.55 * k)},${f(y)}q${f(0.35 * k)},${f(-0.28 * k)} ${f(0.75 * k)},${f(-0.05 * k)}q${f(0.2 * k)},${f(0.08 * k)} ${f(0.35 * k)},${f(0.2 * k)}`;
-        else
-          d += `M${f(x - 0.18 * k)},${f(y)}l${f(-0.06 * k)},${f(-0.3 * k)}M${f(x)},${f(y)}l0,${f(-0.38 * k)}M${f(x + 0.18 * k)},${f(y)}l${f(0.07 * k)},${f(-0.3 * k)}`;
+        else d += tuftD(x, y, k, random);
       }
     if (d) (groups[st.color] ??= []).push(d);
   }

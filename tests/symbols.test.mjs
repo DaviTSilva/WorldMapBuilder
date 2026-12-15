@@ -5,12 +5,14 @@ import {
   treeGlyphs,
   symbolsSvg,
   mountainSvg,
+  treeSvg,
   mapSymbolsLayer,
   groundMarksSvg,
   riverMouths,
   lakeShape,
   lakeSvg,
 } from '../src/render/symbols.mjs';
+import { distToPolyline } from '../src/core/geometry.mjs';
 import { guideSvg, sketchSvg, buildLand } from '../src/render/sketch.mjs';
 
 const square = (x, y, s) => [
@@ -87,11 +89,12 @@ test('trees fill forest biomes by kind and stay off the river', () => {
     broad = trees.filter(t => t.kind === 'broadleaf');
   assert.ok(conifers.length > 40 && broad.length > 60);
   assert.ok(
-    conifers.every(t => t.x < 37),
-    'conifers only in the taiga',
+    conifers.filter(t => t.x < 37).length > conifers.length * 0.75,
+    'conifers mostly in the taiga (a few mix into the broadleaf forest)',
   );
-  // the river runs along y ~ 30-31 between x 56 and 68: no tree sits on it
-  const onRiver = broad.filter(t => t.x > 56 && t.x < 68 && Math.abs(t.y - 30.5) < 0.2);
+  // no tree stands on the river
+  const river = world().rivers[0].path;
+  const onRiver = trees.filter(t => distToPolyline([t.x, t.y], river) < 0.3);
   assert.equal(onRiver.length, 0);
 });
 
@@ -210,5 +213,27 @@ test('symbols on a small island fit it; a volcano island keeps its volcano, draw
   assert.ok(
     trees.every(t => t.s <= 1.6 * 0.14 + 1e-9),
     'trees scaled to the island',
+  );
+});
+
+test('symbols vary: several mountain silhouettes, tree builds, mixed stands', () => {
+  const w = world();
+  const shapes = new Set(
+    mountainGlyphs(w)
+      .filter(g => g.kind === 'peak' && !g.worn)
+      .map(
+        g =>
+          mountainSvg(g, 'ink')
+            .match(/<polyline points="([^"]*)"/)[1]
+            .split(' ').length,
+      ),
+  );
+  assert.ok(shapes.size >= 3, `silhouettes with different outlines (${[...shapes]})`);
+  const trees = treeGlyphs(w);
+  const crowns = new Set(trees.map(t => treeSvg(t, 'ink').match(/[CAa]/)?.[0] ?? 'polygon'));
+  assert.ok(crowns.size >= 2, 'more than one crown build');
+  assert.ok(
+    trees.some(t => t.kind === 'conifer' && t.x > 50),
+    'a few conifers in the broadleaf forest',
   );
 });
