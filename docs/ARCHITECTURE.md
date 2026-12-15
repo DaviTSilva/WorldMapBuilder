@@ -72,6 +72,7 @@ src/
     base-image.mjs      coastline traced from an image (wmb import-base)
     critique.mjs        vision critic of the painting + repair from its findings (wmb critique)
     coverage.mjs        is every place of the digest on the map (meta.coverage)
+    extract.mjs         geographic excerpt of a long story, without a model (names, scores, budget)
     prompts/*.md        system, digest, design, world, terrain, repair, critique, critique-repair
   terrain/              terrain plan -> world.json geometry (wmb terrain, docs/design/terrain-first.md)
     plan.mjs            plan schema and validation (masses, ranges, rivers, typed features, climate)
@@ -108,6 +109,7 @@ Dependencies point one way: `core` depends on nothing; `analysis`, `render` and 
 
 A single prompt ("draw me a map of this story") fails in predictable ways: the model skips named places, contradicts the story, draws impossible rivers and puts cities in the sea. So the work is split into steps that each have one job, and the output is checked by code ([ADR 0002](adr/0002-staged-analysis-with-validator-in-the-loop.md)):
 
+0. **Long stories** (over 120 000 characters, up to sagas of dozens of volumes) are read through a **geographic excerpt** (`analysis/extract.mjs`, no model): a scan finds the capitalised names that stand next to terrain words, directions or prepositions of place, scores every passage by its geography words, and keeps, within a budget that grows with the work (110 000 to 300 000 characters), the best passage for every place-like name and then the best of the rest, in reading order with chapter marks. Short documents and world descriptions (a bible, an atlas) go in whole. The excerpt (`00-excerpt.md`, editable) replaces the story in every stage and the digest prompt gets the list of names found, so a 10-million-character saga costs about as much as one novel. `--full-story` turns it off.
 1. **Digest** → `01-digest.json`. Pure extraction: nations and their relations, every named place with a short quote as evidence, *testable* constraints ("A reached B by land through a jungle"), contradictions and **gaps** the map will have to invent. Nothing is invented here.
 2. **Geography design** → `02-geography.md`. The model reasons in the order causality runs: framing (latitude, winds) → tectonics → landmass outlines → climate and biomes (rain shadow) → water → resources → nations and *why* each border runs where it does → cities and *why* each one is there → narrative reading (chokepoints, invasion routes). Inventions are marked *(proposal)*. It is Markdown on purpose: a human can read it, argue with it and edit it.
 3. **Geometry** → `world.json`. The model writes a **terrain plan**: masses as spines with widths, ranges, rivers by source, typed features (isthmus, delta, reef belt, current...) and climate. It also writes the political layer: nations, cities, routes and labels. The code draws land, rivers, biomes and sea features from the plan (`src/terrain/`, [design](design/terrain-first.md)). Models are good at deciding *where* a delta goes and bad at drawing it as numbers. With `--no-terrain`, the model draws the land itself, as before.
