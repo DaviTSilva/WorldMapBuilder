@@ -58,44 +58,102 @@ export const volcanoSymbol = (x, y, k = 1) =>
 
 const INK = '#1d1a16';
 
-/** A small, distinct glyph per landmark kind (about one map unit across), centred on x, y. */
+/**
+ * Landmark icons in the manner of illustrated fantasy maps: crossed pickaxes for a mine, crossed
+ * swords for a battle, broken columns for a ruin, a pillared temple, a castle, a cave mouth in a rock,
+ * a palm over a pool... Each is a list of parts in a unit box (about one map unit across, centred on
+ * 0,0): `d` a path, `fill` and/or `stroke` colours, `w` a stroke width. A white outline is drawn
+ * under every part first, so an icon reads on any ground.
+ */
+const BLOOD = '#8e2016',
+  ROCK = '#8a7356',
+  WATER_ICON = '#4a8ac0',
+  PALM = '#3f6d35';
+const pickaxe = m => [
+  { d: `M${-0.32 * m},0.34 L${0.24 * m},-0.24`, stroke: '#6b4a2b', w: 0.08 },
+  { d: `M${0.1 * m},-0.4 Q${0.32 * m},-0.33 ${0.4 * m},-0.1`, stroke: INK, w: 0.1 },
+];
+const sword = m => [
+  { d: `M${-0.26 * m},0.26 L${0.34 * m},-0.38`, stroke: '#3a3a3c', w: 0.075 },
+  { d: `M${-0.31 * m},0.15 L${-0.15 * m},0.31`, stroke: BLOOD, w: 0.075 },
+  { d: `M${-0.26 * m},0.26 L${-0.36 * m},0.36`, stroke: BLOOD, w: 0.09 },
+];
+const ICONS = {
+  mine: [...pickaxe(1), ...pickaxe(-1)],
+  battle: [...sword(1), ...sword(-1)],
+  ruin: [
+    { d: 'M-0.32,0.24 L-0.32,-0.22 L-0.26,-0.3 L-0.2,-0.2 L-0.14,-0.26 L-0.14,0.24 Z', fill: INK },
+    { d: 'M0.06,0.24 L0.06,-0.04 L0.12,0.02 L0.18,-0.06 L0.24,0 L0.24,0.24 Z', fill: INK },
+    { d: 'M-0.42,0.33 L0.42,0.33', stroke: INK, w: 0.09 },
+    { d: 'M0.3,0.24 L0.42,0.18 L0.44,0.27 Z', fill: INK },
+  ],
+  temple: [
+    { d: 'M-0.42,-0.1 L0,-0.4 L0.42,-0.1 Z', fill: INK },
+    { d: 'M-0.38,-0.06 L0.38,-0.06', stroke: INK, w: 0.06 },
+    ...[-0.28, -0.09, 0.09, 0.28].map(x => ({ d: `M${x},-0.03 L${x},0.23`, stroke: INK, w: 0.08 })),
+    { d: 'M-0.42,0.29 L0.42,0.29', stroke: INK, w: 0.1 },
+  ],
+  fort: [
+    {
+      d: 'M-0.42,0.32 L-0.42,-0.3 L-0.36,-0.3 L-0.36,-0.38 L-0.3,-0.38 L-0.3,-0.3 L-0.24,-0.3 L-0.24,-0.38 L-0.18,-0.38 L-0.18,-0.12 L-0.1,-0.12 L-0.1,-0.2 L-0.03,-0.2 L-0.03,-0.12 L0.03,-0.12 L0.03,-0.2 L0.1,-0.2 L0.1,-0.12 L0.18,-0.12 L0.18,-0.38 L0.24,-0.38 L0.24,-0.3 L0.3,-0.3 L0.3,-0.38 L0.36,-0.38 L0.36,-0.3 L0.42,-0.3 L0.42,0.32 Z',
+      fill: INK,
+    },
+    { d: 'M-0.09,0.32 L-0.09,0.12 A0.09,0.09 0 0 1 0.09,0.12 L0.09,0.32 Z', fill: '#fff' },
+  ],
+  tower: [
+    {
+      d: 'M-0.16,0.34 L-0.16,-0.2 L-0.22,-0.2 L-0.22,-0.4 L-0.11,-0.4 L-0.11,-0.3 L-0.04,-0.3 L-0.04,-0.4 L0.04,-0.4 L0.04,-0.3 L0.11,-0.3 L0.11,-0.4 L0.22,-0.4 L0.22,-0.2 L0.16,-0.2 L0.16,0.34 Z',
+      fill: INK,
+    },
+  ],
+  cave: [
+    {
+      d: 'M-0.44,0.3 Q-0.38,-0.32 0,-0.34 Q0.38,-0.32 0.44,0.3 Z',
+      fill: ROCK,
+      stroke: INK,
+      w: 0.06,
+    },
+    { d: 'M-0.15,0.3 L-0.15,0.06 A0.15,0.15 0 0 1 0.15,0.06 L0.15,0.3 Z', fill: '#120f0c' },
+  ],
+  oasis: [
+    { d: 'M-0.34,0.3 A0.36,0.1 0 0 0 0.38,0.3 A0.36,0.1 0 0 0 -0.34,0.3 Z', fill: WATER_ICON },
+    { d: 'M0.02,0.26 Q-0.02,0 -0.06,-0.22', stroke: '#6b4a2b', w: 0.07 },
+    {
+      d: 'M-0.06,-0.22 Q-0.26,-0.32 -0.38,-0.12 M-0.06,-0.22 Q0.14,-0.34 0.3,-0.14 M-0.06,-0.22 Q-0.2,-0.44 -0.3,-0.4 M-0.06,-0.22 Q0.06,-0.46 0.2,-0.42',
+      stroke: PALM,
+      w: 0.08,
+    },
+  ],
+  monument: [
+    {
+      d: 'M0,-0.45 L0.1,-0.32 L0.12,0.18 L0.26,0.18 L0.26,0.32 L-0.26,0.32 L-0.26,0.18 L-0.12,0.18 L-0.1,-0.32 Z',
+      fill: INK,
+    },
+  ],
+  port: [
+    {
+      d: 'M0,-0.22 L0,0.32 M-0.14,-0.1 L0.14,-0.1 M-0.28,0.08 Q-0.24,0.34 0,0.32 Q0.24,0.34 0.28,0.08',
+      stroke: INK,
+      w: 0.09,
+    },
+    { d: 'M0,-0.38 A0.08,0.08 0 1 1 0,-0.22 A0.08,0.08 0 1 1 0,-0.38 Z', stroke: INK, w: 0.07 },
+  ],
+  other: [{ d: 'M0,-0.3 L0.3,0 L0,0.3 L-0.3,0 Z', fill: INK }],
+};
+
+const iconPart = (p, halo) =>
+  `<path d="${p.d}" fill="${halo ? (p.fill ? '#fff' : 'none') : (p.fill ?? 'none')}"` +
+  (halo
+    ? ` stroke="#fff" stroke-width="${f2((p.w ?? 0) + 0.12)}"`
+    : p.stroke
+      ? ` stroke="${p.stroke}" stroke-width="${p.w ?? 0.08}"`
+      : '') +
+  ' stroke-linecap="round" stroke-linejoin="round"/>';
+
+/** A small, distinct icon per landmark kind (about one map unit across), centred on x, y. */
 export function landmarkSymbol(kind, x, y, k = 1) {
-  const u = v => f2(v * k);
-  const at = (dx, dy) => `${f2(x + dx * k)},${f2(y + dy * k)}`;
-  const white = `stroke="#fff" stroke-width="${u(0.07)}"`;
-  switch (kind) {
-    case 'fort': // square keep with two merlons
-      return `<path d="M${at(-0.32, -0.18)} L${at(-0.32, 0.3)} L${at(0.32, 0.3)} L${at(0.32, -0.18)} L${at(0.16, -0.18)} L${at(0.16, -0.34)} L${at(0.05, -0.34)} L${at(0.05, -0.18)} L${at(-0.05, -0.18)} L${at(-0.05, -0.34)} L${at(-0.16, -0.34)} L${at(-0.16, -0.18)} Z" fill="${INK}" ${white}/>`;
-    case 'ruin': // broken column: square outline missing a corner
-      return `<path d="M${at(0.05, -0.3)} L${at(-0.3, -0.3)} L${at(-0.3, 0.3)} L${at(0.3, 0.3)} L${at(0.3, -0.05)}" fill="none" stroke="${INK}" stroke-width="${u(0.11)}" stroke-linecap="round"/>`;
-    case 'temple': {
-      const pts = [];
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 ? 0.16 : 0.38,
-          a = -Math.PI / 2 + (i * Math.PI) / 5;
-        pts.push(at(r * Math.cos(a), r * Math.sin(a)));
-      }
-      return `<polygon points="${pts.join(' ')}" fill="${INK}" ${white}/>`;
-    }
-    case 'mine': // crossed pick and hammer
-    case 'battle': {
-      const colour = kind === 'battle' ? '#a3261b' : INK;
-      return `<g stroke="${colour}" stroke-width="${u(0.12)}" stroke-linecap="round"><line x1="${f2(x - 0.3 * k)}" y1="${f2(y - 0.3 * k)}" x2="${f2(x + 0.3 * k)}" y2="${f2(y + 0.3 * k)}"/><line x1="${f2(x + 0.3 * k)}" y1="${f2(y - 0.3 * k)}" x2="${f2(x - 0.3 * k)}" y2="${f2(y + 0.3 * k)}"/></g>`;
-    }
-    case 'monument': // obelisk
-      return `<path d="M${at(0, -0.45)} L${at(0.1, -0.32)} L${at(0.12, 0.18)} L${at(0.26, 0.18)} L${at(0.26, 0.32)} L${at(-0.26, 0.32)} L${at(-0.26, 0.18)} L${at(-0.12, 0.18)} L${at(-0.1, -0.32)} Z" fill="${INK}" ${white}/>`;
-    case 'oasis':
-      return `<circle cx="${x}" cy="${y}" r="${u(0.3)}" fill="#3f7d3a" ${white}/><circle cx="${x}" cy="${y}" r="${u(0.12)}" fill="#4aa3c9"/>`;
-    case 'tower':
-      // round tower with a crenellated top
-      return `<path d="M${at(-0.16, 0.34)} L${at(-0.16, -0.2)} L${at(-0.22, -0.2)} L${at(-0.22, -0.4)} L${at(-0.11, -0.4)} L${at(-0.11, -0.3)} L${at(-0.04, -0.3)} L${at(-0.04, -0.4)} L${at(0.04, -0.4)} L${at(0.04, -0.3)} L${at(0.11, -0.3)} L${at(0.11, -0.4)} L${at(0.22, -0.4)} L${at(0.22, -0.2)} L${at(0.16, -0.2)} L${at(0.16, 0.34)} Z" fill="${INK}" ${white}/>`;
-    case 'cave': // arch
-      return `<path d="M${at(-0.3, 0.28)} L${at(-0.3, 0)} A${u(0.3)},${u(0.3)} 0 0 1 ${at(0.3, 0)} L${at(0.3, 0.28)} Z" fill="${INK}" ${white}/>`;
-    case 'port': // anchor
-      return `<g fill="none" stroke="${INK}" stroke-width="${u(0.09)}" stroke-linecap="round"><circle cx="${x}" cy="${f2(y - 0.3 * k)}" r="${u(0.08)}"/><line x1="${x}" y1="${f2(y - 0.22 * k)}" x2="${x}" y2="${f2(y + 0.32 * k)}"/><line x1="${f2(x - 0.14 * k)}" y1="${f2(y - 0.1 * k)}" x2="${f2(x + 0.14 * k)}" y2="${f2(y - 0.1 * k)}"/><path d="M${at(-0.28, 0.08)} Q${at(-0.24, 0.34)} ${at(0, 0.32)} Q${at(0.24, 0.34)} ${at(0.28, 0.08)}"/></g>`;
-    default:
-      return `<polygon points="${at(0, -0.3)} ${at(0.3, 0)} ${at(0, 0.3)} ${at(-0.3, 0)}" fill="${INK}" ${white}/>`;
-  }
+  const parts = ICONS[kind] ?? ICONS.other;
+  return `<g transform="translate(${f2(x)} ${f2(y)}) scale(${f2(k)})">${parts.map(p => iconPart(p, true)).join('')}${parts.map(p => iconPart(p, false)).join('')}</g>`;
 }
 
 /** The SVG for one route line (map units): roads, trails and rail on land, sea lanes on water. */
