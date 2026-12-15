@@ -8,13 +8,58 @@
 
 WorldMapBuilder reads any text that describes a world (a game bible, a novel chapter, RPG notes) and turns it into a finished fantasy map. A language model works out the politics and the physical geography. The tool then paints the land with a local Stable Diffusion model and draws borders, cities, rivers, labels, a legend and a compass on top as an editable, layered **SVG**.
 
-![The Ember Reach: a map generated from a two-page story](docs/images/hero-ember-reach.jpg)
+![Treasure Island: a map generated from Stevenson's whole novel](docs/images/hero-treasure-island.jpg)
 
-<sub>*The Ember Reach*, generated from [a two-page story](examples/ember-reach/story.md). Every nation, city, river and border comes from the text, or is flagged in the [design document](examples/ember-reach/02-geography.md) as a proposal with a reason.</sub>
+<sub>*Treasure Island*, mapped from [the whole novel](examples/treasure-island/) (Stevenson, 1883, public domain). Claude read the book through the Claude Code CLI and wrote the geography. The island, its rivers and its woods were drawn from that plan by code. The painting and every name, route and symbol are this tool's. The few hand edits are listed in the [example's README](examples/treasure-island/README.md).</sub>
 
 ---
 
-## New in 0.2: terrain first
+## New in 0.3: a whole novel, a readable map
+
+**A whole novel.** Earlier releases mapped short world descriptions. *Treasure Island* is a 372 000-character novel. Most of it is dialogue and adventure, not geography. `analyze` no longer sends the whole book to every stage. A scan with no model picks the passages that say where things are, and the model reads only those:
+
+- the excerpt is **28 %** of the text and keeps **35 of the 36** place-like names;
+- a saga of several million characters is excerpted in under a second.
+
+**A readable map.** The final map was rebuilt so it can be read at full size:
+
+- **Painting and vectors split the work.** The painting gives texture and colour only. Rivers, lakes, mountains, trees and the coast are crisp vectors drawn over it.
+- **Labels never overlap.** A name with no free side moves to the nearest free spot and gets a leader line. A name that fits nowhere is left out and reported.
+- **Composition QA.** Every `compose` measures what a reader would see wrong.
+
+![First run (left) and the 0.3 release (right) of the same story](docs/images/treasure-island-first-vs-final.jpg)
+
+<sub>Left: the first run, before this release's fixes. Right: the release. The first run had several problems, each now fixed in the tool:
+- it invented a placeholder state, "Treasure Island (unclaimed)", hatched as disputed;
+- it drew six dashed sea lanes;
+- names were crossed by lines;
+- it showed "Woods" on desert.</sub>
+
+The composition QA on the same story:
+
+| Composition QA | First run | 0.3 |
+|---|---|---|
+| Issues in all | 18 | **2** |
+| Lines through sea, region or nation names | 8 | 1 |
+| Route ends away from their place | 6 | **0** |
+| Region names outside the biome they name ("Woods" on desert) | 3 | **0** |
+
+On the 0.2 Ember Reach terrain example, the labels placed with a collision dropped from 17 to 1.
+
+![Full-resolution detail: Captain Kidd's Anchorage, the stockade and Skeleton Island](docs/images/detail-treasure-island.jpg)
+
+<sub>Full-resolution crop. The anchorage's name sits in the anchorage, the shoal is named beside its stipple, and Skeleton Island's hill is drawn and named. The stockade, the White Rock and the jolly-boat are marked where the book puts them.</sub>
+
+What the test of a real book changed in the tool:
+
+- **No invented states.** A map where nobody rules the land draws no nation, and its islands are named on the island.
+- **Woods grow where the story says.** The climate model put the island in the desert belt. A region named for what grows there now gets that biome.
+- **Fewer, cleaner lines.** The prompts allow 3-4 sea lanes. Routes stay clear of the title and legend. Rivers are faint under names. Route ends reach their place or the map edge.
+- **Hills are kept.** A hill the coast generator left at sea is moved onto land and drawn as a named peak.
+
+**How we got here.** [docs/EVOLUTION.md](docs/EVOLUTION.md) covers every version: what changed, what got in the way, the limits we hit and how we worked around them, and the bugs found by testing on real maps.
+
+## In 0.2: terrain first
 
 The language model no longer draws coastlines. It writes a **terrain plan** (land masses, mountain ranges, rivers, features such as isthmuses, deltas and reefs, and the climate), and deterministic code draws the land from it: a heightmap whose level curve is the coast, rivers routed downhill with meanders and deltas, a drainage network, and biomes from latitude, winds, rain shadows and ocean currents.
 
@@ -43,6 +88,10 @@ Asking an image model for "a fantasy map of my world" fails in predictable ways:
 - **The language model writes data, not pictures.** It produces `world.json`: polygons, chains of peaks, river paths and cities, with a reason for each. A **validator** checks the geometry (cities on land, rivers ending at the sea, neighbouring nations sharing exact vertices). An **autofix** pass repairs small slips, and the remaining errors go back to the model as concrete repair instructions.
 - **The image model is fenced in.** The geometry is rendered as a shaded-relief sketch and a line-art guide. **SDXL + ControlNet** paints *over* that guide, so the painting keeps the coastline and mountain chains of the data.
 - **Everything readers must trust is vector.** Borders, names and symbols are never painted. They are drawn afterwards from the same `world.json`, with a collision-aware label placer, so the art can be re-rolled or restyled without breaking the map.
+
+![The Ember Reach: a map generated from a two-page story](docs/images/hero-ember-reach.jpg)
+
+<sub>*The Ember Reach* (0.1), generated from [a two-page story](examples/ember-reach/story.md). Every nation, city, river and border comes from the text, or is flagged in the [design document](examples/ember-reach/02-geography.md) as a proposal with a reason.</sub>
 
 ![Pipeline: sketch, guide, paint, refine, compose](docs/images/pipeline-ember-reach.jpg)
 
@@ -151,20 +200,23 @@ npm run check     # eslint + prettier --check + node --test
 npm run eval      # metrics table for the bundled examples
 ```
 
-- **81 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
+- **149 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
 - **Golden-output snapshots** (SHA-256) of the sketch, guide, heightfield and overlay catch any unintended change in rendering. `UPDATE_SNAPSHOTS=1` refreshes them and writes a diff for review.
 - **CI** runs lint, format and tests on Ubuntu and Windows with Node 20 and 22, and posts the eval table to the job summary.
 
 ## Limitations and roadmap
 
-- Label layout is greedy. On a dense world such as the 0.2 Ember Reach (117 labels) about a quarter of the labels collide, and names on tight meanders can break. Smoothed river labels, a legend that avoids named seas and a composition QA report are the next release.
+- **Label layout is greedy.** Names never overlap, but on a crowded spot a name may still cross a line or be left out. The QA reports each case. On the Treasure Island example, a trail crosses "The Marsh" and one trail's name is left out.
+- **The world stage varies between runs.** In four runs of the world stage on *Treasure Island*, two drew a bad island: one cut by the frame, one with Skeleton Island joined to the main island. Re-running the stage (`analyze --redo world`) and keeping the best run works around it.
+- **Coverage matches names strictly.** A story place shown under a longer name ("stockade" as "Stockade & log-house") is still listed as missing.
 - Nation names are set straight. Curving them along the territory's medial axis would fix the four that overflow narrow land.
 - The painter sometimes invents an islet or turns a river into a lake. Painting several seeds and picking one mitigates this, and the vector layer is never affected.
 - The quality of the analysis depends on the model. In the 0.2 Ember Reach run, Claude needed three repair rounds to reach zero errors, and the coverage check still lists three story places that are not on the map. Small local models may need hand fixes in `world.json`.
+- **Next:** hand-drawn icons and themed symbol packs (users can bring their own), then new visual styles, one or two per release. See [What comes next](docs/EVOLUTION.md#what-comes-next).
 
 ## How this project was built
 
-I designed and directed this project and developed it with **Claude Code** as a pair-programmer. AI-assisted engineering is part of what the project demonstrates. The decisions, trade-offs and verification are mine and are written down: the ADRs record the reasoning, the tests and snapshots pin behaviour, and the numbers in [EVALUATION.md](docs/EVALUATION.md) come from real runs. [`examples/ember-reach/`](examples/ember-reach/) keeps every intermediate answer of an analysis run so the model's reasoning can be inspected.
+I designed and directed this project and developed it with **Claude Code** as a pair-programmer. AI-assisted engineering is part of what the project demonstrates. The decisions, trade-offs and verification are mine and are written down: the ADRs record the reasoning, the tests and snapshots pin behaviour, and the numbers in [EVALUATION.md](docs/EVALUATION.md) come from real runs. [EVOLUTION.md](docs/EVOLUTION.md) tells, version by version, what changed, what got in the way and how it was solved. [`examples/ember-reach/`](examples/ember-reach/) keeps every intermediate answer of an analysis run so the model's reasoning can be inspected.
 
 ## Credits and licences
 

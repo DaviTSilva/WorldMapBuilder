@@ -4,7 +4,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-15
+
 ### Added
+- Example `treasure-island`: Stevenson's novel (public domain) mapped end to end, the first full book: geographic excerpt, digest, design and world, with the hand edits listed in its README. README, EVOLUTION and the quality baseline include it.
+- [docs/EVOLUTION.md](docs/EVOLUTION.md): how each version was built: what changed, what got in the way, limits and workarounds, bugs fixed.
+- Maps without states: when nobody rules the mapped land (an uninhabited island, a wilderness), the design and world prompts draw no nation instead of a placeholder one, and a named island that no nation covers is named on the island.
+- Named hills: autofix moves a hill the coast left at sea onto land (`wmb check` warns when it cannot), and a named hill is drawn as a worn peak with its name beside it.
 - Long stories: over 120 000 characters, `analyze` reads a geographic excerpt instead of the whole text (and no longer cuts it at 400 000 characters). Passages are chosen without a model (place-like names, terrain, direction and travel words), every place-like name keeps its best passage, short and world-describing documents go in whole, and the budget grows with the work up to 300 000 characters; the digest prompt lists the names found. `00-excerpt.md` and `00-gazetteer.json` are kept in the project; `--full-story` sends everything.
 - Reef belts take a `channel` (the path of one navigable passage, `channelWidth`) and `gaps: false` (no other passages), for a coast that has a single way in.
 - Autofix joins route ends to the place they stop short of: an end within 3.5 units of a city or landmark is moved onto it (under 1 unit) or given a last leg, keeping the drawn course. Ends at the map edge are left alone; an end within 3 units of the edge, with no place near, is carried on to the edge along its course.
@@ -25,6 +31,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Scale bar in kilometres when `meta.widthKm` gives the map's width.
 
 ### Changed
+- Sea lanes: the prompts ask for at most 3-4, only the voyages a reader must follow; routes and currents are masked out under the title, legend and compass, and the title avoids them.
+- The texture-only sketch no longer strokes the coast: the painted coastline sat slightly off the vector one and showed as a double line.
+- A sea name is placed only where every point along its edges is at sea, and an island's name stays on the island; a sea label that repeats a shoal's name gives way to the shoal's own label.
 - Label placement: a sea name that only fits over a line or another name tries tighter spacing, then a slightly smaller size, near the same spot; reefs and shoals are kept clear of sea names; small names (lakes, hills, shoals) also try the four corners around their feature; an area name placed end to end with another level name (two names reading as one) costs like a crossing line.
 - The painting is texture only: rivers, lakes, mountains and trees are left out of the sketch and the ControlNet guide (`symbols: false`), so they are drawn once, by the information layer, instead of painted and drawn twice. Relief noise is softened and range bands blurred so the texture has no cell pattern.
 - Lakes have irregular shores (several harmonics), shallows, deep water, dashed water lines and an ink shore; salt lakes a stippled crust. Territory fills stop at lake shores.
@@ -39,7 +48,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - Rivers end at the coast: they are clipped to the land and the coastline opens at their mouths instead of crossing the sea.
 - Symbols are drawn over the coastline, never cut by it; a peak whose body sits on a river or lake is left out.
-- Rivers stay visible under labels: they are drawn again over the label halos instead of fading under them.
+- Rivers stay visible under labels: they are drawn again over the label halos, faintly (30 %), so they can be followed without crossing the letters.
+- A model answer with an extra closing brace after the JSON is read (the first complete object is taken).
 - River and range names are written on a smoothed copy of their stretch, turned upright, and set straight beside a tight meander instead of breaking on its bends; a crowded name tries smaller sizes before colliding.
 - A name is written once: a region, sea, lake, nation, city or landmark keeps it over a range, river, route or current with the same name.
 - The legend, compass and title are placed where they cover the least (named seas, cities, sea features, named rivers and ranges, land), and the legend is compact; sea names are never left under them.
