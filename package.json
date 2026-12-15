@@ -1,6 +1,6 @@
 {
   "name": "worldmapbuilder",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn any story into a political, geographic and narrative world map: LLM analysis -> structural sketch -> AI-painted art (ComfyUI) -> labelled SVG.",
   "type": "module",
   "bin": {

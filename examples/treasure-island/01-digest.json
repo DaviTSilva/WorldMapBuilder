@@ -1,0 +1,646 @@
+{
+  "worldName": "Treasure Island",
+  "language": "en",
+  "tone": "Eighteenth-century pirate adventure: dread and greed, a coming-of-age story full of mutiny, buried gold and fever-ridden anchorages",
+  "scale": "Region map of one island about 9 miles long and 5 across, roughly 15 x 8 km. An optional inset can show the English West Country coast and Bristol, with the transatlantic voyage south-west into Caribbean or Spanish-American waters",
+  "nations": [
+    {
+      "id": "england",
+      "name": "England",
+      "status": "sovereign",
+      "summary": "Home kingdom of Jim, the squire, the doctor and the crew. Its coast holds the Admiral Benbow inn, and the voyage sails from Bristol. Ruled by King George.",
+      "landscape": "Foggy, frosty coastal coves and cliffs, a heath, a hamlet, a hall with great old gardens, and a busy dock city",
+      "resources": ["inns", "ships", "Bristol docks", "banks"],
+      "relations": [
+        {
+          "with": "spain",
+          "type": "rival",
+          "evidence": "Spaniards were so prodigiously afraid of him... proud he was an Englishman"
+        },
+        {
+          "with": "spanish-america",
+          "type": "trade",
+          "evidence": "nearest port in Spanish America... could not risk the voyage home"
+        }
+      ]
+    },
+    {
+      "id": "spain",
+      "name": "Spanish",
+      "status": "sovereign",
+      "summary": "Rival sea power, preyed on by Flint. Its moneys and the Spanish Main appear throughout the story.",
+      "landscape": "Not described",
+      "resources": ["Spanish moneys", "doubloons"],
+      "relations": [
+        {
+          "with": "england",
+          "type": "rival",
+          "evidence": "The Spaniards were so prodigiously afraid of him"
+        }
+      ]
+    },
+    {
+      "id": "spanish-america",
+      "name": "Spanish America",
+      "status": "colony",
+      "summary": "Spanish-American lands with a beautiful land-locked gulf and port town. The Hispaniola puts in there after leaving the island, and Silver escapes there.",
+      "landscape": "Tropical, with a land-locked gulf, tropical fruits and a lit town",
+      "resources": ["fruits", "vegetables", "fresh hands"],
+      "relations": [
+        {
+          "with": "spain",
+          "type": "other",
+          "evidence": "Spanish America (implied Spanish rule)"
+        }
+      ]
+    }
+  ],
+  "places": [
+    {
+      "name": "Admiral Benbow",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "You are at the Admiral Benbow, Black Hill Cove",
+      "implied": "Lonely inn on the English coast road toward Bristol, in a dell near cliffs"
+    },
+    {
+      "name": "Black Hill Cove",
+      "kind": "bay",
+      "nation": "england",
+      "evidence": "about the rocks of Black Hill Cove",
+      "implied": "Rocky English cove beside the Admiral Benbow"
+    },
+    {
+      "name": "Royal George",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "The mail picked us up about dusk at the Royal George on the heath",
+      "implied": "Coaching inn on a heath inland from the Benbow, where the mail coach stops"
+    },
+    {
+      "name": "the hamlet",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "on the other side of the next cove",
+      "implied": "A few hundred yards from the Benbow, over a hill, beyond the next cove"
+    },
+    {
+      "name": "Kitt's Hole",
+      "kind": "bay",
+      "nation": "england",
+      "evidence": "a little lugger in what we called Kitt's Hole",
+      "implied": "Small inlet near the Benbow where the pirates' lugger lay"
+    },
+    {
+      "name": "the hall",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "lodge gates... long, leafless, moonlit avenue",
+      "implied": "Squire Trelawney's country estate, a short ride from Dr. Livesey's house"
+    },
+    {
+      "name": "Bristol",
+      "kind": "port",
+      "nation": "england",
+      "evidence": "I fit out a ship in Bristol dock",
+      "implied": "Major English port city with quays and docks; the voyage starts and ends here"
+    },
+    {
+      "name": "Old Anchor Inn",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "Old Anchor Inn, Bristol",
+      "implied": "Squire's inn far down the Bristol docks"
+    },
+    {
+      "name": "Spy-glass",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "finding Black Dog at the Spy-glass",
+      "implied": "Long John Silver's public-house on the Bristol quays"
+    },
+    {
+      "name": "London",
+      "kind": "city",
+      "nation": "england",
+      "evidence": "The doctor had to go to London",
+      "implied": "English capital, within reach of Bristol and the hall"
+    },
+    {
+      "name": "Execution Dock",
+      "kind": "other",
+      "nation": "england",
+      "evidence": "hornpipe in a rope's end at Execution Dock by London town",
+      "implied": "Place of execution for pirates, in London"
+    },
+    {
+      "name": "Treasure Island",
+      "kind": "island",
+      "nation": null,
+      "evidence": "about nine miles long and five across... like a fat dragon",
+      "implied": "Remote island far south-west of England, reached through the trade winds; has two land-locked harbours"
+    },
+    {
+      "name": "Skeleton Island",
+      "kind": "island",
+      "nation": null,
+      "evidence": "Skeleton Island they calls it",
+      "implied": "Islet off the south-east of Treasure Island that shelters the southern anchorage; joined at half-water to the eastern spit"
+    },
+    {
+      "name": "Spy-glass",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "a hill in the centre part marked 'The Spy-glass'",
+      "implied": "Tallest, central hill with a flat top; cliffs drop to the sea on the south-west side"
+    },
+    {
+      "name": "Foremast Hill",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "That hill to the nor'ard they calls the Foremast Hill",
+      "implied": "Northernmost of three hills in a north-south row"
+    },
+    {
+      "name": "Mizzenmast Hill",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "Haulbowline Head and Mizzenmast Hill were at my elbow",
+      "implied": "Southernmost of the three hills, rough and cliffy, near the south-west end"
+    },
+    {
+      "name": "Captain Kidd's Anchorage",
+      "kind": "bay",
+      "nation": null,
+      "evidence": "'Capt. Kidd's Anchorage'--just the name my shipmate called it",
+      "implied": "Southern land-locked harbour between the mainland and Skeleton Island; swamps and rivers drain into it"
+    },
+    {
+      "name": "North Inlet",
+      "kind": "bay",
+      "nation": null,
+      "evidence": "get into North Inlet and beach her quietly there",
+      "implied": "Narrow, river-like northern harbour; its entrance runs east-west"
+    },
+    {
+      "name": "Haulbowline Head",
+      "kind": "other",
+      "nation": null,
+      "evidence": "the head bound with cliffs forty or fifty feet high",
+      "implied": "Cliffed headland at the south-west end; sea lions live there"
+    },
+    {
+      "name": "Cape of the Woods",
+      "kind": "peninsula",
+      "nation": null,
+      "evidence": "Cape of the Woods, as it was marked upon the chart",
+      "implied": "Pine-covered cape on the west coast, north of Haulbowline Head"
+    },
+    {
+      "name": "two-pointed hill",
+      "kind": "mountain",
+      "nation": null,
+      "evidence": "two-pointed hill at the north-east angle of the island",
+      "implied": "Hill with two craggy peaks, north of the anchorage, toward the north-east; the easternmost river rises here"
+    },
+    {
+      "name": "Ben Gunn's cave",
+      "kind": "cave",
+      "nation": null,
+      "evidence": "the black mouth of Ben Gunn's cave",
+      "implied": "On the two-pointed hill, seaward side, above Rum Cove; Ben Gunn moved the treasure here"
+    },
+    {
+      "name": "Rum Cove",
+      "kind": "bay",
+      "nation": null,
+      "evidence": "Rum Cove, the nearest point for Ben Gunn's treasure-house",
+      "implied": "Cove on the north-east coast below the cave, about three miles from North Inlet"
+    },
+    {
+      "name": "stockade",
+      "kind": "fort",
+      "nation": null,
+      "evidence": "saw the stockade in front of us",
+      "implied": "Log-house on a knoll with a spring, inland from the southern anchorage, east of the river mouth"
+    },
+    {
+      "name": "white rock",
+      "kind": "other",
+      "nation": null,
+      "evidence": "an isolated rock, pretty high, and peculiarly white",
+      "implied": "Rock far down the eastern spit, where Ben Gunn hides his boat"
+    },
+    {
+      "name": "the spit",
+      "kind": "peninsula",
+      "nation": null,
+      "evidence": "low, sandy spit that encloses the anchorage to the east",
+      "implied": "Sand spit separating the anchorage from the open sea on the east, joined at half-water to Skeleton Island"
+    },
+    {
+      "name": "the marsh",
+      "kind": "other",
+      "nation": null,
+      "evidence": "the broad, reedy fen",
+      "implied": "Swamps where two small rivers drain into the southern anchorage; the pirates camp here"
+    },
+    {
+      "name": "cemetery",
+      "kind": "other",
+      "nation": null,
+      "evidence": "there's the cetemery... You see the mounds?",
+      "implied": "Burial mounds near Ben Gunn's haunts, inland"
+    },
+    {
+      "name": "the plateau",
+      "kind": "other",
+      "nation": null,
+      "evidence": "plateau from two to three hundred feet high",
+      "implied": "West of the anchorage, between the Spy-glass shoulder on the north and Mizzenmast Hill on the south; tilts west"
+    },
+    {
+      "name": "tall tree",
+      "kind": "other",
+      "nation": null,
+      "evidence": "rose nearly two hundred feet into the air",
+      "implied": "Giant pine on the plateau, Flint's original treasure mark"
+    },
+    {
+      "name": "wreck in North Inlet",
+      "kind": "ruin",
+      "nation": null,
+      "evidence": "the wreck of a ship in the last stages of dilapidation",
+      "implied": "At the southern end of North Inlet"
+    },
+    {
+      "name": "the straits",
+      "kind": "strait",
+      "nation": null,
+      "evidence": "south'ard and seaward down the straits by which we had entered",
+      "implied": "Narrow passage into the southern anchorage, round the south-east corner"
+    },
+    {
+      "name": "west coast current",
+      "kind": "current",
+      "nation": null,
+      "evidence": "a strong current runs along the south, and then away nor'ard",
+      "implied": "Runs west along the south coast, then north up the west coast"
+    },
+    {
+      "name": "Savannah",
+      "kind": "city",
+      "nation": null,
+      "evidence": "He gave it me at Savannah",
+      "implied": "Port where Flint died of rum"
+    },
+    {
+      "name": "Spanish Main",
+      "kind": "region",
+      "nation": "spain",
+      "evidence": "wild deeds and places on the Spanish Main",
+      "implied": "Caribbean mainland coast"
+    },
+    {
+      "name": "Dry Tortugas",
+      "kind": "archipelago",
+      "nation": null,
+      "evidence": "and the Dry Tortugas",
+      "implied": "Caribbean or Gulf islands in Billy Bones's tales"
+    },
+    {
+      "name": "Trinidad",
+      "kind": "island",
+      "nation": null,
+      "evidence": "seen his top-sails with these eyes, off Trinidad",
+      "implied": "Caribbean island"
+    },
+    {
+      "name": "Port of Spain",
+      "kind": "port",
+      "nation": "spain",
+      "evidence": "put back, sir, into Port of Spain",
+      "implied": "Port on Trinidad"
+    },
+    {
+      "name": "Madagascar",
+      "kind": "island",
+      "nation": null,
+      "evidence": "She's been at Madagascar",
+      "implied": "Far-flung pirate haunt"
+    },
+    {
+      "name": "Malabar",
+      "kind": "region",
+      "nation": null,
+      "evidence": "brought us all safe home from Malabar",
+      "implied": "Indian coast"
+    },
+    {
+      "name": "Surinam",
+      "kind": "region",
+      "nation": null,
+      "evidence": "and Surinam, and Providence",
+      "implied": "South American coast"
+    },
+    {
+      "name": "Providence",
+      "kind": "island",
+      "nation": null,
+      "evidence": "and Providence, and Portobello",
+      "implied": "Caribbean pirate haven"
+    },
+    {
+      "name": "Portobello",
+      "kind": "port",
+      "nation": "spain",
+      "evidence": "and Portobello",
+      "implied": "Spanish Main port"
+    },
+    {
+      "name": "Goa",
+      "kind": "port",
+      "nation": null,
+      "evidence": "Viceroy of the Indies out of Goa",
+      "implied": "Indian port"
+    },
+    {
+      "name": "Corso Castle",
+      "kind": "fort",
+      "nation": null,
+      "evidence": "hanged like a dog... at Corso Castle",
+      "implied": "Fort where Roberts' men were hanged"
+    },
+    {
+      "name": "Fontenoy",
+      "kind": "battle",
+      "nation": null,
+      "evidence": "got a wound myself at Fontenoy",
+      "implied": "Continental battlefield in the doctor's past"
+    },
+    {
+      "name": "West Indies",
+      "kind": "region",
+      "nation": null,
+      "evidence": "five or six curious West Indian shells",
+      "implied": "Caribbean islands"
+    },
+    {
+      "name": "Spanish American gulf port",
+      "kind": "port",
+      "nation": "spanish-america",
+      "evidence": "a most beautiful land-locked gulf",
+      "implied": "Nearest port to Treasure Island; a lit town"
+    }
+  ],
+  "routes": [
+    {
+      "name": "coast road",
+      "kind": "road",
+      "stops": ["Admiral Benbow", "Bristol"],
+      "evidence": "making by the coast road for Bristol"
+    },
+    {
+      "name": null,
+      "kind": "road",
+      "stops": ["Admiral Benbow", "Royal George", "Bristol"],
+      "evidence": "The mail picked us up about dusk at the Royal George"
+    },
+    {
+      "name": null,
+      "kind": "road",
+      "stops": ["Admiral Benbow", "the hamlet"],
+      "evidence": "The hamlet lay not many hundred yards away"
+    },
+    {
+      "name": null,
+      "kind": "road",
+      "stops": ["Admiral Benbow", "the hall"],
+      "evidence": "up the long, leafless, moonlit avenue"
+    },
+    {
+      "name": "voyage of the Hispaniola",
+      "kind": "sea",
+      "stops": ["Bristol", "Treasure Island", "Captain Kidd's Anchorage"],
+      "evidence": "We had run up the trades... heading S.S.W."
+    },
+    {
+      "name": null,
+      "kind": "sea",
+      "stops": ["the straits", "Captain Kidd's Anchorage"],
+      "evidence": "warped three or four miles round the corner of the island"
+    },
+    {
+      "name": "coracle drift",
+      "kind": "sea",
+      "stops": ["Captain Kidd's Anchorage", "Haulbowline Head", "Cape of the Woods"],
+      "evidence": "current that sets northward along the whole west coast"
+    },
+    {
+      "name": null,
+      "kind": "sea",
+      "stops": ["Cape of the Woods", "northern point", "North Inlet"],
+      "evidence": "turning the northern point ere noon"
+    },
+    {
+      "name": null,
+      "kind": "trail",
+      "stops": ["Captain Kidd's Anchorage", "the plateau", "tall tree"],
+      "evidence": "Striking... pretty near north-west across the island"
+    },
+    {
+      "name": null,
+      "kind": "sea",
+      "stops": ["the straits", "two-pointed hill", "North Inlet", "Rum Cove"],
+      "evidence": "This was a run of eight or nine miles"
+    },
+    {
+      "name": null,
+      "kind": "sea",
+      "stops": ["North Inlet", "Spanish American gulf port", "Bristol"],
+      "evidence": "laid her head for the nearest port in Spanish America"
+    }
+  ],
+  "events": [
+    {
+      "what": "Blind Pew's gang raid the inn; Pew dies on the road",
+      "where": "Admiral Benbow",
+      "evidence": "you won't leave old Pew, mates"
+    },
+    {
+      "what": "Flint dies and hands over the chart",
+      "where": "Savannah",
+      "evidence": "Flint... died of rum at Savannah"
+    },
+    {
+      "what": "Silver kills Tom and Alan",
+      "where": "the marsh",
+      "evidence": "You've killed Alan, have you?"
+    },
+    {
+      "what": "Jim meets Ben Gunn",
+      "where": "near the two-pointed hill",
+      "evidence": "I'm poor Ben Gunn, I am"
+    },
+    {
+      "what": "Mutineers bombard the stockade, then attack it",
+      "where": "stockade",
+      "evidence": "a little cloud of pirates leaped from the woods"
+    },
+    {
+      "what": "Jim cuts the Hispaniola adrift",
+      "where": "Captain Kidd's Anchorage",
+      "evidence": "it was I who cut her cable"
+    },
+    {
+      "what": "Jim beaches the ship; Israel Hands dies",
+      "where": "North Inlet",
+      "evidence": "the HISPANIOLA struck... in the sand"
+    },
+    {
+      "what": "Treasure hunt ends in an empty pit and an ambush",
+      "where": "tall tree",
+      "evidence": "with smoking muskets, from among the nutmeg-trees"
+    },
+    {
+      "what": "Treasure found and shipped out",
+      "where": "Ben Gunn's cave",
+      "evidence": "great heaps of coin and quadrilaterals... of gold"
+    },
+    {
+      "what": "Silver escapes with a sack of coin",
+      "where": "Spanish American gulf port",
+      "evidence": "connived at his escape in a shore boat"
+    },
+    {
+      "what": "Three mutineers marooned",
+      "where": "Treasure Island",
+      "evidence": "we must desert them on the island"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "distance",
+      "strength": "hard",
+      "statement": "Treasure Island is about 9 miles long and 5 miles across, shaped like a fat dragon standing up",
+      "evidence": "about nine miles long and five across"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The Spy-glass is the tallest hill and stands near the centre",
+      "evidence": "a hill in the centre part marked 'The Spy-glass'"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "Foremast, Spy-glass and Mizzenmast hills run in a line from north to south",
+      "evidence": "three hills in a row running south'ard"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "Two red crosses lie in the north part of the island and the bulk of the treasure lies in the south-west",
+      "evidence": "two on the north part... one in the southwest"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "Skeleton Island lies E.S.E. and by E. of the tall tree",
+      "evidence": "Skeleton Island E.S.E. and by E."
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The southern anchorage lies between the mainland and Skeleton Island, reached through straits around the south-east corner",
+      "evidence": "the haven behind Skeleton Island"
+    },
+    {
+      "kind": "adjacency",
+      "strength": "hard",
+      "statement": "A sandy spit encloses the anchorage on the east and joins Skeleton Island at half-water",
+      "evidence": "joined at half-water to Skeleton Island"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "Haulbowline Head is at the south-west end, with Cape of the Woods to its north on the west coast",
+      "evidence": "North of Haulbowline Head... Cape of the Woods"
+    },
+    {
+      "kind": "other",
+      "strength": "hard",
+      "statement": "A current runs west along the south coast, then north up the west coast",
+      "evidence": "strong current runs along the south, and then away nor'ard"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "The two-pointed hill and Ben Gunn's cave are at the north-east angle of the island",
+      "evidence": "two-pointed hill at the north-east angle"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "North Inlet's entrance runs east-west, and a wreck lies at its southern end",
+      "evidence": "lay east and west"
+    },
+    {
+      "kind": "distance",
+      "strength": "soft",
+      "statement": "By sea, the anchorage is 8-9 miles from North Inlet; Rum Cove is about 3 miles from North Inlet",
+      "evidence": "a run of eight or nine miles"
+    },
+    {
+      "kind": "orientation",
+      "strength": "hard",
+      "statement": "A plateau west of the anchorage runs from the Spy-glass shoulder south to Mizzenmast Hill and tilts west",
+      "evidence": "adjoining on the north the sloping southern shoulder"
+    },
+    {
+      "kind": "orientation",
+      "strength": "soft",
+      "statement": "The stockade is inland of the anchorage, on a knoll with a spring",
+      "evidence": "where the streamlet ran down from the kettle"
+    },
+    {
+      "kind": "climate",
+      "strength": "soft",
+      "statement": "The island is hot and feverish, with grey woods, pines, live-oaks, nutmeg and azalea",
+      "evidence": "if ever a man smelt fever and dysentery"
+    },
+    {
+      "kind": "isolation",
+      "strength": "soft",
+      "statement": "Heavy surf pounds the whole outer coast",
+      "evidence": "great rollers would be running along all the external coast"
+    },
+    {
+      "kind": "distance",
+      "strength": "soft",
+      "statement": "The Admiral Benbow is a few hundred yards from the hamlet and within a coach journey of Bristol",
+      "evidence": "not many hundred yards away"
+    },
+    {
+      "kind": "route",
+      "strength": "soft",
+      "statement": "From England the ship ran up the trades, then sailed S.S.W. to the island",
+      "evidence": "We were heading S.S.W."
+    }
+  ],
+  "contradictions": [
+    "Soft tension: from the ship the island was 'away to the south-west', yet the course 'would just clear the island on the east' while 'heading S.S.W.'",
+    "Soft tension: the treasure cross is 'in the southwest', but the tall tree is on the plateau west of the anchorage, reached by walking 'north-west across the island'"
+  ],
+  "gaps": [
+    "Exact coastline and the 'fat dragon' outline",
+    "Latitude and longitude (deliberately withheld)",
+    "Names of the surrounding ocean or sea",
+    "Exact position of the stockade relative to the river mouths",
+    "Which coast Foremast Hill touches, and where the northern caches lie",
+    "Distance and direction to the Spanish American port",
+    "Where the Benbow sits on the English coast relative to Bristol"
+  ],
+  "suggestedStyle": "fantasy-parchment",
+  "artDirection": "Aged treasure-map parchment, red-ink crosses, tropical grey-green woods, pine spires, steaming swamps, white surf, a flat-topped central hill and sandy spits."
+}

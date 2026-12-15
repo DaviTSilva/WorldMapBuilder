@@ -63,6 +63,7 @@ src/
     project.mjs         project folder + state
     config.mjs          defaults < wmb.config.json < environment
     story.mjs           .md/.txt/.html/.docx -> text (dependency-free zip reader)
+    biome-names.mjs     the biome a place name implies ("Grey Woods" -> forest), for terrain and QA
   analysis/             story -> world.json
     analyze.mjs         stage orchestration, resumable, validate/repair loop
     llm.mjs             provider abstraction (Anthropic, OpenAI-compatible, Ollama, claude CLI, manual), text + images
@@ -79,7 +80,7 @@ src/
     height.mjs          heightfield: warped distance fields + rotated fbm; ranges
     features.mjs        isthmus, peninsula, archipelago, bay, lake, volcanoes
     rivers.mjs          routing over the heightfield, meanders, deltas
-    climate.mjs         temperature, winds, rain shadow -> biomes
+    climate.mjs         temperature, winds, rain shadow -> biomes; regions get the biome their name says
     sea.mjs             reefs, shoals, currents, trenches -> seaFeatures[]
     generate.mjs        runs the steps, keeps nations, cities and labels
   render/               world.json (+ painting) -> images
