@@ -233,8 +233,21 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
     if (!land.name || land.polygon?.length < 3) continue;
     const at = interiorPoint(land.polygon);
     if (w.nations.some(n => n.polygon?.length >= 3 && pointInPoly(at, n.polygon))) continue;
-    if (firstTime(land.name))
-      geography.push(regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme));
+    if (firstTime(land.name)) {
+      // the island's name stays on the island
+      const offIsland = (_, boxes) =>
+        boxes
+          .flatMap(box => [
+            [box.x0, box.y0],
+            [box.x1, box.y0],
+            [box.x0, box.y1],
+            [box.x1, box.y1],
+          ])
+          .filter(p => !pointInPoly(p, land.polygon)).length * 6;
+      geography.push(
+        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, { penalty: offIsland }),
+      );
+    }
   }
   // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
   if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
