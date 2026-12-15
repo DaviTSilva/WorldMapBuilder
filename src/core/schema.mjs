@@ -90,7 +90,7 @@ export const LANDMARK_KINDS = [
 ];
 
 /** Route kinds: roads, trails and railways on land; sea lanes on water. */
-export const ROUTE_KINDS = ['road', 'trail', 'rail', 'sea'];
+export const ROUTE_KINDS = ['road', 'trail', 'rail', 'sea', 'river'];
 /** Sea features (world.json seaFeatures[].type): areas (reef, shoal) and lines (current, trench). */
 export const SEA_FEATURE_KINDS = ['reef', 'shoal', 'current', 'trench'];
 

@@ -153,3 +153,63 @@ test('validate: a volcano on a named place is a warning', () => {
   w.volcanoes = [{ x: 45, y: 45 }];
   assert.ok(!validateWorld(w).warnings.some(m => m.includes('volcano')));
 });
+
+test('autofix: a river route follows the drawn river; validate checks it stays on water', () => {
+  const river = { name: 'Bend', major: true, path: [] };
+  for (let x = 20; x <= 60; x += 0.5) river.path.push([x, 30 + 4 * Math.sin(x / 2)]);
+  const w = normalize({
+    meta: { aspect: '16:9' },
+    land: [
+      {
+        id: 'main',
+        polygon: [
+          [5, 5],
+          [95, 5],
+          [95, 50],
+          [5, 50],
+        ],
+      },
+    ],
+    rivers: [river],
+    lakes: [{ name: 'Mere', x: 70, y: 30, rx: 5, ry: 3 }],
+    routes: [
+      {
+        name: 'Barrels',
+        kind: 'river',
+        path: [
+          [20, 30],
+          [60, 30 + 4 * Math.sin(30)],
+          [70, 30],
+        ],
+      },
+      {
+        name: 'Overland',
+        kind: 'river',
+        path: [
+          [20, 10],
+          [60, 12],
+        ],
+      },
+    ],
+  });
+  const before = validateWorld(w).warnings.join(' ');
+  assert.match(before, /river route "Overland": only 0%/);
+  assert.doesNotMatch(before, /river route "Barrels"/);
+  const fixed = autofix(w);
+  assert.ok(fixed.notes.includes('laid river route "Barrels" along its river'));
+  const barrels = fixed.world.routes[0].path;
+  assert.ok(barrels.length > 40, 'the leg on the river follows its bends');
+  assert.ok(
+    barrels.slice(1, -1).every(p => distToPolyline(p, river.path) < 0.05),
+    'between its ends it lies on the river',
+  );
+  assert.deepEqual(barrels.at(-1), [70, 30], 'the leg across the lake stays straight');
+  assert.deepEqual(
+    fixed.world.routes[1].path,
+    [
+      [20, 10],
+      [60, 12],
+    ],
+    'a route off the river is left',
+  );
+});

@@ -336,12 +336,14 @@ export function placeLandmark(layout, landmark) {
   return `<g>${leaderSvg(spot.leader)}${symbol}<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(landmark.name)}</text></g>`;
 }
 
-/** Named roads and sea lanes: small italic text along the route. */
+/** Named roads, sea lanes and river routes: small italic text along the route. */
 export function routeLabel(placeOnPath, route, theme) {
   const sea = route.kind === 'sea';
   const style = sea
     ? { fill: theme.sea, halo: 'rgba(20,40,60,0.45)', italic: true, ls: 0.06 }
-    : { fill: '#4a3420', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 };
+    : route.kind === 'river'
+      ? { fill: '#1d4664', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 }
+      : { fill: '#4a3420', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 };
   return placeOnPath(
     route.path,
     route.name,

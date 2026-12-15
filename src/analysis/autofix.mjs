@@ -1,7 +1,7 @@
 // Deterministic repairs, applied before the validator's report is sent back to the language model.
 // Small numeric slips (a vertex 0.2 units off, a port city a hair offshore) are common in LLM output;
 // fixing them in code is free, instant and exact, and leaves the model only the problems that need judgement.
-import { dist, pointInPoly } from '../core/geometry.mjs';
+import { dist, pointInPoly, resample } from '../core/geometry.mjs';
 import { frameOf, normalize } from '../core/schema.mjs';
 import { makeLandTest } from './validate.mjs';
 
@@ -12,6 +12,7 @@ const ROUTE_SNAP = 3.5; // a route end this close to a place is meant to reach i
 const ROUTE_MOVE = 1; // closer than this the end point moves; farther, a last leg is added
 const EDGE = 1; // a route end this close to the map edge leaves the map on purpose
 const EDGE_NEAR = 3; // a route end this close to the edge, with no place near, is meant to leave the map
+const ON_RIVER = 2.5; // a river-route point this close to a river is on it
 
 /** @returns {{ world: import('../core/schema.mjs').World, notes: string[] }} */
 export function autofix(input) {
@@ -26,6 +27,8 @@ export function autofix(input) {
   for (const hill of moveHillsOntoLand(world)) notes.push(`moved hill "${hill}" onto land`);
 
   for (const r of snapRouteEnds(world)) notes.push(`joined the end of route "${r}" to its place`);
+
+  for (const r of followRivers(world)) notes.push(`laid river route "${r}" along its river`);
 
   for (const n of world.nations) if (!n.status) n.status = 'sovereign';
   for (const c of world.cities) if (!c.id) c.id = c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -173,6 +176,55 @@ export function snapRouteEnds(world) {
       moved = true;
     }
     if (moved) changed.push(r.name || `#${i}`);
+  }
+  return changed;
+}
+
+/** The vertex of the drawn rivers nearest to p: { river, k, d }. */
+function nearestRiverVertex(rivers, p) {
+  let best = null;
+  for (const river of rivers)
+    river.path.forEach((q, k) => {
+      const d = dist(p, q);
+      if (!best || d < best.d) best = { river, k, d };
+    });
+  return best;
+}
+
+/**
+ * A river route (a voyage by boat, raft or barrel) is drawn by the model as a few straight legs, but
+ * the river the code drew meanders: each leg whose two ends lie on the same river follows that river
+ * between them. Legs across a lake, or between two rivers, stay straight.
+ */
+export function followRivers(world) {
+  const rivers = (world.rivers ?? []).filter(r => r.path?.length > 1);
+  const changed = [];
+  if (!rivers.length) return changed;
+  for (const [i, r] of world.routes.entries()) {
+    if (r.kind !== 'river' || !Array.isArray(r.path) || r.path.length < 2) continue;
+    const out = [r.path[0]];
+    let moved = false;
+    for (let k = 0; k < r.path.length - 1; k++) {
+      const [a, b] = [r.path[k], r.path[k + 1]];
+      const [na, nb] = [nearestRiverVertex(rivers, a), nearestRiverVertex(rivers, b)];
+      if (
+        na.river === nb.river &&
+        na.d <= ON_RIVER &&
+        nb.d <= ON_RIVER &&
+        Math.abs(na.k - nb.k) > 1
+      ) {
+        const [lo, hi] = [Math.min(na.k, nb.k), Math.max(na.k, nb.k)];
+        let stretch = resample(na.river.path.slice(lo, hi + 1), 0.8);
+        if (na.k > nb.k) stretch = stretch.reverse();
+        out.push(...stretch.slice(1, -1).map(q => q.map(v => Math.round(v * 100) / 100)));
+        moved = true;
+      }
+      out.push(b);
+    }
+    if (moved) {
+      r.path = out;
+      changed.push(r.name || `#${i}`);
+    }
   }
   return changed;
 }

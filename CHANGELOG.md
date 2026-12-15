@@ -4,6 +4,12 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- Route kind `river`: a voyage by boat, raft or barrel on a river or across a lake. Autofix lays each leg whose two ends are on one river along that river's drawn course; `check` warns when under 60 % of a river route is on a river or a lake. Drawn as fine dark dashes over the river, labelled in blue, with its own legend row (six languages).
+
+### Fixed
+- Maps cut out of a continent (land past every edge, no sea in the frame): a river whose mouth lies past the frame runs off the map there, a river with no sea within reach leaves at the cheapest edge, and unnamed streams drain off the frame too. Before, every such river was dropped with "no way to the sea".
+
 ## [0.3.0] — 2026-12-15
 
 ### Added
