@@ -69,14 +69,35 @@ const BLOOD = '#8e2016',
   ROCK = '#8a7356',
   WATER_ICON = '#4a8ac0',
   PALM = '#3f6d35';
-const pickaxe = m => [
-  { d: `M${-0.32 * m},0.34 L${0.24 * m},-0.24`, stroke: '#6b4a2b', w: 0.08 },
-  { d: `M${0.1 * m},-0.4 Q${0.32 * m},-0.33 ${0.4 * m},-0.1`, stroke: INK, w: 0.1 },
-];
+// a tapered shape along a direction: from `a` to a point at `b`, `w` wide at its base
+const along = (a, b, w, bow = 0) => {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    ux = (b[0] - a[0]) / len,
+    uy = (b[1] - a[1]) / len,
+    nx = -uy * (w / 2),
+    ny = ux * (w / 2);
+  const mid = [(a[0] + b[0]) / 2 - uy * bow, (a[1] + b[1]) / 2 + ux * bow];
+  return `M${f2(a[0] + nx)},${f2(a[1] + ny)} Q${f2(mid[0] + nx * 0.6)},${f2(mid[1] + ny * 0.6)} ${f2(b[0])},${f2(b[1])} Q${f2(mid[0] - nx * 0.6)},${f2(mid[1] - ny * 0.6)} ${f2(a[0] - nx)},${f2(a[1] - ny)} Z`;
+};
+// a pickaxe: wooden handle and a curved iron head, pointed at both ends, at the top of the handle
+const pickaxe = m => {
+  const top = [0.2 * m, -0.2];
+  return [
+    { d: `M${-0.32 * m},0.34 L${top[0]},${top[1]}`, stroke: '#6b4a2b', w: 0.08 },
+    // the head's two arms taper to points: the long one outwards, the short one towards the middle
+    { d: along([top[0], top[1]], [0.44 * m, 0.02], 0.1, -0.05 * m), fill: INK },
+    { d: along([top[0], top[1]], [0.06 * m, -0.33], 0.1, 0.04 * m), fill: INK },
+  ];
+};
+// a sword: pointed blade, crossguard, grip and pommel
 const sword = m => [
-  { d: `M${-0.26 * m},0.26 L${0.34 * m},-0.38`, stroke: '#3a3a3c', w: 0.075 },
-  { d: `M${-0.31 * m},0.15 L${-0.15 * m},0.31`, stroke: BLOOD, w: 0.075 },
-  { d: `M${-0.26 * m},0.26 L${-0.36 * m},0.36`, stroke: BLOOD, w: 0.09 },
+  { d: along([-0.17 * m, 0.17], [0.37 * m, -0.4], 0.085), fill: '#4a4a4f' },
+  { d: `M${-0.27 * m},0.08 L${-0.08 * m},0.27`, stroke: BLOOD, w: 0.07 },
+  { d: `M${-0.17 * m},0.17 L${-0.3 * m},0.3`, stroke: '#3b2a1a', w: 0.07 },
+  {
+    d: `M${-0.33 * m},0.33 m-0.035,0 a0.035,0.035 0 1 0 0.07,0 a0.035,0.035 0 1 0 -0.07,0`,
+    fill: BLOOD,
+  },
 ];
 const ICONS = {
   mine: [...pickaxe(1), ...pickaxe(-1)],
