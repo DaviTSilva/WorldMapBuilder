@@ -10,11 +10,11 @@ import { polyD, polyArea } from '../core/geometry.mjs';
 export const REGION_PROMPTS = {
   rainforest: {
     biomes: ['tropical_forest'],
-    text: 'dense tropical jungle drawn as countless small hand-drawn broadleaf trees with ink outlines, dark green crowns packed together, no clearings',
+    text: 'dense tropical jungle canopy texture seen from above, dark green, no clearings',
   },
   taiga: {
     biomes: ['boreal_forest'],
-    text: 'taiga drawn as many small hand-drawn conifer trees with ink outlines, dark evergreen forest',
+    text: 'taiga texture seen from above, dark evergreen forest floor',
   },
   desert: {
     biomes: ['desert', 'badlands', 'salt_flat'],

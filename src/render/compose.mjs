@@ -348,7 +348,7 @@ export function compose(project, { pngWidth = 3840, embed = true, styleId } = {}
   writeFileSync(files.overlay, overlay);
   svgToPng(svg, files.png, { width: pngWidth });
   const grid = artPath ? readImageGrid(artPath, frameOf(world), 400) : undefined;
-  const qa = compositionQA(world, stats, { grid });
+  const qa = compositionQA(world, stats, { grid, vectorWater: true });
   writeFileSync(files.qaFile, JSON.stringify(qa, null, 2) + '\n');
   return { ...files, art: artPath, stats, qa };
 }
