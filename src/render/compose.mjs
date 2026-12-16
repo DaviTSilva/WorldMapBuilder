@@ -31,6 +31,7 @@ import { placeFurniture } from './furniture.mjs';
 import { mapSymbolsLayer, riversSvg, lakeShape } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
+import { regionAreas, polygonArea } from './areas.mjs';
 import {
   LabelLayout,
   placeCity,
@@ -161,6 +162,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
         kind: 'hill',
         fill: theme.relief,
         halo: theme.reliefHalo,
+        // as tall as the peak: a great lone mountain is named like a range
+        size: Math.min(1.15, 0.75 + 0.35 * (h.height ?? 1)),
       }),
     );
   const landmarks = w.landmarks.map(l => placeLandmark(layout, l));
@@ -204,8 +207,6 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
   const shoalNames = new Set(w.seaFeatures.filter(s => !s.path).map(s => nameKey(s.name)));
   for (const s of w.seas)
     if (!shoalNames.has(nameKey(s.name))) geography.push(seaLabel(layout, s, theme, landTest));
-  for (const r of w.routes)
-    if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   for (const s of w.seaFeatures) {
     if (!s.name) continue;
     if (s.path) {
@@ -255,9 +256,23 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
         .length * 6
     );
   };
-  for (const r of w.regions)
+  // each region's name as large as its area, the largest first
+  const areas = regionAreas(w.regions, p => landTest.inLand(p), W, H, {
+    features: w.terrain?.features ?? [],
+    biomeOf: w.biomes.length ? p => biomeAt(w, p) : null,
+    impliedBiomes,
+  });
+  const byArea = w.regions.map((r, i) => [r, areas[i]]).sort((a, b) => b[1].area - a[1].area);
+  // under the nations' names on a political map
+  const maxSize = nations.length ? 1.5 : 1.9;
+  for (const [r, area] of byArea)
     geography.push(
-      regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
+      regionLabel(layout, r, theme, {
+        penalty: (_, boxes) => offBiome(r.name, boxes),
+        area,
+        defs,
+        maxSize,
+      }),
     );
   // a named island no nation covers (an uninhabited island, a map without states) is named like a
   // region, unless a region, sea or place already carries that name
@@ -277,10 +292,17 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
           ])
           .filter(p => !pointInPoly(p, land.polygon)).length * 6;
       geography.push(
-        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, { penalty: offIsland }),
+        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, {
+          penalty: offIsland,
+          area: polygonArea(land.polygon, W, H),
+          defs,
+        }),
       );
     }
   }
+  // route names last: a road's name can go anywhere along it, an area's name only over its area
+  for (const r of w.routes)
+    if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
   if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {

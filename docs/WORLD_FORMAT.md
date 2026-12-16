@@ -22,7 +22,7 @@ The contract between the analysis step (LLM) and everything downstream (validato
 | `seaFeatures[]` | `{type,name?,polygons \| path,width?}` | what makes a coast hard to reach. `reef` and `shoal` are areas (`polygons`, a list of rings); `current` and `trench` are lines (`path`, `width`). Drawn in their own layer with legend rows; reefs and shoals are painted as shallow water, trenches as a soft gradient of deep water. `wmb terrain` makes them from the plan's `reef_belt`, `shoal`, `current` and `trench` features |
 | `routes[]` | `{name?,kind,path,reason?}` | polyline. `kind`: `road trail rail` (mostly on land), `sea` (shipping lane, mostly on water) or `river` (a voyage on a river or across a lake; autofix lays each leg whose ends are on one river along that river). Named routes get a label along the path |
 | `seas[]` | `{name,x,y,size,rotation}` | label in open water; `size` large/medium/small |
-| `regions[]` | `{name,x,y,rotation}` | label for an area on land (plains, desert…) |
+| `regions[]` | `{name,x,y,rx?,ry?,rotation}` | label for an area on land (plains, desert…); `rx`, `ry`: half-width and half-height of the land it names (units), which sets the size of the name |
 | `borders[]` | `[[x,y],…]` | optional extra border lines (normally unnecessary) |
 | `rationale` | markdown | why the map is the way it is |
 | `terrain` | object | optional **terrain plan**: masses, ranges, rivers, typed features and climate from which `wmb terrain` draws the land, rivers and biomes. See below |

@@ -13,8 +13,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Autofix moves landmarks heaped on a town (or on each other) just far enough out for the town's name, before route ends are joined to them, and runs a road that stops in open land on to the named river ahead of it (a ford, a ferry); the QA accepts a route that ends on a river.
 - Labels: a town built on a lake may be named over its own water; a lone peak is named before the landmarks on its slopes and they go round its glyph; a name set above or below a place at the map's edge slides to stay on the map.
 - Route kind `river`: a voyage by boat, raft or barrel on a river or across a lake. Autofix lays each leg whose two ends are on one river along that river's drawn course; `check` warns when under 60 % of a river route is on a river or a lake. Drawn as fine dark dashes over the river, labelled in blue, with its own legend row (six languages).
+- Region names are set as large as the area they name. A region may carry `rx` and `ry` (the half-width and half-height of its land); without them the area is the terrain feature of the same name (a valley, a peak, a lake), the stretch of the biome the name names ("... Forest"), or, last, the land between the other names' points. A large area is named in wide spaced capitals on a gentle arc (up to 1.9 units tall; 1.5 on a political map, under the nations' names), a medium one in spaced capitals, a small one in a plain italic name. The name stays over its own area, and route names are placed after area names.
+- `check` errors when two regions name much the same land (one centre inside the other's area, more than a quarter of its size); a small region inside a large one is fine.
 
 ### Fixed
+- The design and world prompts no longer ask for region names to fill blank land: wild land the story leaves unnamed stays unnamed. Invented region names crowded journey maps.
 - Maps cut out of a continent (land past every edge, no sea in the frame): a river whose mouth lies past the frame runs off the map there, a river with no sea within reach leaves at the cheapest edge, and unnamed streams drain off the frame too. Before, every such river was dropped with "no way to the sea".
 
 ## [0.3.0] — 2026-12-15
