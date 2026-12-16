@@ -13,11 +13,10 @@
   "ember-reach-terrain": {
     "errors": 0,
     "warnings": 7,
-    "forcedLabels": 1,
-    "shapePassed": 5,
-    "islandCircularity": 0.83,
-    "coastAxisShare": 20,
-    "coastStraightRun": 6.4,
+    "forcedLabels": 0,
+    "shapePassed": 6,
+    "coastAxisShare": 17,
+    "coastStraightRun": 5.3,
     "riverSinuosity": 1.26,
     "rectangularBiomes": 0
   },

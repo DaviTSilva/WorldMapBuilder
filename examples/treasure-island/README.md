@@ -1,4 +1,4 @@
-# Treasure Island: the 0.3 showcase
+# Treasure Island: the showcase
 
 *Treasure Island* by Robert Louis Stevenson (1883) is in the public domain. `story.md` holds the whole novel, about 372 000 characters, with the e-book header and licence stripped.
 
@@ -9,7 +9,7 @@ This is the first full novel the tool has mapped. The run took these steps:
   - the digest, [`01-digest.json`](01-digest.json);
   - the geography design, [`02-geography.md`](02-geography.md);
   - the world with its terrain plan, [`world.json`](world.json).
-- **Painting and final map.** These used `wmb terrain`, `sketch`, `art --seeds 2`, `refine` and `compose` with the `fantasy-parchment` style. The final map is in [docs/images/hero-treasure-island.jpg](../../docs/images/hero-treasure-island.jpg).
+- **Painting and final map.** These used `wmb terrain`, `sketch`, `art`, `refine` and `compose` with the `fantasy-parchment` style. The map in the documentation was rendered from this `world.json` with version 0.3.1 (`art --seeds 1,2,3`, variant 1): [docs/images/hero-treasure-island.jpg](../../docs/images/hero-treasure-island.jpg). The 0.3.0 render is kept in the [release notes](../../docs/EVOLUTION.md).
 
 ## Hand edits to `world.json`
 
@@ -26,7 +26,7 @@ All the other changes came from `wmb terrain` and its autofix, which are part of
 
 ## Known limits on this map
 
-- **The trail and "The Marsh".** The treasure-hunt trail crosses the name "The Marsh", which sits in a small marsh between two rivers.
+- **"The Marsh".** The name sits in a small marsh between two rivers; part of it reaches the dry savanna beside it, which the QA reports.
 - **A trail name left out.** The name "Ben Gunn's path to the stockade" is longer than its trail, so it is left out.
 - **Coast shape metric.** 25 % of the coast runs horizontal or vertical, against a limit of 22 %.
 - **Places the excerpt misses.** About 30 of the story's places are not on this map. Most are elsewhere in the world, such as Bristol, London and the Spanish Main. A few are on the map under a longer name, such as "stockade" as "Stockade & log-house"; the coverage check does not match those yet.

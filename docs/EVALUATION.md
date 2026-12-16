@@ -4,10 +4,14 @@ How WorldMapBuilder is checked, what it achieves on the bundled examples, and wh
 
 ## 1. Deterministic stages (`npm run eval`)
 
+Measured with 0.3.1.
+
 | Example | Aspect | Nations | Cities | Landmarks | Routes | Empty land | Derived borders | Errors | Warnings | Labels | Collision-free | Nation names wider than land | Validate | Sketch + hillshade | Compose |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 6 | 38 | 100 % | 3 | 53 ms | 2530 ms | 125 ms |
-| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 5 | 32 | 100 % | 3 | 24 ms | 2158 ms | 82 ms |
+| ember-reach | 3:2 | 6 | 14 | 2 | 2 | 7 % | 9 | 0 | 6 | 38 | 100 % | 3 | 54 ms | 2373 ms | 259 ms |
+| ember-reach-terrain | 16:9 | 6 | 18 | 10 | 10 | 0 % | 10 | 0 | 7 | 52 | 100 % | 1 | 462 ms | 3133 ms | 1554 ms |
+| treasure-island | 3:2 | 0 | 0 | 29 | 9 | 0 % | 0 | 0 | 7 | 73 | 100 % | 0 | 116 ms | 2490 ms | 633 ms |
+| vesper | 16:9 | 4 | 11 | 2 | 4 | 4 % | 5 | 0 | 5 | 32 | 100 % | 3 | 22 ms | 2261 ms | 145 ms |
 
 - **Errors / warnings**: validator output. Most warnings now come from the shape metrics (next section). On ember-reach, the 2.6 % of unclaimed land is intentional: the story says the Reedmouth marsh "paid tribute to nobody". The second warning is the density check pointing at the empty northern steppe around (53,7). The story says nothing about that area, so it stays empty.
 - **Empty land**: share of land farther than 9 units from any named feature (city, landmark, region, lake, volcano, pass, river, range or route). It measures how "empty" a map will read.
