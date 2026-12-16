@@ -107,13 +107,24 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
   for (const lake of w.lakes) {
     const rx = (lake.rx ?? 1) + 0.1,
       ry = (lake.ry ?? 0.6) + 0.1;
-    layout.reserve({ x0: lake.x - rx, y0: lake.y - ry, x1: lake.x + rx, y1: lake.y + ry });
+    // a town built on the lake may be named over its own water
+    const holds = p => ((p.x - lake.x) / rx) ** 2 + ((p.y - lake.y) / ry) ** 2 <= 1;
+    layout.reserve({ x0: lake.x - rx, y0: lake.y - ry, x1: lake.x + rx, y1: lake.y + ry, holds });
   }
   // a reef or a shoal is a pattern on the water: a sea name written over its dots reads as its name
   for (const s of w.seaFeatures)
     if (!s.path) for (const piece of s.polygons ?? []) layout.reserve({ ...bounds(piece) });
   for (const v of w.volcanoes)
     layout.reserve({ x0: v.x - 0.6, y0: v.y - 0.7, x1: v.x + 0.6, y1: v.y + 0.6 }, 'symbol');
+  // a lone peak's one great glyph (see mountainGlyphs): names go round it, not over it
+  for (const h of w.hills)
+    if (h.peak) {
+      const g = Math.min(4, 0.8 + (h.height ?? 1) * 2.2);
+      layout.reserve(
+        { x0: h.x - g * 0.45, y0: h.y + 0.4 - g * 0.9, x1: h.x + g * 0.45, y1: h.y + 0.4 },
+        'symbol',
+      );
+    }
   for (const p of w.passes)
     if (p.name)
       layout.reserve(
@@ -135,6 +146,23 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
   // ---- labels, in priority order ----
   const byCapitalFirst = (a, b) => (b.capital ? 1 : 0) - (a.capital ? 1 : 0);
   const cities = [...w.cities].sort(byCapitalFirst).map(c => placeCity(layout, c));
+  // a lone peak is a landmark of the whole map (the "Lonely Mountain"): named before the places on it
+  const peakNames = w.hills
+    .filter(
+      h =>
+        h.peak &&
+        h.name &&
+        landTest.inLand([h.x, h.y]) &&
+        // a place of the same name (the hill a village is named after) already writes it
+        ![...w.cities, ...w.landmarks].some(p => nameKey(p.name) === nameKey(h.name)),
+    )
+    .map(h =>
+      lakeLabel(layout, { ...h, rx: 1.3, ry: 0.4 }, theme, {
+        kind: 'hill',
+        fill: theme.relief,
+        halo: theme.reliefHalo,
+      }),
+    );
   const landmarks = w.landmarks.map(l => placeLandmark(layout, l));
 
   const geography = [];
@@ -166,8 +194,9 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
   for (const r of w.rivers) if (firstTime(r.name)) geography.push(riverLabel(onPath, r, theme));
   for (const l of w.lakes) if (l.name) geography.push(lakeLabel(layout, l, theme));
   // a named hill is named beside it, like a lake, in the colour of the relief names
+  geography.push(...peakNames);
   for (const h of w.hills)
-    if (landTest.inLand([h.x, h.y]) && firstTime(h.name))
+    if (!h.peak && landTest.inLand([h.x, h.y]) && firstTime(h.name))
       geography.push(
         lakeLabel(layout, h, theme, { kind: 'hill', fill: theme.relief, halo: theme.reliefHalo }),
       );

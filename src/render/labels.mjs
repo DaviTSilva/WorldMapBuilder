@@ -59,9 +59,12 @@ export class LabelLayout {
     return box.x0 >= m && box.y0 >= m && box.x1 <= this.width - m && box.y1 <= this.height - m;
   }
 
-  isFree(box) {
+  /** `owner`: the place being named; a soft box that `holds` it (the lake a town stands in) is no obstacle. */
+  isFree(box, owner) {
     return (
-      this.inside(box) && !this.hardHit(box) && !this.boxes.some(other => overlaps(other, box))
+      this.inside(box) &&
+      !this.hardHit(box) &&
+      !this.boxes.some(other => overlaps(other, box) && !(owner && other.holds?.(owner)))
     );
   }
 
@@ -201,7 +204,7 @@ function placeBeside(layout, item, { width, height, size, gap = 0.75 }) {
     const [x0, y0, anchor] = candidates[side];
     return { box: { x0, y0, x1: x0 + width, y1: y0 + height }, anchor };
   };
-  let pick = sides.map(boxFor).find(c => layout.isFree(c.box));
+  let pick = sides.map(boxFor).find(c => layout.isFree(c.box, item));
   // crowded: the name moves to free space nearby, tied to its place by a leader line
   if (!pick) pick = leaderSpot(layout, item, width, height);
   layout.count(!!pick, item.name);
@@ -243,12 +246,14 @@ function leaderSpot(layout, item, width, height) {
         uy = Math.sin(t);
       const end = [item.x + ux * r, item.y + uy * r];
       const anchor = ux > 0.3 ? 'start' : ux < -0.3 ? 'end' : 'middle';
+      // a name set above or below its place slides along to stay on the map (a town on the edge)
+      const m = layout.margin;
       const x0 =
         anchor === 'start'
           ? end[0] + 0.15
           : anchor === 'end'
             ? end[0] - 0.15 - width
-            : end[0] - width / 2;
+            : Math.min(layout.width - m - width, Math.max(m, end[0] - width / 2));
       const y0 =
         Math.abs(uy) > 0.7 && anchor === 'middle'
           ? uy > 0
@@ -260,7 +265,11 @@ function leaderSpot(layout, item, width, height) {
       // the line: from just outside the symbol to the near edge of the name, bowed a little
       const start = [item.x + ux * 0.55, item.y + uy * 0.55];
       const tip = [
-        anchor === 'start' ? box.x0 - 0.08 : anchor === 'end' ? box.x1 + 0.08 : end[0],
+        anchor === 'start'
+          ? box.x0 - 0.08
+          : anchor === 'end'
+            ? box.x1 + 0.08
+            : Math.min(box.x1 - 0.2, Math.max(box.x0 + 0.2, end[0])),
         anchor === 'middle' ? (uy > 0 ? box.y0 - 0.05 : box.y1 + 0.05) : (box.y0 + box.y1) / 2,
       ];
       const mid = [(start[0] + tip[0]) / 2 - uy * 0.25, (start[1] + tip[1]) / 2 + ux * 0.25];
@@ -780,7 +789,7 @@ export function lakeLabel(
   { kind = 'lake', fill = theme.river, halo = 'rgba(255,255,255,0.7)' } = {},
 ) {
   const size = 0.7,
-    width = textWidth(lake.name, size, 0, 0.5),
+    width = textWidth(lake.name, size, 0, 0.5) * 1.08, // italic runs a little wider than measured
     rx = lake.rx ?? 1,
     ry = lake.ry ?? 0.6;
   // [anchor, text x, baseline y, box left]

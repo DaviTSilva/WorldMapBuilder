@@ -189,7 +189,9 @@ export function mountainGlyphs(world) {
         lone: true, // kept even where a stream rises on its flank
         x: hill.x,
         y: hill.y + 0.4,
-        h: Math.min(4, 1.8 + (hill.height ?? 1) * 1.4),
+        // a low one (a hill a village sits under) is a worn knoll, a high one a great mountain
+        worn: (hill.height ?? 1) < 0.6,
+        h: Math.min(4, 0.8 + (hill.height ?? 1) * 2.2),
         snow: !!hill.snow,
         seed: random(),
       });

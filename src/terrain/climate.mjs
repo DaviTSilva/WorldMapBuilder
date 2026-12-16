@@ -435,7 +435,7 @@ export function namedBiomes(regions, grid, cls, temp) {
   for (const r of regions) {
     const wanted = r.name && impliedBiomes(r.name);
     if (!wanted || !Number.isFinite(r.x) || !Number.isFinite(r.y)) continue;
-    const size = Math.min(6, Math.max(3.5, String(r.name).length * 0.45));
+    const size = Math.min(8, Math.max(3.5, String(r.name).length * 0.45));
     const samples = [-0.7, 0, 0.7].map(f => index([r.x + f * size, r.y]));
     const agree = samples.filter(i => i >= 0 && wanted.includes(TYPES[cls[i]])).length;
     if (agree >= 2) continue;

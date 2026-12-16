@@ -144,3 +144,42 @@ test('names that say desolation, heath or fields imply their land', () => {
   assert.ok(impliedBiomes('Charneca Gelada').includes('tundra'));
   assert.ok(impliedBiomes('Campos do Sul').includes('farmland'));
 });
+
+test('autofix: landmarks heaped on a town move out; a road that stops short runs on to the river', async () => {
+  const { spreadLandmarks, snapRouteEnds } = await import('../src/analysis/autofix.mjs');
+  const w = {
+    meta: { aspect: '16:9' },
+    cities: [{ name: 'Lake Town', x: 50, y: 30 }],
+    landmarks: [
+      { name: 'Bridge', x: 50.3, y: 30 },
+      { name: 'Wreck', x: 50.3, y: 30.1 },
+    ],
+    rivers: [
+      {
+        name: 'Running',
+        path: [
+          [80, 10],
+          [80, 50],
+        ],
+      },
+    ],
+    routes: [
+      {
+        name: 'Forest Road',
+        kind: 'road',
+        path: [
+          [50, 30],
+          [60, 30],
+          [74, 30],
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(spreadLandmarks(w).sort(), ['Bridge', 'Wreck']);
+  for (const l of w.landmarks) assert.ok(Math.hypot(l.x - 50, l.y - 30) >= 1.4);
+  assert.ok(
+    Math.hypot(w.landmarks[0].x - w.landmarks[1].x, w.landmarks[0].y - w.landmarks[1].y) >= 1.1,
+  );
+  snapRouteEnds(w);
+  assert.deepEqual(w.routes[0].path.at(-1), [80, 30], 'it reaches the river ahead of it');
+});

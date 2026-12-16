@@ -13,6 +13,9 @@ const ROUTE_MOVE = 1; // closer than this the end point moves; farther, a last l
 const EDGE = 1; // a route end this close to the map edge leaves the map on purpose
 const EDGE_NEAR = 3; // a route end this close to the edge, with no place near, is meant to leave the map
 const ON_RIVER = 2.5; // a river-route point this close to a river is on it
+const TO_RIVER = 7; // a dangling land-route end runs on (forward) to a named river this close: a ford, a ferry
+const NEAR_CITY = 1.4; // a landmark closer than this to a city crowds out the city's name
+const NEAR_LANDMARK = 1.1; // two landmark symbols closer than this overlap
 
 /** @returns {{ world: import('../core/schema.mjs').World, notes: string[] }} */
 export function autofix(input) {
@@ -25,6 +28,11 @@ export function autofix(input) {
   for (const city of moveCitiesOntoLand(world)) notes.push(`moved city "${city}" onto land`);
 
   for (const hill of moveHillsOntoLand(world)) notes.push(`moved hill "${hill}" onto land`);
+
+  // landmarks move first, so the route ends joined to them below follow them
+  const spread = spreadLandmarks(world);
+  if (spread.length)
+    notes.push(`moved ${spread.length} landmark(s) off a crowded spot: ${spread.join(', ')}`);
 
   for (const r of snapRouteEnds(world)) notes.push(`joined the end of route "${r}" to its place`);
 
@@ -114,6 +122,34 @@ function moveCitiesOntoLand(world) {
 }
 
 /**
+ * The nearest point of a named river ahead of a route end that stops in open land (within TO_RIVER,
+ * no more than 60° off its course): roads run on to the river they cross or follow; otherwise null.
+ */
+function toRiver(from, p, world) {
+  const course = Math.atan2(p[1] - from[1], p[0] - from[0]);
+  let best = null;
+  for (const river of world.rivers ?? []) {
+    if (!river.name || !(river.path?.length > 1)) continue;
+    for (let k = 0; k < river.path.length - 1; k++) {
+      // the nearest point of this stretch of the river
+      const [a, b] = [river.path[k], river.path[k + 1]];
+      const len2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
+      const t = Math.max(
+        0,
+        Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len2),
+      );
+      const q = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+      const d = dist(p, q);
+      if (d > TO_RIVER || (best && d >= best.d)) continue;
+      const turn = Math.atan2(q[1] - p[1], q[0] - p[0]) - course;
+      if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > Math.PI / 3) continue;
+      best = { q, d };
+    }
+  }
+  return best && [+best.q[0].toFixed(2), +best.q[1].toFixed(2)];
+}
+
+/**
  * Where the line from `from` through the route end `p` meets the map edge, when that is at most
  * 1.5 EDGE_NEAR beyond `p` (a slanting course) and `p` is within EDGE_NEAR of the edge; otherwise null.
  */
@@ -159,7 +195,10 @@ export function snapRouteEnds(world) {
         if (!best || d < best.d) best = { q, d };
       }
       if (!best || best.d > ROUTE_SNAP || best.q === first) {
-        const out = toEdge(r.path[head ? 1 : end - 1], p, F);
+        const out =
+          toEdge(r.path[head ? 1 : end - 1], p, F) ??
+          (['road', 'trail', undefined].includes(r.kind) &&
+            toRiver(r.path[head ? 1 : end - 1], p, world));
         if (out && (!best || best.d > ROUTE_END_OK)) {
           if (head) r.path.unshift(out);
           else r.path.push(out);
@@ -227,4 +266,36 @@ export function followRivers(world) {
     }
   }
   return changed;
+}
+
+/**
+ * Landmarks heaped on a city (the bridge, the stilts and the wreck of a lake town) leave no room for
+ * the city's name, and symbols on one spot hide each other: each is pushed straight out from what it
+ * crowds, to just past the limit. Cities keep their place: they are the story's anchors.
+ */
+export function spreadLandmarks(world) {
+  const moved = new Set();
+  const cities = world.cities.filter(c => Number.isFinite(c.x) && Number.isFinite(c.y));
+  const marks = world.landmarks.filter(l => Number.isFinite(l.x) && Number.isFinite(l.y));
+  for (let round = 0; round < 4; round++) {
+    let changed = false;
+    marks.forEach((l, i) => {
+      const others = [
+        ...cities.map(c => [c, NEAR_CITY]),
+        ...marks.filter((_, j) => j < i).map(m => [m, NEAR_LANDMARK]),
+      ];
+      for (const [o, limit] of others) {
+        const d = dist([l.x, l.y], [o.x, o.y]);
+        if (d >= limit) continue;
+        // straight out from the crowded spot; from the same point, out to the east
+        const [ux, uy] = d > 1e-6 ? [(l.x - o.x) / d, (l.y - o.y) / d] : [1, 0];
+        l.x = Math.round((o.x + ux * (limit + 0.05)) * 100) / 100;
+        l.y = Math.round((o.y + uy * (limit + 0.05)) * 100) / 100;
+        moved.add(l.name || 'unnamed');
+        changed = true;
+      }
+    });
+    if (!changed) break;
+  }
+  return [...moved];
 }
