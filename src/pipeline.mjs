@@ -36,7 +36,7 @@ export async function buildMap(sources, o = {}, say = console.log) {
   const isNew = !Project.exists(name);
   const project = Project.create(name);
   project.update({ aspect: o.aspect || '16:9' });
-  if (isNew || o.restart) project.importStory(sources.map(s => resolve(s)));
+  if (isNew || o.restart) await project.importStory(sources.map(s => resolve(s)));
   applyLlmFlags(project.cfg.llm, o);
 
   say(`\n[1/5] Analysing story -> map geometry   (project: ${project.name})`);
@@ -84,7 +84,7 @@ export async function selftest(o = {}, say = console.log) {
   const example = resolve(ROOT, 'examples', 'vesper');
   const project = Project.create('selftest');
   project.update({ aspect: '16:9' });
-  project.importStory(resolve(example, 'story.md'));
+  await project.importStory(resolve(example, 'story.md'));
   copyFileSync(resolve(example, 'world.json'), project.file('world.json'));
 
   say('[1/4] validating example world');

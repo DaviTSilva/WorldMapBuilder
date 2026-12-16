@@ -20,6 +20,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Names on the map start with a capital ("vau" is written "Vau"); a name and the same name with a leading article ("O Ermo", "Ermo") are written once; land that runs off two sides of the frame (a continent cut by the map) is no longer named across the whole map as if it were an island.
 - The design and world prompts no longer ask for region names to fill blank land: wild land the story leaves unnamed stays unnamed. Invented region names crowded journey maps.
 - Maps cut out of a continent (land past every edge, no sea in the frame): a river whose mouth lies past the frame runs off the map there, a river with no sea within reach leaves at the cheapest edge, and unnamed streams drain off the frame too. Before, every such river was dropped with "no way to the sea".
+- PDF stories: `wmb new`, `add`, `build` and the Studio read `.pdf` files (and folders pick them up). The text layer is read with pdf.js; lines are rebuilt from glyph positions, running heads and page numbers dropped, wrapped lines joined into paragraphs, hyphenated words rejoined (keeping clitics such as `disse-lhe`) and chapter headings marked for the excerpt. Scanned and password-protected PDFs fail with advice. See [ADR 0007](docs/adr/0007-pdf-input-with-pdfjs.md).
+
+### Changed
+- New runtime dependency `pdfjs-dist` 5.4 (loaded only when a PDF is read); Node ≥ 20.16 is now required. `doctor` checks both.
 
 ## [0.3.0] — 2026-12-15
 
