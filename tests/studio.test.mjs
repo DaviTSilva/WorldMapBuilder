@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import './helpers.mjs';
+import { makePdf } from './helpers.mjs';
 import { createStudioServer } from '../src/studio/server.mjs';
 
 let server, base;
@@ -22,6 +22,23 @@ test('a story upload creates a project with normalised text', async () => {
   assert.equal(info.name, 'upload-test');
   const story = await (await fetch(`${base}/files/upload-test/story.md`)).text();
   assert.match(story, /Once upon a time/);
+});
+
+test('Studio turns an uploaded PDF into story text', async () => {
+  const pdf = makePdf([
+    [
+      [50, 520, 16, 'Chapter I'],
+      [50, 480, 11, 'The ferry left at dawn.'],
+    ],
+  ]);
+  const res = await fetch(`${base}/api/new`, {
+    method: 'POST',
+    headers: { 'x-name': 'pdf-upload', 'x-filename': 'novel.pdf' },
+    body: pdf,
+  });
+  assert.equal(res.status, 200);
+  const story = await (await fetch(`${base}/files/pdf-upload/story.md`)).text();
+  assert.match(story, /# Chapter I\n\nThe ferry left at dawn\./);
 });
 
 test('more documents can be appended to a project from Studio', async () => {

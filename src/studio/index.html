@@ -255,13 +255,13 @@
         <div id="status" class="row"></div>
         <div class="drop" id="drop">
           <b>Drop your story here</b><br /><span class="hint"
-            >one or many files · .md .txt .docx .html</span
+            >one or many files · .md .txt .docx .html .pdf</span
           ><input
             type="file"
             id="file"
             hidden
             multiple
-            accept=".md,.txt,.docx,.html,.htm,.markdown"
+            accept=".md,.txt,.docx,.pdf,.html,.htm,.markdown"
           />
         </div>
         <div class="row">
@@ -388,7 +388,7 @@
             .map(d => `<span class="pill">${esc(d.name)} · ${Math.round(d.chars / 1000)}k</span>`)
             .join(' ');
           v.innerHTML =
-            `<div class="row"><label class="btn">+ Add documents<input type="file" multiple hidden accept=".md,.txt,.docx,.html,.htm,.markdown" onchange="upload(this.files, cur)" /></label>` +
+            `<div class="row"><label class="btn">+ Add documents<input type="file" multiple hidden accept=".md,.txt,.docx,.pdf,.html,.htm,.markdown" onchange="upload(this.files, cur)" /></label>` +
             `<span class="hint">${docs || 'single document'}</span></div>` +
             `<pre>${esc((await txt('story.md')) || '')}</pre>`;
         }
