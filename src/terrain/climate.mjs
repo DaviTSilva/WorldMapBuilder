@@ -338,7 +338,12 @@ const TYPES = [
  *   named: the world's regions, each given the biome its name implies (see namedBiomes)
  * @returns {{ type: string, polygon: number[][] }[]}
  */
-export function generateBiomes(field, plan, F, { seed, rivers = [], climate, named = [] }) {
+export function generateBiomes(
+  field,
+  plan,
+  F,
+  { seed, rivers = [], climate, named = [], settled = [] },
+) {
   const { w, h, land, elev, cell, point } = field;
   const { temp, rain, lat, inland } = climate ?? climateField(field, plan, F, seed);
   const jitter = fbm(seed + 6000, { octaves: 4, scale: 6 }); // edges are transitions, not lines
@@ -379,6 +384,8 @@ export function generateBiomes(field, plan, F, { seed, rivers = [], climate, nam
       if (inside(point(i))) cls[i] = TYPES.indexOf(f.biome);
     }
   }
+  // towns clear their fields, even in a forest the plan forces (a clearing), unless set in the forest
+  clearForest(field, cls, settled, seed);
   for (const f of namedBiomes(named, { w, h, cell }, cls, temp)) {
     const inside = biomeArea(f, seed);
     for (let i = 0; i < w * h; i++) if (land[i] > 0 && inside(point(i))) cls[i] = f.type;
@@ -441,6 +448,37 @@ export function namedBiomes(regions, grid, cls, temp) {
     out.push({ type: TYPES.indexOf(type), at: [r.x, r.y], size });
   }
   return out;
+}
+
+/** Forest a settlement would have cleared: towns sit in fields, not under an unbroken canopy. */
+const FORESTS = ['temperate_forest', 'boreal_forest', 'tropical_forest'];
+const CLEARING = 2.2; // radius (units) of the fields round a town; a capital's are larger
+
+/**
+ * Settled land is farmed: around every city the forest the climate would grow becomes farmland,
+ * with a ragged edge, unless the story sets the town in a forest, a marsh, on a mountain or a lake.
+ * A region named after a forest still wins (it comes after).
+ */
+export function clearForest(field, cls, cities, seed) {
+  const { w, h, land, point, cell } = field;
+  const forests = new Set(FORESTS.map(t => TYPES.indexOf(t)));
+  const farm = TYPES.indexOf('farmland');
+  const edge = fbm(seed + 6400, { octaves: 3, scale: 2, persistence: 0.6 });
+  for (const c of cities) {
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
+    if (['forest', 'marsh', 'mountain', 'lake'].includes(c.setting)) continue; // the story keeps it there
+    const r = CLEARING * (c.capital ? 1.4 : 1);
+    const reach = Math.ceil((r * 1.4) / cell);
+    const cx = Math.floor(c.x / cell),
+      cy = Math.floor(c.y / cell);
+    for (let gy = Math.max(0, cy - reach); gy <= Math.min(h - 1, cy + reach); gy++)
+      for (let gx = Math.max(0, cx - reach); gx <= Math.min(w - 1, cx + reach); gx++) {
+        const i = gy * w + gx;
+        if (land[i] <= 0 || !forests.has(cls[i])) continue;
+        const p = point(i);
+        if (Math.hypot(p[0] - c.x, p[1] - c.y) + 0.4 * r * edge(p[0], p[1]) < r) cls[i] = farm;
+      }
+  }
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   LANDMARK_KINDS,
   ROUTE_KINDS,
   SEA_FEATURE_KINDS,
+  SETTINGS,
   isHex,
   frameOf,
   normalize,
@@ -136,6 +137,18 @@ export function validateWorld(world) {
         );
       else if (pn > 2) warn(`${pn.toFixed(1)}% of the land is unclaimed.`);
     }
+  }
+
+  // a nation is a territory someone rules: a people, a single hall or a monster's lair is a place.
+  // On a journey or regional map (meta.mapFocus, from the digest) a "nation" with one town or none
+  // is almost always one of those, promoted to fill the land; a political map keeps its city-states
+  const political = !['journey', 'regional'].includes(w.meta?.mapFocus);
+  for (const n of political ? [] : w.nations) {
+    const held = w.cities.filter(c => c.nation === n.id).length;
+    if (held < 2 && n.status !== 'disputed')
+      error(
+        `nation "${n.name ?? n.id}" holds ${held} settlement(s): a people, a lord's hall or a lair is a place (a city, a landmark) or a region label, not a state. Keep a nation only when the story gives it land it rules (a border, a frontier, towns); otherwise remove it and name its land with a region.`,
+      );
   }
 
   // cities
@@ -293,6 +306,9 @@ export function validateWorld(world) {
       );
   }
 
+  // where the story puts a place is a hard constraint, like who borders whom
+  for (const m of placeSettings(w)) error(m);
+
   // sea features: areas (reef, shoal) and lines (current, trench), all in the sea
   for (const [i, s] of w.seaFeatures.entries()) {
     const label = `seaFeatures[${i}] "${s.name ?? ''}"`;
@@ -438,4 +454,89 @@ export function emptyLand(w, T, F) {
         largest = { at: [Math.round(x), Math.round(y)], radius: nearest };
     }
   return { percent: land ? (100 * empty) / land : 0, largest };
+}
+
+const FOREST_TYPES = ['temperate_forest', 'boreal_forest', 'tropical_forest'];
+const WHERE = {
+  valley: 'in a valley',
+  lake: 'on a lake',
+  lakeshore: 'on a lake shore',
+  river: 'on a river',
+  coast: 'on the coast',
+  mountain: 'on a mountain',
+  forest: 'in a forest',
+  plain: 'on open land',
+  marsh: 'in a marsh',
+};
+
+/**
+ * The places whose `setting` (where the story says they stand) the map contradicts: a town "in a
+ * valley" on an open plain, a town "on the lake" on dry land, a lone mountain's halls far from any
+ * mountain. Each message says what to change.
+ * @returns {string[]}
+ */
+export function placeSettings(world) {
+  const w = normalize(world);
+  const T = makeLandTest(w);
+  const out = [];
+  const valleys = (w.terrain?.features ?? []).filter(
+    f => f.type === 'valley' && f.path?.length >= 2,
+  );
+  const peaks = w.hills.filter(h => h.peak);
+  const lakeDist = p =>
+    Math.min(
+      Infinity,
+      ...w.lakes.map(l => {
+        const k = Math.hypot((p[0] - l.x) / (l.rx || 1), (p[1] - l.y) / (l.ry || 1));
+        return Math.max(0, k - 1) * Math.min(l.rx || 1, l.ry || 1);
+      }),
+    );
+  const riverDist = p =>
+    Math.min(
+      Infinity,
+      ...w.rivers.filter(r => r.name && r.path?.length > 1).map(r => distToPolyline(p, r.path)),
+    );
+  const mountainDist = p =>
+    Math.min(
+      Infinity,
+      ...w.mountains
+        .filter(m => m.path?.length > 1)
+        .map(m => distToPolyline(p, m.path) - (m.width ?? 2) / 2),
+      ...peaks.map(h => Math.hypot(p[0] - h.x, p[1] - h.y) - (h.rx ?? 2.5)),
+    );
+  const biomeAt = p =>
+    [...w.biomes].reverse().find(b => b.polygon?.length > 2 && pointInPoly(p, b.polygon))?.type;
+  const checks = {
+    valley: p =>
+      valleys.some(f => distToPolyline(p, f.path) <= (f.width ?? 4) / 2 + 0.5) ||
+      'add a terrain "valley" feature whose path runs through it',
+    lake: p => lakeDist(p) <= 0.3 || 'put it inside the lake (on the water)',
+    lakeshore: p => lakeDist(p) <= 1.5 || 'put it on the lake shore, within 1.5 units of the water',
+    river: p => riverDist(p) <= 1.5 || 'put it on the river bank, or route the river past it (via)',
+    coast: p => T.coastDist(p) <= 1.5 || 'put it on the coast',
+    mountain: p =>
+      mountainDist(p) <= 1.5 ||
+      'put it on the mountain (a range or a peak feature) or move the mountain to it',
+    forest: p =>
+      !w.biomes.length ||
+      FOREST_TYPES.includes(biomeAt(p)) ||
+      'put it inside a forest (a forest region, or a biome feature of forest around it)',
+    marsh: p =>
+      !w.biomes.length ||
+      biomeAt(p) === 'wetland' ||
+      'put it in a wetland (a biome feature of wetland)',
+    plain: p => mountainDist(p) > 1.5 || 'move it off the mountains, onto open land',
+  };
+  for (const place of [...w.cities, ...w.landmarks]) {
+    const s = place.setting;
+    if (!s || !Number.isFinite(place.x) || !Number.isFinite(place.y)) continue;
+    if (!SETTINGS.includes(s)) {
+      out.push(`"${place.name}": unknown setting "${s}". Use: ${SETTINGS.join(', ')}.`);
+      continue;
+    }
+    const ok = checks[s]([place.x, place.y]);
+    if (ok !== true)
+      out.push(`the story puts "${place.name}" ${WHERE[s]}, the map does not: ${ok}.`);
+  }
+  return out;
 }

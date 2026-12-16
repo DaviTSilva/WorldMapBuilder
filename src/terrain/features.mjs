@@ -144,12 +144,14 @@ export function featureLakes(plan, seed) {
       const size = f.size ?? 1.5;
       const stretch = 0.6 + r() * 0.3;
       const wide = r() < 0.5;
+      // the plan's own shape when it gives one (a long lake runs the way the story says)
+      const given = Number.isFinite(f.rx) && Number.isFinite(f.ry);
       return {
         name: f.name ?? '',
         x: f.at[0],
         y: f.at[1],
-        rx: round(wide ? size : size * stretch),
-        ry: round(wide ? size * stretch : size),
+        rx: round(given ? f.rx : wide ? size : size * stretch),
+        ry: round(given ? f.ry : wide ? size * stretch : size),
         salt: !!f.salt,
       };
     });

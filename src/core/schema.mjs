@@ -120,15 +120,28 @@ export const SCHEMA_TEXT = `
   "rivers": [ { "name": "string", "path": [[x,y],...], "major": false } ],
   "lakes": [ { "name": "string", "x": 0, "y": 0, "rx": 1, "ry": 0.6, "salt": false } ],
   "nations": [ { "id": "string", "name": "string", "color": "#RRGGBB", "status": "sovereign|protectorate|colony|disputed", "polygon": [[x,y],...] } ],
-  "cities": [ { "id": "string", "name": "string", "x": 0, "y": 0, "capital": false, "nation": "nation id", "side": "right|left|above|below", "sub": "string?", "reason": "why this city is HERE (water, port, pass, resource...)" } ],
+  "cities": [ { "id": "string", "name": "string", "x": 0, "y": 0, "capital": false, "nation": "nation id", "side": "right|left|above|below", "sub": "string?", "setting": "valley|lake|lakeshore|river|coast|mountain|forest|plain|marsh?", "reason": "why this city is HERE (water, port, pass, resource...)" } ],
   "passes": [ { "name": "string?", "x": 0, "y": 0 } ],
   "seas": [ { "name": "string", "x": 0, "y": 0, "size": "large|medium|small", "rotation": 0 } ],
   "regions": [ { "name": "string", "x": 0, "y": 0, "rotation": 0 } ],
-  "landmarks": [ { "name": "string", "x": 0, "y": 0, "kind": "fort|ruin|temple|mine|battle|monument|oasis|tower|cave|port|other", "side": "right|left|above|below", "note": "why it matters in the story" } ],
-  "routes": [ { "name": "string?", "kind": "road|trail|rail|sea", "path": [[x,y],...] } ],
+  "landmarks": [ { "name": "string", "x": 0, "y": 0, "kind": "fort|ruin|temple|mine|battle|monument|oasis|tower|cave|port|other", "side": "right|left|above|below", "setting": "valley|lake|lakeshore|river|coast|mountain|forest|plain|marsh?", "note": "why it matters in the story" } ],
+  "routes": [ { "name": "string?", "kind": "road|trail|rail|sea|river", "path": [[x,y],...] } ],
   "seaFeatures": [ { "type": "reef|shoal", "name": "string?", "polygons": [[[x,y],...]] }, { "type": "current|trench", "name": "string?", "path": [[x,y],...], "width": 1 } ],
   "rationale": "short markdown: the physical + political logic behind the map (plates, climate, rivers, borders)"
 }`.trim();
+
+/** Where the story says a place stands; validate checks the map agrees (see placeSettings). */
+export const SETTINGS = [
+  'valley',
+  'lake',
+  'lakeshore',
+  'river',
+  'coast',
+  'mountain',
+  'forest',
+  'plain',
+  'marsh',
+];
 
 export const isHex = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 
