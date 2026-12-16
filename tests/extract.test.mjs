@@ -107,7 +107,7 @@ test('analyze reads a long story through its excerpt and lists the names found (
     project.update({ aspect: '16:9' });
     const file = resolve(process.env.WMB_PROJECTS, 'long-novel.md');
     writeFileSync(file, novel(80, 40));
-    project.importStory(file);
+    await project.importStory(file);
     project.cfg.llm = { provider: 'openai', baseUrl: mock.url, model: 'mock' };
     process.env.OPENAI_API_KEY = 'test';
     await analyze(project, { say: () => {} });

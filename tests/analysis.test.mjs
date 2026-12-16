@@ -89,7 +89,7 @@ test('analysis runs digest -> design -> world and repairs a broken answer (mock 
   try {
     const project = Project.create('t-analyze');
     project.update({ aspect: '16:9' });
-    project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
+    await project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
     project.cfg.llm = { provider: 'openai', baseUrl: mock.url, model: 'mock' };
     process.env.OPENAI_API_KEY = 'test';
     const { report } = await analyze(project, { say: () => {} });
@@ -108,7 +108,7 @@ test('analysis runs digest -> design -> world and repairs a broken answer (mock 
     // adding a document makes the story newer than the digest: every stage is redone, like make
     const extra = resolve(process.env.WMB_PROJECTS, 'appendix.md');
     writeFileSync(extra, '# Appendix\n\nA lighthouse stands on Ilha Sal.');
-    project.importStory(extra, { append: true });
+    await project.importStory(extra, { append: true });
     await analyze(project, { say: () => {} });
     assert.deepEqual(mock.calls.slice(before, before + 3), ['digest', 'design', 'world']);
   } finally {

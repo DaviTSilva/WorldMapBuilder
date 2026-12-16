@@ -4,7 +4,7 @@ WorldMapBuilder is a pipeline of five file-based stages. Each stage reads files 
 
 ```mermaid
 flowchart LR
-    S[story.md / .docx / .html] --> A
+    S[story .md / .docx / .html / .pdf] --> A
     subgraph A[1 · Analyse — language model]
         D[digest<br/>01-digest.json] --> G[geography design<br/>02-geography.md] --> W[geometry<br/>world.json]
         W --> V{validate}
@@ -62,7 +62,8 @@ src/
     contour.mjs         grid components, majority filter, marching squares, ring smoothing
     project.mjs         project folder + state
     config.mjs          defaults < wmb.config.json < environment
-    story.mjs           .md/.txt/.html/.docx -> text (dependency-free zip reader)
+    story.mjs           .md/.txt/.html/.docx -> text (dependency-free zip reader); .pdf via pdf.mjs
+    pdf.mjs             PDF text layer (pdf.js) -> paragraphs, chapter headings, no running heads
     biome-names.mjs     the biome a place name implies ("Grey Woods" -> forest), for terrain and QA
   analysis/             story -> world.json
     analyze.mjs         stage orchestration, resumable, validate/repair loop

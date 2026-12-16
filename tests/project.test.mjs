@@ -17,22 +17,22 @@ test('slug makes safe project names', () => {
   assert.equal(slug('O Império de Vésper!'), 'o-imperio-de-vesper');
 });
 
-test('importStory replaces the story and reports its length', () => {
+test('importStory replaces the story and reports its length', async () => {
   const p = Project.create(`import-${Date.now()}`);
   const src = resolve(tmpdir(), `wmb-story-${Date.now()}.txt`);
   writeFileSync(src, 'A small kingdom by the sea.');
-  assert.equal(p.importStory(src), 27);
+  assert.equal(await p.importStory(src), 27);
   assert.match(p.storyFile(), /story\.md$/);
 });
 
-test('a story can span several files and folders, and grow later', () => {
+test('a story can span several files and folders, and grow later', async () => {
   const dir = resolve(tmpdir(), `wmb-sources-${Date.now()}`);
   mkdirSync(resolve(dir, 'chapters'), { recursive: true });
   writeFileSync(resolve(dir, 'bible.md'), 'The world bible.');
   writeFileSync(resolve(dir, 'chapters', '01.txt'), 'Chapter one.');
-  writeFileSync(resolve(dir, 'chapters', 'notes.pdf'), 'ignored: not a story format');
+  writeFileSync(resolve(dir, 'chapters', 'notes.rtf'), 'ignored: not a story format');
   const p = Project.create(`multi-${Date.now()}`);
-  p.importStory([resolve(dir, 'bible.md'), resolve(dir, 'chapters')]);
+  await p.importStory([resolve(dir, 'bible.md'), resolve(dir, 'chapters')]);
   assert.deepEqual(
     p.sources().map(s => s.name),
     ['bible', '01'],
@@ -44,8 +44,8 @@ test('a story can span several files and folders, and grow later', () => {
   );
 
   writeFileSync(resolve(dir, 'map-notes.md'), 'Rivers run east.');
-  p.importStory(resolve(dir, 'map-notes.md'), { append: true });
+  await p.importStory(resolve(dir, 'map-notes.md'), { append: true });
   assert.equal(p.sources().length, 3);
-  p.importStory(resolve(dir, 'bible.md'));
+  await p.importStory(resolve(dir, 'bible.md'));
   assert.equal(p.sources().length, 1, 'a new import without append replaces the sources');
 });

@@ -4,7 +4,7 @@
 
 | Piece | What it is | Why WorldMapBuilder needs it | Size |
 |---|---|---|---|
-| **Node.js 20+** | JavaScript runtime | Runs WorldMapBuilder itself (analysis, geometry, SVG). Zero npm dependencies except `@resvg/resvg-js` (SVG→PNG, prebuilt binary). | ~30 MB |
+| **Node.js 20.16+** | JavaScript runtime | Runs WorldMapBuilder itself (analysis, geometry, SVG). Two npm dependencies: `@resvg/resvg-js` (SVG→PNG, prebuilt binary) and `pdfjs-dist` (reads PDF stories). | ~30 MB |
 | **Git** | version control | `comfy-cli` clones ComfyUI with it | small |
 | **uv** | single-binary Python manager | Creates an isolated Python 3.12 so nothing touches your system Python. Downloaded automatically. | ~20 MB |
 | **comfy-cli** | official ComfyUI command-line installer | Installs ComfyUI and picks the PyTorch build that matches your GPU/driver (CUDA 13.0 on current NVIDIA drivers) | small |

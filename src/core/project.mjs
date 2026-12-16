@@ -111,9 +111,9 @@ export class Project {
    * stage reads one normalised text.
    * @param {string|string[]} sources
    * @param {{ append?: boolean }} [options]  append: keep the sources imported before
-   * @returns {number} characters in the resulting story
+   * @returns {Promise<number>} characters in the resulting story
    */
-  importStory(sources, { append = false } = {}) {
+  async importStory(sources, { append = false } = {}) {
     const files = expandSources([sources].flat());
     const dir = this.file('sources');
     if (!append) rmSync(dir, { recursive: true, force: true });
@@ -125,7 +125,7 @@ export class Project {
     for (const file of files) {
       const name = basename(file, extname(file));
       const prefix = String(++index).padStart(2, '0');
-      writeFileSync(resolve(dir, `${prefix}-${name}.md`), readStory(file));
+      writeFileSync(resolve(dir, `${prefix}-${name}.md`), await readStory(file));
     }
     return this.rebuildStory();
   }
