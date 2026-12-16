@@ -2,8 +2,9 @@
 // paper can still give the wrong land: two masses drawn so close (or a delta grown so far) that they
 // fuse into one, so an island of the story is no longer an island; or a mass whose spine end plus half
 // its width runs past the frame, so a continent meant to be shown whole is cut by the map edge.
-import { frameOf, normalize } from '../core/schema.mjs';
-import { pointInPoly } from '../core/geometry.mjs';
+import { frameOf, normalize, seedOf } from '../core/schema.mjs';
+import { pointInPoly, distToPolyline } from '../core/geometry.mjs';
+import { massSpine } from './height.mjs';
 
 const EDGE = 0.3; // a coast vertex this close to the frame is on it
 const SIDES = { w: 'west', e: 'east', n: 'north', s: 'south' };
@@ -31,7 +32,12 @@ export function landIntegrity(world) {
   if (!plan || plan.coast === 'keep' || !w.land.length) return [];
   const { W, H } = frameOf(w);
   const errors = [];
-  const masses = (plan.masses ?? []).filter(m => Array.isArray(m.spine) && m.spine.length);
+  const seed = seedOf(w);
+  // each mass with the spine the generator drew it on (a one-point mass becomes a short spine)
+  const masses = (plan.masses ?? [])
+    .map((m, k) => ({ m, k }))
+    .filter(({ m }) => Array.isArray(m.spine) && m.spine.length)
+    .map(({ m, k }) => ({ ...m, drawn: massSpine(m, seed + k * 31) }));
   const byId = new Map(w.land.map(l => [l.id, l]));
   const isthmuses = (plan.features ?? []).filter(
     f => f.type === 'isthmus' && Array.isArray(f.from) && Array.isArray(f.to),
@@ -40,7 +46,11 @@ export function landIntegrity(world) {
   // 1. every named mass is its own land, unless an isthmus joins it on purpose
   for (const m of masses) {
     if (byId.has(m.id)) continue;
-    const host = w.land.find(l => m.spine.some(p => pointInPoly(p, l.polygon)));
+    // the land that swallowed it: it holds the spine, or its coast runs within half the mass's width
+    const reach = Math.max(1, [m.width].flat()[0] / 2);
+    const host =
+      w.land.find(l => m.drawn.some(p => pointInPoly(p, l.polygon))) ??
+      w.land.find(l => m.drawn.some(p => distToPolyline(p, [...l.polygon, l.polygon[0]]) < reach));
     // lobes of one land (unnamed masses, or masses sharing its name) are meant to fuse
     if (!host || !host.name || !m.name || m.name === host.name) continue;
     const bridged = isthmuses.some(

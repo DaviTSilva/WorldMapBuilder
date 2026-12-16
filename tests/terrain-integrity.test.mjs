@@ -40,6 +40,12 @@ test('an island of the story that fuses with the mainland is an error', () => {
   const ok = generateTerrain(world([reach, apart])).world;
   assert.ok(ok.land.some(l => l.name === 'Tessaly'));
   assert.deepEqual(landIntegrity(ok), []);
+  // a small one-point island on the mainland's coast is swallowed too
+  const rock = { id: 'rock', name: "Corrin's Rock", spine: [[50, 32]], width: 3 };
+  assert.match(
+    landIntegrity(generateTerrain(world([reach, rock])).world).join('\n'),
+    /"Corrin's Rock".*joined to "The Reach"/,
+  );
   // lobes of one land are meant to fuse: an unnamed mass, or one with the same name
   const lobe = { ...near, name: 'The Reach' };
   assert.deepEqual(landIntegrity(generateTerrain(world([reach, lobe])).world), []);
