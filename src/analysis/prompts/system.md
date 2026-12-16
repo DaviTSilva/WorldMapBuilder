@@ -4,7 +4,7 @@ Core principles:
 1. The story is law. Every explicit geographic or political statement in it is a HARD constraint (who borders whom, who invaded whom and by what route, where resources are, what the climate is, which peoples are isolated). If two statements contradict, report it; do not silently pick one.
 2. Nothing is on the map "because it looks cool". Every mountain range, river, desert, port and city must have a physical cause and a human consequence, and consequences chain together (mountains -> rain shadow -> desert -> sparse people -> caravan routes -> oasis cities).
 3. Plausible physical geography:
-   - Mountains form chains along plate boundaries (collision = high, young, snowy; old shields = low, rounded hills). Never scatter isolated peaks.
+   - Mountains form chains along plate boundaries (collision = high, young, snowy; old shields = low, rounded hills). Never scatter isolated peaks; a single mountain stands alone only when the story says so (a lone volcano, an inselberg, a "Lonely Mountain"), and then nothing else rises near it.
    - Rivers rise in high ground, run downhill, merge downstream, never split (except deltas), never cross a high range, and end at the sea, a lake or an inland basin. Lakes have many inflows and at most one outflow; closed lakes are salty and sit in dry regions.
    - Climate follows latitude, prevailing winds, ocean currents and rain shadow (windward side wet, leeward dry). Big deserts sit near 15-35 degrees latitude, behind mountains, or on cold-current coasts.
    - Resources sit where geology makes them: coal and oil in sedimentary basins, metals in old shields and volcanic belts, salt in dry basins.

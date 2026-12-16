@@ -1,6 +1,6 @@
 // Terrain plan -> world.json geometry. Deterministic for a given plan and seed.
 //
-// Owns land[], mountains[] (T2), lakes[] (T3; volcanoes[] too when an archipelago is volcanic) and
+// Owns land[], mountains[] (T2; valley walls too), lone peaks in hills[], lakes[] (T3; volcanoes[] too when an archipelago is volcanic) and
 // rivers[] when the plan lists rivers (T4), biomes[] when it has a climate (T5) and seaFeatures[]
 // (reefs, shoals, currents, trenches; T6)
 // (docs/design/terrain-first.md). Nations, cities, routes and labels are left untouched: territories
@@ -64,6 +64,26 @@ export function generateTerrain(world, { res = 4 } = {}) {
     w.islands = [];
   }
   w.mountains = rangesToMountains(field.ranges, seed); // the curved spines the relief was built on
+  // a valley's walls are drawn as worn high ground on both sides of its floor
+  w.mountains.push(...valleyWalls(plan));
+  // a lone peak is one great mountain glyph with its name: a named hill marked as a peak
+  const peaks = (plan.features ?? []).filter(f => f.type === 'peak' && f.at);
+  if (peaks.length) {
+    const names = new Set(peaks.map(p => p.name).filter(Boolean));
+    w.hills = [
+      ...w.hills.filter(h => !h.peak && !(h.name && names.has(h.name))),
+      ...peaks.map(p => ({
+        name: p.name ?? '',
+        x: p.at[0],
+        y: p.at[1],
+        rx: p.size ?? 2.5,
+        ry: p.size ?? 2.5,
+        peak: true,
+        height: p.height ?? 1,
+        ...(p.snow ? { snow: true } : {}),
+      })),
+    ];
+  }
   if (!keep || (plan.features ?? []).some(f => f.type === 'lake'))
     w.lakes = featureLakes(plan, seed);
   if (plan.rivers?.length) {
@@ -90,6 +110,7 @@ export function generateTerrain(world, { res = 4 } = {}) {
       rivers: w.rivers,
       climate,
       named: w.regions,
+      settled: w.cities,
     });
   const sea = generateSea(field, plan, w.land, seed);
   w.seaFeatures = sea.seaFeatures;
@@ -112,6 +133,30 @@ function nameLand(polygons, masses, seed) {
     used.add(mass.id);
     return { id: mass.id, name: mass.name ?? mass.id, roughness: 0.06, polygon };
   });
+}
+
+/** The two walls of every valley feature, as worn ranges a little outside its floor. */
+function valleyWalls(plan) {
+  const out = [];
+  for (const f of plan.features ?? []) {
+    if (f.type !== 'valley' || !Array.isArray(f.path) || f.path.length < 2) continue;
+    const half = (f.width ?? 4) / 2;
+    const pts = resample(f.path, 1);
+    for (const side of [1, -1]) {
+      const path = pts.map((p, i) => {
+        const a = pts[Math.max(0, i - 1)],
+          b = pts[Math.min(pts.length - 1, i + 1)];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const off = side * half * 1.1;
+        return [
+          round(p[0] - ((b[1] - a[1]) / len) * off),
+          round(p[1] + ((b[0] - a[0]) / len) * off),
+        ];
+      });
+      out.push({ name: '', path, width: Math.max(1, half * 0.6), snow: false, kind: 'old' });
+    }
+  }
+  return out;
 }
 
 /** Range spines become crest lines that wander a little, as real crests do. */

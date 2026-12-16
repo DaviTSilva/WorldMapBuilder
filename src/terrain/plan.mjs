@@ -6,6 +6,7 @@
 // Every feature has a type from FEATURE_TYPES. A type the schema does not know is an error, never
 // silently dropped: that is how "the story names a reef and the map has none" is caught.
 import { frameOf, normalize, BIOMES } from '../core/schema.mjs';
+import { distToPolyline } from '../core/geometry.mjs';
 
 /** Feature types, the fields each one needs, and what it is for. */
 export const FEATURE_TYPES = {
@@ -16,7 +17,18 @@ export const FEATURE_TYPES = {
     doc: 'land tongue; length, width, direction (deg, 0 = east, 90 = south)',
   },
   archipelago: { needs: ['path'], doc: 'chain of islands along a path; count, size, ageGradient' },
-  lake: { needs: ['at'], doc: 'lake carved into the land; size, name, salt' },
+  lake: {
+    needs: ['at'],
+    doc: 'lake carved into the land; size (radius), or rx and ry (half-lengths east-west and north-south: a long lake running north-south has ry 2-4 times rx), name, salt',
+  },
+  peak: {
+    needs: ['at'],
+    doc: 'one mountain standing alone over open land (a volcano, an inselberg, a mountain the story calls lone or solitary): name, size (radius, 1.5-4), height (0.5-1.2), snow',
+  },
+  valley: {
+    needs: ['path'],
+    doc: 'a valley floor sunk between walls of high ground (a hidden valley, a dale, a gorge the story names or puts a place in): name, width (3-6), height of the walls (0.3-0.8)',
+  },
   delta: { needs: ['river'], doc: 'river mouth split into channels; channels, width' },
   reef_belt: {
     needs: [],
@@ -172,6 +184,33 @@ export function validateTerrain(world) {
     if (f.around && !massIds.has(f.around) && !(keep && landIds.has(f.around)))
       errors.push(`${label}: "around" names no mass ("${f.around}").`);
   });
+
+  // what the story's names say about shape: a "Lonely Mountain" stands alone, a "Long Lake" is long
+  const LONE = /\b(lonely|lone|solitary|solit[aá]ri[ao]|solitaire|einsam|aislad[ao])\b/i;
+  const LONG = /\b(long|longo|longa|comprid[ao]|larg[oa]|narrow|estreit[ao]|lungo|lago largo)\b/i;
+  for (const r of t.ranges ?? [])
+    if (r.name && LONE.test(r.name))
+      errors.push(
+        `range "${r.name}": the name says it stands alone. Draw it as one "peak" feature, with no range within a few units of it.`,
+      );
+  const ranges = (t.ranges ?? []).filter(r => isPath(r.spine));
+  for (const f of t.features ?? []) {
+    if (f.type === 'peak' && isPt(f.at)) {
+      const clear = (f.size ?? 2.5) * 2 + 2;
+      const near = ranges.find(r => distToPolyline(f.at, r.spine) < clear);
+      if (near && LONE.test(f.name ?? ''))
+        errors.push(
+          `peak "${f.name}" is meant to stand alone, but range "${near.name ?? ''}" comes within ${clear.toFixed(1)} units of it: move the range away or make it lower and farther.`,
+        );
+    }
+    if (f.type === 'lake' && f.name && LONG.test(f.name)) {
+      const [a, b] = [f.rx ?? f.size ?? 1.5, f.ry ?? f.size ?? 1.5];
+      if (Math.max(a, b) < 1.8 * Math.min(a, b))
+        errors.push(
+          `lake "${f.name}": the name says it is long. Give rx and ry (half-lengths east-west and north-south), the long one at least twice the short one, along the way the story says it runs.`,
+        );
+    }
+  }
 
   const c = t.climate;
   if (c && !(Number.isFinite(c.latTop) && Number.isFinite(c.latBottom)))

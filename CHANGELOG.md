@@ -5,6 +5,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Map focus: the digest says whether the story needs a political, a journey or a regional map (`meta.mapFocus`). On a journey or regional map, a "nation" with one town or none is a validation error (a people, a hall or a lair is a place or a region label), and the design and world prompts draw realms without a stated frontier as region labels, with no borders.
+- Place settings: the digest records where the story puts each place (`setting`: valley, lake, lakeshore, river, coast, mountain, forest, plain, marsh) and its shape. Cities and landmarks carry it; `check` reports, as an error the repair loop acts on, a town "in a valley" on open land, a town "on the lake" on dry ground, and so on.
+- Terrain features `peak` (one mountain standing alone: a lone volcano, a "Lonely Mountain"; drawn as one great peak with its name) and `valley` (a floor sunk between two walls of high ground). Lake features take `rx` and `ry`, so a long lake runs the way the story says (it was a random ellipse). Names are checked too: a range named lone or solitary, a lone peak with a range close by, and a lake named long that is not are plan errors.
+- Settled land is farmed: forest round every town becomes fields, unless the story sets the town in the forest (or a marsh, a mountain, a lake).
+- Region names that say desolation, heath or fields imply badlands, heath or farmland (generator and QA).
+- Autofix moves landmarks heaped on a town (or on each other) just far enough out for the town's name, before route ends are joined to them, and runs a road that stops in open land on to the named river ahead of it (a ford, a ferry); the QA accepts a route that ends on a river.
+- Labels: a town built on a lake may be named over its own water; a lone peak is named before the landmarks on its slopes and they go round its glyph; a name set above or below a place at the map's edge slides to stay on the map.
 - Route kind `river`: a voyage by boat, raft or barrel on a river or across a lake. Autofix lays each leg whose two ends are on one river along that river's drawn course; `check` warns when under 60 % of a river route is on a river or a lake. Drawn as fine dark dashes over the river, labelled in blue, with its own legend row (six languages).
 
 ### Fixed

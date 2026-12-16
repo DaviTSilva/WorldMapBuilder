@@ -286,12 +286,19 @@ function byParent(rivers) {
   return out;
 }
 
+/** Whether p lies inside a lake feature's ellipse scaled by k (size, or rx/ry when the plan gives them). */
+export function inLakeFeature(f, p, k = 1) {
+  const rx = (Number.isFinite(f.rx) ? f.rx : (f.size ?? 1.5)) * k,
+    ry = (Number.isFinite(f.ry) ? f.ry : (f.size ?? 1.5)) * k;
+  return ((p[0] - f.at[0]) / rx) ** 2 + ((p[1] - f.at[1]) / ry) ** 2 <= 1;
+}
+
 /** The lake feature a plan river ends in: named by `into`, or holding its `mouth`. */
 export function lakeOf(plan, r) {
   const lakes = (plan.features ?? []).filter(f => f.type === 'lake' && f.at);
   if (r.into) return lakes.find(f => f.name && f.name === r.into) ?? null;
   if (!r.mouth) return null;
-  return lakes.find(f => dist(f.at, r.mouth) <= (f.size ?? 1.5) * 1.2) ?? null;
+  return lakes.find(f => inLakeFeature(f, r.mouth, 1.2)) ?? null;
 }
 
 /**
@@ -318,7 +325,7 @@ export function routeRivers(field, plan, { lobes = true } = {}) {
     } else if (lake) {
       // a river that ends in a lake (`into` names it, or `mouth` is inside it) ends there and
       // nowhere else: an endorheic river never reaches the sea
-      isTarget = i => dist(field.point(i), lake.at) <= (lake.size ?? 1.5) * 0.6;
+      isTarget = i => inLakeFeature(lake, field.point(i), 0.6);
       r = { ...r, lake: lake.at };
     } else if (r.mouth && offMap(field, r.mouth)) {
       // a mouth past the frame over land (a map cut out of a continent): the river runs off the map
