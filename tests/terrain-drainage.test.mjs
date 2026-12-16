@@ -18,6 +18,7 @@ const world = (climate, extra = {}) => ({
         ],
         width: 34,
         rough: 0.3,
+        beyondFrame: true,
       },
     ],
     rivers: [{ name: 'Long', source: [14, 28], via: [[50, 34]], mouth: [97, 29], major: true }],
