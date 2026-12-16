@@ -24,6 +24,7 @@ The left column has everything you need to start a map:
 | **Map name** | Optional. Overrides the project name. |
 | **Format** | Aspect ratio of the map: 16:9, 3:2, 4:3, 1:1 and others. It fixes the coordinate frame the model draws in. |
 | **Style** | Painting style. Each style is a prompt and sampler settings, defined in `styles/styles.json`. |
+| **Places** | **Only what the story names** (the default): the model shapes the land where the story is silent, but every name on the map comes from the story. **Co-creation**: the model may also add towns, landmarks and routes the geography justifies; each is drawn with an asterisk, and the legend says "Proposed, not in the story". On the command line: `--cocreate` (and `--story-only` to go back). |
 | **Projects** | Every map in `projects/`, with its stage. |
 | **ComfyUI / LLM badges** | Green means ready. `LLM: manual` means that no model was found and the prompts will be written for you to paste. |
 

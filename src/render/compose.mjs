@@ -450,11 +450,13 @@ function edgesTouched(polygon, W, H) {
 
 /**
  * The world with every name starting with a capital, as names on a map do ("vau" is written
- * "Vau"); the world itself is not changed.
+ * "Vau"), and the names of places the model proposed (co-creation: `proposal: true`, not in the
+ * story) marked with an asterisk, which the legend explains; the world itself is not changed.
  */
 function capitalized(w) {
   const cap = name =>
     typeof name === 'string' && name ? name[0].toLocaleUpperCase() + name.slice(1) : name;
+  const mark = x => (x.proposal === true && x.name ? { ...x, name: `${cap(x.name)}*` } : null);
   const out = { ...w };
   for (const key of [
     'cities',
@@ -470,7 +472,7 @@ function capitalized(w) {
     'seaFeatures',
     'land',
   ])
-    out[key] = (w[key] ?? []).map(x => (x?.name ? { ...x, name: cap(x.name) } : x));
+    out[key] = (w[key] ?? []).map(x => (x?.name ? (mark(x) ?? { ...x, name: cap(x.name) }) : x));
   return out;
 }
 

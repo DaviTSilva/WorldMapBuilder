@@ -36,6 +36,7 @@ export async function buildMap(sources, o = {}, say = console.log) {
   const isNew = !Project.exists(name);
   const project = Project.create(name);
   project.update({ aspect: o.aspect || '16:9' });
+  if (isNew) project.update({ creativity: o.cocreate ? 'cocreate' : 'story' });
   if (isNew || o.restart) await project.importStory(sources.map(s => resolve(s)));
   applyLlmFlags(project.cfg.llm, o);
 
@@ -45,6 +46,7 @@ export async function buildMap(sources, o = {}, say = console.log) {
       redo: o.redo,
       aspect: o.aspect,
       terrain: !o['no-terrain'],
+      creativity: o.cocreate ? 'cocreate' : o['story-only'] ? 'story' : undefined,
       say,
     });
     printReport(report, say);

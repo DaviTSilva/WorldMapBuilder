@@ -4,6 +4,12 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **The story is the source of truth for names.** By default a map names only what the story names: the design and world prompts no longer ask for 4-7 towns per nation or for filled interiors, and `analyze` (and `check`) report every city, landmark, region, route, river, range, lake or sea the story does not name as an error the repair round removes. The land itself is still shaped where the story is silent. The "large empty area" warning is only given to co-created maps.
+
+### Added
+- **Co-creation** (`--cocreate` on `new`, `build` and `analyze`; "Places" in the Studio): the model may add towns, landmarks and routes the geography justifies. They are marked `proposal: true`, drawn with an asterisk, and the legend explains it (six languages). Switching mode redoes the design.
+
 ## [0.3.1] — 2026-12-16
 
 Corrections and improvements found by testing published novels: maps that follow what the story says (map focus, place settings, lone peaks, valleys, long lakes), region names sized to their area, PDF input, and rivers on maps cut out of a continent.
