@@ -221,7 +221,7 @@ export function regionType(shape, name, { maxSize = 1.9 } = {}) {
     : Math.min(1.2, Math.max(0.95, 0.5 + 0.05 * span));
   const target = Math.max(shape.major || 0, 2 * Math.sqrt(shape.area / Math.PI)) * 0.66;
   const spread = target / (n * size) - CAPS_WIDTH;
-  const ls = Math.min(large ? 0.9 : 0.45, Math.max(0.1, spread));
+  const ls = Math.min(large ? 0.6 : 0.4, Math.max(0.1, spread));
   return { tier: large ? 'large' : 'medium', size, ls, caps: true, arc: large };
 }
 

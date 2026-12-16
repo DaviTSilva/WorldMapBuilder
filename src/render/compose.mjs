@@ -56,7 +56,7 @@ import {
  *   stats.forced counts labels that could not find a collision-free position
  */
 export function composeMap(world, { artHref, theme: themeOverride, styleId, symbols = true } = {}) {
-  const w = normalize(world);
+  const w = capitalized(normalize(world));
   const frame = frameOf(w);
   const { W, H } = frame;
   const theme = { ...resolveStyle(w, styleId).theme, ...(themeOverride || {}) };
@@ -278,6 +278,9 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
   // region, unless a region, sea or place already carries that name
   for (const land of w.land) {
     if (!land.name || land.polygon?.length < 3) continue;
+    // land running off two sides of the frame is a continent cut by the map, not an island: the
+    // map does not name it across everything (its regions name its parts)
+    if (edgesTouched(land.polygon, W, H) >= 2) continue;
     const at = interiorPoint(land.polygon);
     if (w.nations.some(n => n.polygon?.length >= 3 && pointInPoly(at, n.polygon))) continue;
     if (firstTime(land.name)) {
@@ -426,13 +429,50 @@ function furnitureHoles(furniture, W, H) {
   return `<mask id="furnitureholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>`;
 }
 
-/** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
+/**
+ * Names compared for de-duplication: case, accents, surrounding spaces and a leading article do not
+ * count ("O Ermo" and "Ermo" are one name).
+ */
 const nameKey = name =>
   String(name ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(ARTICLE, '');
+const ARTICLE = /^(the|o|a|os|as|el|la|los|las|le|les|l'|il|lo|gli|der|die|das)\s+/;
+
+/** How many sides of the frame a polygon reaches (within half a unit). */
+function edgesTouched(polygon, W, H) {
+  const b = bounds(polygon);
+  return [b.x0 <= 0.5, b.y0 <= 0.5, b.x1 >= W - 0.5, b.y1 >= H - 0.5].filter(Boolean).length;
+}
+
+/**
+ * The world with every name starting with a capital, as names on a map do ("vau" is written
+ * "Vau"); the world itself is not changed.
+ */
+function capitalized(w) {
+  const cap = name =>
+    typeof name === 'string' && name ? name[0].toLocaleUpperCase() + name.slice(1) : name;
+  const out = { ...w };
+  for (const key of [
+    'cities',
+    'landmarks',
+    'routes',
+    'rivers',
+    'mountains',
+    'lakes',
+    'regions',
+    'seas',
+    'passes',
+    'hills',
+    'seaFeatures',
+    'land',
+  ])
+    out[key] = (w[key] ?? []).map(x => (x?.name ? { ...x, name: cap(x.name) } : x));
+  return out;
+}
 
 /** @returns {string} the map SVG (see composeMap). */
 export const composeSvg = (world, options) => composeMap(world, options).svg;
