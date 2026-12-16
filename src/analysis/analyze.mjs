@@ -19,6 +19,7 @@ import { SCHEMA_TEXT, ASPECTS, BIOMES, frameOf, normalize, DEFAULT_SEED } from '
 import { styleIds } from '../paint/styles.mjs';
 import { complete, extractJson, ManualStep, detectProvider } from './llm.mjs';
 import { validateWorld, formatReport } from './validate.mjs';
+import { shapeReport } from './shape.mjs';
 import { autofix } from './autofix.mjs';
 import { schemaCoverage } from './coverage.mjs';
 import { terrainText, validateTerrain } from '../terrain/plan.mjs';
@@ -159,6 +160,13 @@ export async function analyze(
     if (digest.mapFocus) world.meta.mapFocus = digest.mapFocus;
     fixed.notes.forEach(note => say(`  autofix: ${note}`));
     const report = validateWorld(world);
+    // a model that draws the coast itself (--no-terrain) must give it a real shape: round islands,
+    // straight or axis-bound coasts, straight rivers and rectangular biomes go back to it as errors
+    if (!terrain) {
+      const outline = shapeReport(world).outline;
+      report.warnings = report.warnings.filter(w => !outline.includes(w));
+      report.errors.push(...outline);
+    }
     say(
       `  validation #${attempt}: ${report.errors.length} error(s), ${report.warnings.length} warning(s)`,
     );
