@@ -128,6 +128,11 @@ test('analysis: the model writes a terrain plan and the code draws the land from
     await analyze(project, { redo: 'world', terrain: false, say: () => {} });
     const lastWorld = mock.prompts[mock.calls.lastIndexOf('world')];
     assert.ok(!lastWorld.includes('TERRAIN PLAN'));
+    // a coast the model draws itself must have a real shape: rectangles go back to it as errors
+    const after = mock.calls.slice(mock.calls.lastIndexOf('world'));
+    assert.ok(after.includes('repair'), 'the outline problems are sent back');
+    const repairPrompt = mock.prompts[mock.calls.lastIndexOf('repair')];
+    assert.match(repairPrompt, /axis-aligned rectangles/);
   } finally {
     mock.close();
   }

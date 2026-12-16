@@ -4,6 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **`analyze --no-terrain` no longer gives rectangular land.** When the model draws the coast itself, round or disc islands, coasts that run straight or along the axes, rivers drawn with a ruler and rectangular biomes are errors the repair round must fix (they were warnings, so the model was never asked). `wmb check` on a hand-drawn world still reports them as warnings.
+
 ## [0.3.1] — 2026-12-16
 
 Corrections and improvements found by testing published novels: maps that follow what the story says (map focus, place settings, lone peaks, valleys, long lakes), region names sized to their area, PDF input, and rivers on maps cut out of a continent.

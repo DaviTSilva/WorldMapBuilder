@@ -47,8 +47,10 @@ const MIN_ISLAND = 2;
 
 /**
  * @returns {{ metrics: { id: string, label: string, value: string, limit: string, ok: boolean|null,
- *   detail?: string }[], warnings: string[] }}
- *   ok is null when the world has nothing to measure for that criterion.
+ *   detail?: string }[], warnings: string[], outline: string[] }}
+ *   ok is null when the world has nothing to measure for that criterion. outline: the warnings about
+ *   the drawn outlines (round islands, straight or axis-bound coasts, straight rivers, rectangular
+ *   biomes), which a model that draws the coast itself must fix.
  */
 export function shapeReport(world) {
   const w = normalize(world);
@@ -56,6 +58,12 @@ export function shapeReport(world) {
   const metrics = [];
   const warnings = [];
   const add = m => metrics.push(m);
+  // outline problems: a model that draws the coast itself must fix them (analyze makes them errors)
+  const outlineProblems = [];
+  const outline = message => {
+    warnings.push(message);
+    outlineProblems.push(message);
+  };
 
   // ---- islands --------------------------------------------------------------------------------
   const islands = [
@@ -79,11 +87,11 @@ export function shapeReport(world) {
     detail: discs.length ? `${discs.length} island(s) are discs` : undefined,
   });
   if (discs.length)
-    warnings.push(
+    outline(
       `${discs.length} island(s) are perfect discs (islands[] {x,y,r}), which the painter reproduces as circles: ${names(discs)}. Draw them as small land[] polygons, elongated and irregular.`,
     );
   for (const i of round.filter(i => !i.disc))
-    warnings.push(
+    outline(
       `island "${i.name}" is almost round (circularity ${i.circularity.toFixed(2)}). Give it an elongated, irregular outline.`,
     );
 
@@ -118,7 +126,7 @@ export function shapeReport(world) {
     ok: total ? axisShare < SHAPE_LIMITS.coastAxisShare : null,
   });
   if (total && axisShare >= SHAPE_LIMITS.coastAxisShare)
-    warnings.push(
+    outline(
       `${pct(axisShare)} of the coastline runs horizontal or vertical: landmasses read as rectangles. Add peninsulas, bays and capes, and avoid long runs at the same x or y.`,
     );
   add({
@@ -130,7 +138,7 @@ export function shapeReport(world) {
     detail: longest.from ? `${longest.name}, ${xy(longest.from)} → ${xy(longest.to)}` : undefined,
   });
   if (longest.length >= SHAPE_LIMITS.coastStraightRun * 2)
-    warnings.push(
+    outline(
       `coast of "${longest.name}" is a straight line for ${longest.length.toFixed(0)} units, from ${xy(longest.from)} to ${xy(longest.to)}. Break it with a bay, a cape or an estuary.`,
     );
 
@@ -153,7 +161,7 @@ export function shapeReport(world) {
     detail: straight.length ? `below: ${names(straight)}` : undefined,
   });
   if (straight.length)
-    warnings.push(
+    outline(
       `river(s) drawn almost straight (sinuosity under ${SHAPE_LIMITS.riverSinuosity}): ${straight.map(r => `${r.name} ${r.sinuosity.toFixed(2)}`).join(', ')}. Lowland rivers meander: add bends, one point every 1-2 units.`,
     );
 
@@ -168,7 +176,7 @@ export function shapeReport(world) {
     detail: rectangles.length ? rectangles.map(b => b.type).join(', ') : undefined,
   });
   if (rectangles.length)
-    warnings.push(
+    outline(
       `${rectangles.length} biome(s) are axis-aligned rectangles (${rectangles.map(b => b.type).join(', ')}); the straight edges show through the painting. Follow relief, rivers and coast instead.`,
     );
 
@@ -285,7 +293,7 @@ export function shapeReport(world) {
       `${missing.length} place(s) of the story are not on the map: ${missing.map(m => `"${m.name}" (${m.kind})`).join(', ')}. Add each one where its kind belongs (a city, landmark, region or sea label, or a terrain feature).`,
     );
 
-  return { metrics, warnings };
+  return { metrics, warnings, outline: outlineProblems };
 }
 
 /** One line per metric, for the CLI. */
