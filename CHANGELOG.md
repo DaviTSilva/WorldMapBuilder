@@ -4,6 +4,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **An island of the story stays an island.** A named terrain mass that the generator fuses with another land (a delta or a wide spine reaching across the strait) is a validation error the repair round fixes, unless an `isthmus` joins them on purpose. Lobes of one land (unnamed masses, or masses with the same name) may fuse.
+- **Land shown whole stays inside the map.** Land that runs off the frame is an error unless its mass sets `"beyondFrame": true` (a map cut out of a larger continent). The terrain prompt asks for 3 units of sea to the frame and between islands.
+- **Currents never cross land.** A sea feature that runs mostly over land is an error naming its terrain feature, and the map masks currents, reefs, shoals and trenches to the sea.
+
 ## [0.3.1] — 2026-12-16
 
 Corrections and improvements found by testing published novels: maps that follow what the story says (map focus, place settings, lone peaks, valleys, long lakes), region names sized to their area, PDF input, and rivers on maps cut out of a continent.

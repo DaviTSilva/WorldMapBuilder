@@ -23,6 +23,7 @@ import {
 } from '../core/schema.mjs';
 import { shapeReport } from './shape.mjs';
 import { validateTerrain } from '../terrain/plan.mjs';
+import { landIntegrity } from '../terrain/integrity.mjs';
 import { offMapButDrawn } from './coverage.mjs';
 
 const VOLCANO_ON_PLACE = 0.6; // a volcano closer than this to a named place hides its symbol
@@ -311,7 +312,9 @@ export function validateWorld(world) {
 
   // sea features: areas (reef, shoal) and lines (current, trench), all in the sea
   for (const [i, s] of w.seaFeatures.entries()) {
-    const label = `seaFeatures[${i}] "${s.name ?? ''}"`;
+    const label = w.terrain
+      ? `${s.type ?? 'feature'} "${s.name ?? ''}" (a terrain feature${s.path?.length ? ` starting at [${s.path[0].map(v => +v.toFixed(1))}]` : ''})`
+      : `seaFeatures[${i}] "${s.name ?? ''}"`;
     if (!SEA_FEATURE_KINDS.includes(s.type)) {
       error(`${label}: unknown type "${s.type}". Use: ${SEA_FEATURE_KINDS.join(', ')}.`);
       continue;
@@ -328,7 +331,11 @@ export function validateWorld(world) {
     }
     const pts = area ? s.polygons.flat() : s.path;
     const onLand = pts.filter(p => T.inLand(p)).length / pts.length;
-    if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
+    // the map stops a sea feature at the coast; one that runs mostly over land is a plan error
+    if (onLand > 0.2)
+      error(
+        `sea feature ${label}: ${(onLand * 100) | 0}% of it is on land. Keep currents, reefs, shoals and trenches in open water, along the coast the map actually has: move its path (in the terrain plan, its feature) out to sea.`,
+      );
   }
 
   for (const m of regionOverlaps(w)) error(m);
@@ -361,6 +368,7 @@ export function validateWorld(world) {
   const terrain = validateTerrain(w);
   terrain.errors.forEach(error);
   terrain.warnings.forEach(warn);
+  landIntegrity(w).forEach(error);
 
   const stats = {
     landmasses: w.land.length,
