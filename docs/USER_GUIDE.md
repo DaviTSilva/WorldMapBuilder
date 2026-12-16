@@ -2,10 +2,10 @@
 
 This guide takes one story from text to a finished map, first in the browser (Studio) and then on the command line. It assumes that `node wmb.mjs doctor` reports everything as OK. If it does not, see [SETUP.md](SETUP.md).
 
-The screenshots use the bundled example [`examples/ember-reach`](../examples/ember-reach/). To follow along with the same world:
+The screenshots use the bundled example [`examples/ember-reach-terrain`](../examples/ember-reach-terrain/). To follow along with the same world:
 
 ```bash
-node wmb.mjs new ember-reach --story examples/ember-reach/story.md --aspect 3:2
+node wmb.mjs new ember-reach-terrain --story examples/ember-reach-terrain/story.md --aspect 16:9
 ```
 
 ---
@@ -29,7 +29,7 @@ The left column has everything you need to start a map:
 
 The steps across the top (**1 Analyse → 5 Final SVG**) run one stage each. A ✓ marks a stage that has an output. **▶ Build everything** runs whatever is missing. The log of the current job streams under the steps.
 
-> **Tip:** each tab has its own address, such as `http://127.0.0.1:8787/#ember-reach/final`, so you can bookmark or share a view of a project.
+> **Tip:** each tab has its own address, such as `http://127.0.0.1:8787/#ember-reach-terrain/final`, so you can bookmark or share a view of a project.
 
 ### Worlds spread over many documents
 
@@ -85,12 +85,13 @@ If ComfyUI is not running, WorldMapBuilder starts it and keeps it warm for the n
 
 **Final SVG** draws the vector layers over the painting:
 
+- the coast, rivers, lakes, mountains, trees and landmark symbols (the painting gives only texture and colour)
 - territories and borders, with hatching for disputed zones and protectorates
 - city symbols and labels
 - river, range, lake, sea and region names
 - the legend, compass and title
 
-Labels are placed so that they avoid one another and the map symbols. River and range names follow a smoothed line, so a meandering river is not written letter by letter around its bends. A name is written once: when a region and a range share it, the region keeps it. The legend, compass and title go where they cover the least (named seas, cities and sea features cost the most).
+Labels are placed so that they avoid one another and the map symbols. River and range names follow a smoothed line, so a meandering river is not written letter by letter around its bends. A name is written once: when a region and a range share it, the region keeps it. Region names are set as large as the area they name: a wide forest or plain in large spaced capitals on a gentle arc, a medium area in spaced capitals, a small one in a plain italic name, always over its own land. The legend, compass and title go where they cover the least (named seas, cities and sea features cost the most).
 
 The terminal then prints the **composition QA** and writes it to `final/qa.json`: labels bent past the limit, names written twice, labels under the legend or another label, borders, currents or routes through a nation, sea or region name, route ends more than 0.3 units from the place they link, region names outside the biome they name ("... Forest" over desert), and named lakes that the painting does not show. Each line names the label or feature to fix.
 
@@ -109,24 +110,24 @@ The terminal then prints the **composition QA** and writes it to `final/qa.json`
 ## The same run on the command line
 
 ```bash
-node wmb.mjs new ember-reach --story examples/ember-reach/story.md --aspect 3:2
+node wmb.mjs new ember-reach-terrain --story examples/ember-reach-terrain/story.md --aspect 16:9
 # several documents: node wmb.mjs new my-world bible.md plot.md notes/ --aspect 16:9
 # add more later:    node wmb.mjs add my-world new-chapter.md
-node wmb.mjs analyze ember-reach            # 1 · digest → design → world.json (+ validation)
-node wmb.mjs check   ember-reach            #   re-validate after hand edits
-node wmb.mjs metrics ember-reach            #   shape metrics: does it look like a place?
+node wmb.mjs analyze ember-reach-terrain             # 1 · digest → design → world.json (+ validation)
+node wmb.mjs check   ember-reach-terrain             #   re-validate after hand edits
+node wmb.mjs metrics ember-reach-terrain             #   shape metrics: does it look like a place?
 # already have a shape you like? take the coast from it, then paint from it:
 #   node wmb.mjs import-base my-world approved-base.png --columns 1600
 #   node wmb.mjs art my-world --from-base --denoise 0.5
-node wmb.mjs sketch  ember-reach            # 2 · sketch.png + guide.png
-node wmb.mjs art     ember-reach --seeds 1,2,3 --style classic-atlas
-node wmb.mjs pick    ember-reach 1          # 3 · choose a variant
-node wmb.mjs refine  ember-reach            # 4 · upscale + detail
-node wmb.mjs compose ember-reach            # 5 · final/map.svg, map.png, map-overlay-only.svg
-node wmb.mjs critique ember-reach           #   a vision model reviews the painting (critique/critique.md)
+node wmb.mjs sketch  ember-reach-terrain             # 2 · sketch.png + guide.png
+node wmb.mjs art     ember-reach-terrain --seeds 1,2,3 --style classic-atlas
+node wmb.mjs pick    ember-reach-terrain 1           # 3 · choose a variant
+node wmb.mjs refine  ember-reach-terrain             # 4 · upscale + detail
+node wmb.mjs compose ember-reach-terrain             # 5 · final/map.svg, map.png, map-overlay-only.svg
+node wmb.mjs critique ember-reach-terrain            #   a vision model reviews the painting (critique/critique.md)
 ```
 
-You can also run all of it in one command with `node wmb.mjs build examples/ember-reach/story.md --aspect 3:2`. `new` and `build` accept any number of files and folders; folders are searched recursively for `.md`, `.txt`, `.docx`, `.html` and `.pdf`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
+You can also run all of it in one command with `node wmb.mjs build examples/ember-reach-terrain/story.md --aspect 16:9`. `new` and `build` accept any number of files and folders; folders are searched recursively for `.md`, `.txt`, `.docx`, `.html` and `.pdf`. To make a quicker draft, add `--draft --seeds 4`: this paints four variants and skips the refine pass.
 
 ## Visual critique
 
