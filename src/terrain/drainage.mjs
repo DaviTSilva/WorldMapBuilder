@@ -40,7 +40,8 @@ export function drainageNetwork(field, rivers, { rain, lakes = [], seed, onLand,
   const n = w * h;
   const wet = i => (rain ? Math.max(0, rain[i]) : 0.6);
 
-  // outlets: the sea, lakes and the cells along every drawn river (the network converges on them)
+  // outlets: the sea, lakes, the cells along every drawn river (the network converges on them) and
+  // land on the frame edge
   const owner = new Int32Array(n).fill(-1); // index into `lines` of the river a cell belongs to
   const lines = rivers.filter(r => r.path?.length > 1).map(r => r.path);
   lines.forEach((path, k) => {
@@ -62,6 +63,12 @@ export function drainageNetwork(field, rivers, { rain, lakes = [], seed, onLand,
   const { labels, sizes } = components(water, w, h, 1);
   const minWater = 1 / (cell * cell);
   const sea = i => water[i] === 1 && sizes[labels[i]] >= minWater;
+  // land on the frame's edge drains off the map (the land goes on past it)
+  const edge = i => {
+    const x = i % w,
+      y = (i / w) | 0;
+    return land[i] > 0 && (x === 0 || y === 0 || x === w - 1 || y === h - 1);
+  };
   const inLake = p => lakes.some(l => dist(p, [l.x, l.y]) <= Math.max(l.rx ?? 1, l.ry ?? 0.6));
 
   // priority flood: every land cell drains to the neighbour it was reached from
@@ -98,7 +105,7 @@ export function drainageNetwork(field, rivers, { rain, lakes = [], seed, onLand,
   };
   const outlet = new Uint8Array(n);
   for (let i = 0; i < n; i++)
-    if (sea(i) || owner[i] >= 0 || inLake(field.point(i))) {
+    if (sea(i) || owner[i] >= 0 || inLake(field.point(i)) || edge(i)) {
       outlet[i] = 1;
       seen[i] = 1;
       push(sea(i) ? -1 : -0.5, i);

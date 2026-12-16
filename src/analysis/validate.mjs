@@ -25,6 +25,7 @@ import { validateTerrain } from '../terrain/plan.mjs';
 import { offMapButDrawn } from './coverage.mjs';
 
 const VOLCANO_ON_PLACE = 0.6; // a volcano closer than this to a named place hides its symbol
+const RIVER_ROUTE_NEAR = 2.5; // a river-route point this close to a drawn river is on it
 
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
@@ -268,12 +269,27 @@ export function validateWorld(world) {
     }
     if (r.kind && !ROUTE_KINDS.includes(r.kind))
       warn(`route "${r.name ?? i}": unknown kind "${r.kind}". Use: ${ROUTE_KINDS.join(', ')}.`);
+    if (r.kind === 'river') {
+      // a voyage on a river or a lake: its points lie on water, on a drawn river or in a lake
+      const onWater = p =>
+        !T.inLand(p) ||
+        w.lakes.some(
+          l => ((p[0] - l.x) / (l.rx ?? 1)) ** 2 + ((p[1] - l.y) / (l.ry ?? 0.6)) ** 2 <= 1.2,
+        ) ||
+        w.rivers.some(rv => rv.path?.length > 1 && distToPolyline(p, rv.path) <= RIVER_ROUTE_NEAR);
+      const share = r.path.filter(onWater).length / r.path.length;
+      if (share < 0.6)
+        warn(
+          `river route "${r.name ?? i}": only ${(share * 100) | 0}% of its points are on a river or a lake; draw it along the river it follows.`,
+        );
+      continue;
+    }
     const onLand = r.path.filter(p => T.inLand(p)).length / r.path.length;
     if (r.kind === 'sea' && onLand > 0.5)
       warn(`sea route "${r.name ?? i}": ${(onLand * 100) | 0}% of its points are on land.`);
     if (r.kind !== 'sea' && onLand < 0.6)
       warn(
-        `route "${r.name ?? i}": only ${(onLand * 100) | 0}% of its points are on land; use kind "sea" for sea lanes.`,
+        `route "${r.name ?? i}": only ${(onLand * 100) | 0}% of its points are on land; use kind "sea" for sea lanes and "river" for voyages on a river or a lake.`,
       );
   }
 

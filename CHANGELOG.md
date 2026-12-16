@@ -5,6 +5,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Route kind `river`: a voyage by boat, raft or barrel on a river or across a lake. Autofix lays each leg whose two ends are on one river along that river's drawn course; `check` warns when under 60 % of a river route is on a river or a lake. Drawn as fine dark dashes over the river, labelled in blue, with its own legend row (six languages).
+
+### Fixed
+- Maps cut out of a continent (land past every edge, no sea in the frame): a river whose mouth lies past the frame runs off the map there, a river with no sea within reach leaves at the cheapest edge, and unnamed streams drain off the frame too. Before, every such river was dropped with "no way to the sea".
 - PDF stories: `wmb new`, `add`, `build` and the Studio read `.pdf` files (and folders pick them up). The text layer is read with pdf.js; lines are rebuilt from glyph positions, running heads and page numbers dropped, wrapped lines joined into paragraphs, hyphenated words rejoined (keeping clitics such as `disse-lhe`) and chapter headings marked for the excerpt. Scanned and password-protected PDFs fail with advice. See [ADR 0007](docs/adr/0007-pdf-input-with-pdfjs.md).
 
 ### Changed

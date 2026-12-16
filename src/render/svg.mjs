@@ -218,6 +218,11 @@ export function routeStroke(kind, points) {
       return line(
         'stroke="#f4f1e6" stroke-opacity="0.85" stroke-width="0.13" stroke-dasharray="0.2 0.45"',
       );
+    case 'river':
+      // a voyage on a river or a lake: fine dark dashes over the river's blue
+      return line(
+        'stroke="#173a55" stroke-opacity="0.9" stroke-width="0.09" stroke-dasharray="0.25 0.3"',
+      );
     case 'rail':
       return (
         line('stroke="#2a2420" stroke-width="0.26"') +
