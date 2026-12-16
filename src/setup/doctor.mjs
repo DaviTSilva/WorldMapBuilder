@@ -17,10 +17,10 @@ export async function doctor({ write = false } = {}) {
   console.log('\nWorldMapBuilder doctor\n');
 
   console.log('Runtime');
-  const major = +process.versions.node.split('.')[0];
-  major >= 20
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  major > 20 || (major === 20 && minor >= 16)
     ? ok(`Node ${process.versions.node}`)
-    : (bad(`Node ${process.versions.node}: need >= 20 (https://nodejs.org)`), problems++);
+    : (bad(`Node ${process.versions.node}: need >= 20.16 (https://nodejs.org)`), problems++);
   spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0
     ? ok('Git')
     : warn('Git not found (only needed for `wmb setup` to install ComfyUI)');
@@ -30,6 +30,12 @@ export async function doctor({ write = false } = {}) {
   } catch {
     bad('resvg missing: run "npm install" in the WorldMapBuilder folder');
     problems++;
+  }
+  try {
+    await import('pdfjs-dist/legacy/build/pdf.mjs');
+    ok('PDF reader (pdf.js) loaded');
+  } catch {
+    warn('PDF reader missing: run "npm install" to read .pdf stories (other formats work)');
   }
 
   console.log('\nGraphics card');

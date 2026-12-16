@@ -241,7 +241,9 @@ function legendRows(world, { t, hasBorders, symbols = false }) {
         // sea lanes are pale lines meant for dark water: show them on a sea-coloured swatch
         (kind === 'sea'
           ? `<rect x="${x - 0.75}" y="${y - 0.32}" width="1.5" height="0.64" rx="0.1" fill="#2f5d7c"/>`
-          : '') + routeStroke(kind, `${x - 0.6},${y} ${x + 0.6},${y}`),
+          : kind === 'river'
+            ? `<path d="M${x - 0.6},${y} h1.2" stroke="#5d8fb0" stroke-width="0.28" stroke-linecap="round"/>`
+            : '') + routeStroke(kind, `${x - 0.6},${y} ${x + 0.6},${y}`),
     ]);
   const landmarkKinds = new Set(
     world.landmarks.map(l => (LANDMARK_KINDS.includes(l.kind) ? l.kind : 'other')),

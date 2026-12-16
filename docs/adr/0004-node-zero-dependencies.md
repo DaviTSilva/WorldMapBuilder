@@ -1,6 +1,6 @@
 # 0004 — Node.js with one runtime dependency
 
-**Status:** Accepted
+**Status:** Accepted; amended by [0007](0007-pdf-input-with-pdfjs.md), which adds `pdfjs-dist` to read PDF stories
 
 ## Context
 

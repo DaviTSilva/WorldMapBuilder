@@ -16,7 +16,7 @@
 //   invisible     a named lake that the painting does not show as water (needs the painting)
 //
 // `wmb compose` prints the report and writes final/qa.json.
-import { pointInPoly, dist, polylineHitsBox } from '../core/geometry.mjs';
+import { pointInPoly, dist, polylineHitsBox, distToPolyline } from '../core/geometry.mjs';
 import { frameOf, normalize } from '../core/schema.mjs';
 import { deriveBorders } from '../core/geometry.mjs';
 import { bendLimit, bendOk } from './labels.mjs';
@@ -147,6 +147,14 @@ export function compositionQA(world, stats, { grid, vectorWater = false } = {}) 
     if (!(r.path?.length >= 2) || !places.length) continue;
     for (const end of [r.path[0], r.path.at(-1)]) {
       if (atEdge(end)) continue; // the route leaves the map
+      // it ends at the river it reaches (a ford, a ferry)
+      if (
+        w.rivers.some(
+          rv =>
+            rv.name && rv.path?.length > 1 && distToPolyline(end, rv.path) <= ROUTE_END_TOLERANCE,
+        )
+      )
+        continue;
       const nearest = places.reduce((best, p) =>
         dist(end, [p.x, p.y]) < dist(end, [best.x, best.y]) ? p : best,
       );

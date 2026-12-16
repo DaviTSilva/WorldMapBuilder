@@ -169,6 +169,35 @@ export function heightField(plan, F, { res = 4, seed = 7, extra = [], carve, bas
       ridge[i] += add;
     }
   });
+  // a lone peak: one cone standing over open land (a volcano, an inselberg, a "Lonely Mountain")
+  // and a valley: a floor sunk between two walls of high ground (a hidden valley, a dale, a gorge)
+  for (const f of plan.features ?? []) {
+    if (f.type === 'peak' && f.at) {
+      const r = f.size ?? 2.5,
+        height = f.height ?? 1;
+      for (let i = 0; i < w * h; i++) {
+        const d = Math.hypot(point(i)[0] - f.at[0], point(i)[1] - f.at[1]);
+        if (d >= r * 1.6) continue;
+        const add = height * Math.max(0, 1 - d / (r * 1.6)) ** 1.5;
+        elev[i] += add;
+        ridge[i] += add;
+      }
+    }
+    if (f.type === 'valley' && Array.isArray(f.path) && f.path.length >= 2) {
+      const half = (f.width ?? 4) / 2,
+        walls = f.height ?? 0.55;
+      for (let i = 0; i < w * h; i++) {
+        const near = nearestOnPath(point(i), f.path);
+        if (near.d > half * 2.2) continue;
+        const t = near.d / half;
+        // walls peak just outside the floor and fall away beyond; the floor itself is sunk
+        const wall = walls * Math.exp(-(((t - 1.1) / 0.45) ** 2));
+        const sink = t < 0.6 ? 1 - 0.6 * (1 - t / 0.6) : 1;
+        elev[i] = elev[i] * sink + wall;
+        ridge[i] += wall;
+      }
+    }
+  }
   return { w, h, cell, land, elev, ridge, point, ranges };
 }
 

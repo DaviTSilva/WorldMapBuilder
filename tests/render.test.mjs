@@ -63,14 +63,14 @@ test('legend follows the map language and can be overridden per map', () => {
   assert.match(composeMap(world).svg, /KEY</);
 });
 
-test('readStory converts html to text', () => {
+test('readStory converts html to text', async () => {
   const html = resolve(process.env.WMB_PROJECTS, 'story.html');
   writeFileSync(html, '<html><style>p{}</style><body><h1>Title</h1><p>A &amp; B</p></body></html>');
-  const text = readStory(html);
+  const text = await readStory(html);
   assert.match(text, /Title/);
   assert.match(text, /A & B/);
   assert.doesNotMatch(text, /p\{\}/);
-  assert.match(readStory(resolve(EXAMPLE_DIR, 'story.md')), /Hallund/);
+  assert.match(await readStory(resolve(EXAMPLE_DIR, 'story.md')), /Hallund/);
 });
 
 test('the frame is a graduated border inside the label margin', () => {
@@ -102,7 +102,9 @@ test('a map without nations names its islands; a sea label gives way to a shoal 
   ];
   const count = w => composeMap(w, { artHref: null }).svg.split(`>${sea.name}<`).length - 1;
   const { svg } = composeMap(world, { artHref: null });
-  for (const land of world.land) assert.ok(svg.includes(`>${land.name}<`), land.name);
+  // an island is named like a region, in capitals when it is large
+  for (const land of world.land)
+    assert.ok(svg.toUpperCase().includes(`>${land.name.toUpperCase()}<`), land.name);
   // the name is drawn exactly as often as when the shoal alone carries it (halo passes included)
   assert.equal(count(world), count({ ...world, seas: world.seas.filter(s => s !== sea) }));
 });

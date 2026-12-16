@@ -72,3 +72,47 @@ test('a delta feature splits the mouth into channels around river islands (delta
   const m = metric(w, 'delta');
   assert.equal(m.ok, true, m.value);
 });
+
+test('on a map cut out of a continent, rivers and streams run off the frame instead of vanishing', () => {
+  const inland = {
+    meta: { aspect: '16:9', seed: 3 },
+    terrain: {
+      // land well past every edge: no sea anywhere on the map
+      masses: [
+        {
+          id: 'all',
+          spine: [
+            [-10, 28],
+            [110, 28],
+          ],
+          width: 120,
+          rough: 0.2,
+        },
+      ],
+      ranges: [],
+      rivers: [
+        // a mouth past the bottom edge, as a model writes it for a river that leaves the map
+        { name: 'South', source: [30, 10], via: [[32, 30]], mouth: [34, 60], major: true },
+        // no mouth at all: it leaves at the cheapest edge
+        { name: 'Wander', source: [70, 30] },
+      ],
+      features: [],
+    },
+  };
+  const { world: w, warnings } = generateTerrain(inland);
+  assert.doesNotMatch(warnings.join(' '), /no way to the sea/);
+  const H = 100 * (9 / 16);
+  const south = w.rivers.find(r => r.name === 'South').path.at(-1);
+  assert.ok(south[1] >= H - 0.01, `South reaches the bottom edge (${south})`);
+  assert.ok(Math.abs(south[0] - 34) < 4.5, 'near the mouth it was given');
+  const wander = w.rivers.find(r => r.name === 'Wander').path.at(-1);
+  const W = 100;
+  assert.ok(
+    wander[0] <= 0.01 || wander[1] <= 0.01 || wander[0] >= W - 0.01 || wander[1] >= H - 0.01,
+    `Wander ends on the frame (${wander})`,
+  );
+  assert.ok(
+    w.rivers.some(r => !r.name),
+    'unnamed streams still form, draining off the map',
+  );
+});

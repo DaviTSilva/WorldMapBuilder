@@ -26,14 +26,17 @@ export const textWidth = (text, size, letterSpacing = 0, wide = 0.55) =>
 
 /**
  * Text presentation attributes. `halo` draws a stroke behind the glyphs (paint-order) so labels stay
- * legible on any painting; `k` scales every length (used for curved text drawn in a x10 space).
+ * legible on any painting (`haloWidth`: its width, a share of the font size); `k` scales every length (used for curved text drawn in a x10 space).
  */
-export function textAttrs(size, { k = 1, sans, w, fill, italic, ls, halo, shadow } = {}) {
+export function textAttrs(
+  size,
+  { k = 1, sans, w, fill, italic, ls, halo, haloWidth = 0.24, shadow } = {},
+) {
   let attrs = `font-family="${sans ? SANS : SERIF}" font-size="${f2(size * k)}" font-weight="${w || 600}" fill="${fill}"`;
   if (italic) attrs += ' font-style="italic"';
   if (ls) attrs += ` letter-spacing="${f2(ls * size * k)}"`;
   if (halo)
-    attrs += ` stroke="${halo}" stroke-width="${f2(size * 0.24 * k)}" stroke-linejoin="round" paint-order="stroke"`;
+    attrs += ` stroke="${halo}" stroke-width="${f2(size * haloWidth * k)}" stroke-linejoin="round" paint-order="stroke"`;
   if (shadow) attrs += ' filter="url(#shadow)"';
   return attrs;
 }
@@ -217,6 +220,11 @@ export function routeStroke(kind, points) {
     case 'sea':
       return line(
         'stroke="#f4f1e6" stroke-opacity="0.85" stroke-width="0.13" stroke-dasharray="0.2 0.45"',
+      );
+    case 'river':
+      // a voyage on a river or a lake: fine dark dashes over the river's blue
+      return line(
+        'stroke="#173a55" stroke-opacity="0.9" stroke-width="0.09" stroke-dasharray="0.25 0.3"',
       );
     case 'rail':
       return (

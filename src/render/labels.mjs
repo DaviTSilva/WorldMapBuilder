@@ -19,6 +19,7 @@ import {
   polylineHitsBox,
 } from '../core/geometry.mjs';
 import { esc, f2, textWidth, textAttrs, citySymbol, landmarkSymbol } from './svg.mjs';
+import { regionType, CAPS_WIDTH } from './areas.mjs';
 
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const grow = (b, d) => ({ x0: b.x0 - d, y0: b.y0 - d, x1: b.x1 + d, y1: b.y1 + d });
@@ -59,9 +60,12 @@ export class LabelLayout {
     return box.x0 >= m && box.y0 >= m && box.x1 <= this.width - m && box.y1 <= this.height - m;
   }
 
-  isFree(box) {
+  /** `owner`: the place being named; a soft box that `holds` it (the lake a town stands in) is no obstacle. */
+  isFree(box, owner) {
     return (
-      this.inside(box) && !this.hardHit(box) && !this.boxes.some(other => overlaps(other, box))
+      this.inside(box) &&
+      !this.hardHit(box) &&
+      !this.boxes.some(other => overlaps(other, box) && !(owner && other.holds?.(owner)))
     );
   }
 
@@ -201,7 +205,7 @@ function placeBeside(layout, item, { width, height, size, gap = 0.75 }) {
     const [x0, y0, anchor] = candidates[side];
     return { box: { x0, y0, x1: x0 + width, y1: y0 + height }, anchor };
   };
-  let pick = sides.map(boxFor).find(c => layout.isFree(c.box));
+  let pick = sides.map(boxFor).find(c => layout.isFree(c.box, item));
   // crowded: the name moves to free space nearby, tied to its place by a leader line
   if (!pick) pick = leaderSpot(layout, item, width, height);
   layout.count(!!pick, item.name);
@@ -243,12 +247,14 @@ function leaderSpot(layout, item, width, height) {
         uy = Math.sin(t);
       const end = [item.x + ux * r, item.y + uy * r];
       const anchor = ux > 0.3 ? 'start' : ux < -0.3 ? 'end' : 'middle';
+      // a name set above or below its place slides along to stay on the map (a town on the edge)
+      const m = layout.margin;
       const x0 =
         anchor === 'start'
           ? end[0] + 0.15
           : anchor === 'end'
             ? end[0] - 0.15 - width
-            : end[0] - width / 2;
+            : Math.min(layout.width - m - width, Math.max(m, end[0] - width / 2));
       const y0 =
         Math.abs(uy) > 0.7 && anchor === 'middle'
           ? uy > 0
@@ -260,7 +266,11 @@ function leaderSpot(layout, item, width, height) {
       // the line: from just outside the symbol to the near edge of the name, bowed a little
       const start = [item.x + ux * 0.55, item.y + uy * 0.55];
       const tip = [
-        anchor === 'start' ? box.x0 - 0.08 : anchor === 'end' ? box.x1 + 0.08 : end[0],
+        anchor === 'start'
+          ? box.x0 - 0.08
+          : anchor === 'end'
+            ? box.x1 + 0.08
+            : Math.min(box.x1 - 0.2, Math.max(box.x0 + 0.2, end[0])),
         anchor === 'middle' ? (uy > 0 ? box.y0 - 0.05 : box.y1 + 0.05) : (box.y0 + box.y1) / 2,
       ];
       const mid = [(start[0] + tip[0]) / 2 - uy * 0.25, (start[1] + tip[1]) / 2 + ux * 0.25];
@@ -336,12 +346,14 @@ export function placeLandmark(layout, landmark) {
   return `<g>${leaderSvg(spot.leader)}${symbol}<text x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}" ${textAttrs(size, style)}>${esc(landmark.name)}</text></g>`;
 }
 
-/** Named roads and sea lanes: small italic text along the route. */
+/** Named roads, sea lanes and river routes: small italic text along the route. */
 export function routeLabel(placeOnPath, route, theme) {
   const sea = route.kind === 'sea';
   const style = sea
     ? { fill: theme.sea, halo: 'rgba(20,40,60,0.45)', italic: true, ls: 0.06 }
-    : { fill: '#4a3420', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 };
+    : route.kind === 'river'
+      ? { fill: '#1d4664', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 }
+      : { fill: '#4a3420', halo: 'rgba(255,255,255,0.75)', italic: true, ls: 0.04 };
   return placeOnPath(
     route.path,
     route.name,
@@ -716,7 +728,7 @@ function extendEnds(pts, by) {
 export function mountainLabel(placeOnPath, range, theme) {
   const ls = 0.15,
     length = pathLength(range.path),
-    size = Math.max(0.7, Math.min(1.0, (length * 0.8) / (range.name.length * (0.6 + ls))));
+    size = Math.max(0.7, Math.min(1.3, ((length * 0.8) / (range.name.length * (0.6 + ls))) * 0.8));
   return placeOnPath(
     range.path,
     range.name,
@@ -771,30 +783,49 @@ export function seaLineLabel(placeOnPath, feature, theme) {
 
 // ---- point labels: lakes, seas, regions -----------------------------------------------------------
 
-export function lakeLabel(
+export function lakeLabel(layout, lake, theme, options = {}) {
+  // a large lake has a larger name: 0.7 for a pond, up to 1.1 for a lake 15 units long
+  const full =
+    options.size ??
+    Math.min(1.1, Math.max(0.7, 0.6 + 0.06 * Math.max(lake.rx ?? 1, lake.ry ?? 0.6)));
+  // smaller where the full size finds no room, down to a pond's
+  const sizes = [...new Set([full, (full + 0.7) / 2, 0.7].filter(v => v <= full))];
+  for (const [i, size] of sizes.entries()) {
+    const svg = lakeLabelSized(layout, lake, theme, options, size, i === sizes.length - 1);
+    if (svg !== null) return svg;
+  }
+  return '';
+}
+
+function lakeLabelSized(
   layout,
   lake,
   theme,
-  { kind = 'lake', fill = theme.river, halo = 'rgba(255,255,255,0.7)' } = {},
+  { kind = 'lake', fill = theme.river, halo = 'rgba(255,255,255,0.7)' },
+  size,
+  last,
 ) {
-  const size = 0.7,
-    width = textWidth(lake.name, size, 0, 0.5),
+  const width = textWidth(lake.name, size, 0, 0.5) * 1.08, // italic runs a little wider than measured
     rx = lake.rx ?? 1,
-    ry = lake.ry ?? 0.6;
+    ry = lake.ry ?? 0.6,
+    below = lake.y + ry + 0.4 + size,
+    above = lake.y - ry - 0.2 - 0.3 * size;
   // [anchor, text x, baseline y, box left]
   const options = [
     ['start', lake.x + rx + 0.3, lake.y + 0.25, lake.x + rx + 0.3],
     ['end', lake.x - rx - 0.3, lake.y + 0.25, lake.x - rx - 0.3 - width],
-    ['middle', lake.x, lake.y + ry + 1.1, lake.x - width / 2],
-    ['middle', lake.x, lake.y - ry - 0.5, lake.x - width / 2],
+    ['middle', lake.x, below, lake.x - width / 2],
+    ['middle', lake.x, above, lake.x - width / 2],
     // the corners, for a crowded spot (a hill under a fort, a shoal among names)
-    ['start', lake.x + rx * 0.7, lake.y - ry - 0.5, lake.x + rx * 0.7],
-    ['end', lake.x - rx * 0.7, lake.y - ry - 0.5, lake.x - rx * 0.7 - width],
-    ['start', lake.x + rx * 0.7, lake.y + ry + 1.1, lake.x + rx * 0.7],
-    ['end', lake.x - rx * 0.7, lake.y + ry + 1.1, lake.x - rx * 0.7 - width],
+    ['start', lake.x + rx * 0.7, above, lake.x + rx * 0.7],
+    ['end', lake.x - rx * 0.7, above, lake.x - rx * 0.7 - width],
+    ['start', lake.x + rx * 0.7, below, lake.x + rx * 0.7],
+    ['end', lake.x - rx * 0.7, below, lake.x - rx * 0.7 - width],
   ];
-  const boxOf = o => ({ x0: o[3], y0: o[2] - 0.7, x1: o[3] + width, y1: o[2] + 0.3 });
+  const boxOf = o => ({ x0: o[3], y0: o[2] - size, x1: o[3] + width, y1: o[2] + 0.43 * size });
   const free = options.find(o => layout.isFree(boxOf(o)));
+  // a smaller size gets its turn before a spot over other boxes is taken
+  if (!free && !last) return null;
   const usable = free ?? options.find(o => layout.inside(boxOf(o)) && !layout.hardHit(boxOf(o)));
   if (!usable) return layout.omit(lake.name, kind);
   layout.count(!!free, lake.name);
@@ -959,15 +990,6 @@ export function seaLabel(layout, sea, theme, landTest) {
   return `<text x="${f2(at[0])}" y="${f2(at[1])}" text-anchor="middle" dominant-baseline="middle"${rotate} ${textAttrs(size, { fill: theme.sea, italic: true, ls, w: 500, shadow: true })}>${esc(sea.name)}</text>`;
 }
 
-/** Region type: [size, letter-spacing], preferred first. */
-const REGION_TYPE = [
-  [1.05, 0.4],
-  [1.0, 0.25],
-  [0.92, 0.12],
-  [0.82, 0.08],
-  [0.72, 0.05],
-];
-
 const REGION_NUDGES = [
   [0, 0],
   [0, -1.5],
@@ -988,41 +1010,163 @@ const REGION_NUDGES = [
   [7, 0],
 ];
 
+/** How far (map units) a level name may sit from its point, at least, and as a share of its area's long axis. */
+const REGION_REACH = 4;
+const REGION_REACH_SHARE = 0.7;
 /**
- * Region names: at the requested point or the nearest free nudge, clear of borders, routes, currents
- * and named rivers. `penalty(at, boxes)` adds a cost to a spot (the composer uses it to keep a name
- * like "... Forest" over forest).
+ * A name clear of other text, borders, routes and currents, crossed by at most two rivers, is good
+ * enough to keep at its size (a river costs 1, any other line 3).
  */
-export function regionLabel(layout, region, theme, { penalty } = {}) {
-  // wide letter-spacing first; tighter (and a little smaller) when the wide name finds no clean spot
-  let pick = null;
-  for (const [size, ls] of REGION_TYPE) {
-    const width = textWidth(region.name, size, ls, 0.5);
-    const boxesAt = at => labelBoxes(at, width, 1.4, region.rotation || 0);
-    const found = bestNudge(
-      layout,
-      [region.x, region.y],
-      [...REGION_NUDGES, ...REGION_RING],
-      boxesAt,
-      {
-        lines: [...AREA_LINES, 'river'],
-        penalty,
-      },
+const REGION_FAIR = 2.5;
+
+/**
+ * The baseline of a name set on a gentle arc: a parabola through `at`, `width` long, rotated by
+ * `degrees`, its middle `sag` units above its ends (the arch of an area name on an old map).
+ * `over` lengthens the line past the text so a textPath has room for every letter.
+ */
+export function arcLine(at, width, degrees, sag, over = 1) {
+  const a = (degrees * Math.PI) / 180,
+    half = width / 2;
+  const pts = [];
+  for (let i = 0; i <= 16; i++) {
+    const u = (i / 16 - 0.5) * width * over,
+      v = sag * ((u / half) ** 2 - 0.5);
+    pts.push([
+      at[0] + u * Math.cos(a) - v * Math.sin(a),
+      at[1] + u * Math.sin(a) + v * Math.cos(a),
+    ]);
+  }
+  return pts;
+}
+
+/** The boxes covered by a name of `width` × `height` set on arcLine(at, width, degrees, sag). */
+export function arcBoxes(at, width, height, degrees, sag) {
+  if (!sag) return labelBoxes(at, width, height, degrees);
+  const n = Math.max(2, Math.ceil(width / height)),
+    step = width / n,
+    a = (degrees * Math.PI) / 180,
+    half = width / 2,
+    level = Math.abs(Math.sin(a)) < 0.1;
+  return Array.from({ length: n }, (_, i) => {
+    const u = (i + 0.5) * step - half,
+      v = sag * ((u / half) ** 2 - 0.5),
+      slope = Math.abs((2 * sag * u) / half ** 2);
+    const p = [
+      at[0] + u * Math.cos(a) - v * Math.sin(a),
+      at[1] + u * Math.sin(a) + v * Math.cos(a),
+    ];
+    if (level) return boxAround(p, step * 1.02, height + slope * step);
+    const side = Math.max(step, height) * 1.05;
+    return boxAround(p, side, side);
+  });
+}
+
+/** The way a region's name lies: the world's rotation, else along a long area that lies near level. */
+function regionAngle(region, area) {
+  if (region.rotation) return region.rotation;
+  if (!area || area.minor <= 0 || area.major / area.minor < 1.8) return 0;
+  const a = ((((area.angle + 90) % 180) + 180) % 180) - 90;
+  return Math.abs(a) <= 30 ? Math.round(Math.max(-22, Math.min(22, a))) : 0;
+}
+
+/**
+ * Region names, set as large as the area they name (render/areas.mjs regionType): a large area in
+ * wide spaced capitals on a gentle arc, a medium one in spaced capitals, a small one in a plain
+ * italic name. The name stays in its own area, near its point, clear of borders, routes, currents
+ * and named rivers; when it finds no clean spot it is tried tighter and smaller.
+ * `penalty(at, boxes)` adds a cost to a spot (the composer uses it to keep a name like "... Forest"
+ * over forest); `area` is the region's area (regionAreas); `defs` takes the arc paths; `maxSize`
+ * caps the name below the nations' names on a political map.
+ */
+export function regionLabel(layout, region, theme, { penalty, area, defs, maxSize } = {}) {
+  const type = area
+    ? regionType(area, region.name, { maxSize })
+    : { tier: 'medium', size: 1.0, ls: 0.25, caps: true, arc: false };
+  const angle = regionAngle(region, area);
+  const arcs = !!defs && type.arc && Math.abs(angle) <= 30;
+  const smallType = { size: 0.8, ls: 0.04, caps: false, sag: 0 };
+  const capsTries = [];
+  for (const scale of [1, 0.85, 0.72, 0.6]) {
+    const size = type.size * scale;
+    if (scale < 1 && size < 0.9) break;
+    const sag = arcs && size >= 1.2 ? 0.05 : 0;
+    capsTries.push(
+      { size, ls: type.ls, caps: true, sag },
+      { size, ls: type.ls * 0.4, caps: true, sag },
     );
+  }
+  const tries = type.caps
+    ? [...capsTries, smallType]
+    : [
+        { size: type.size, ls: type.ls, caps: false, sag: 0 },
+        { size: 0.72, ls: 0.02, caps: false, sag: 0 },
+      ];
+  const origin = [region.x, region.y];
+  const reach = Math.max(REGION_REACH, (area?.major ?? 0) * REGION_REACH_SHARE);
+  // an area the map knows (not one guessed from the land between names) offers spots all over it,
+  // nearest its point first
+  const overArea = (area && area.source !== 'shared' ? area.cells : [])
+    .filter(([x, y]) => Math.round(x) % 2 === 0 && Math.round(y) % 2 === 0)
+    .map(([x, y]) => [x - origin[0], y - origin[1]])
+    .sort((p, q) => Math.hypot(...p) - Math.hypot(...q))
+    .slice(0, 400);
+  const nudges = [...REGION_NUDGES, ...overArea, ...REGION_RING];
+  // a name is read as the name of the land it is written on: points of it outside its own area cost
+  const outside = boxes =>
+    area?.cells.length
+      ? boxes
+          .flatMap(b =>
+            boxes.length > 1
+              ? [[(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]]
+              : [0.1, 0.3, 0.5, 0.7, 0.9].map(f => [b.x0 + (b.x1 - b.x0) * f, (b.y0 + b.y1) / 2]),
+          )
+          .filter(p => !area.has(p)).length * 3
+      : 0;
+  let pick = null;
+  for (const t of tries) {
+    const text = t.caps ? region.name.toUpperCase() : region.name;
+    const width = textWidth(text, t.size, t.ls, t.caps ? CAPS_WIDTH : 0.56);
+    const sag = t.sag * width;
+    const boxesAt = at => arcBoxes(at, width, t.size * (t.caps ? 0.9 : 1.1), angle, sag);
+    const found = bestNudge(layout, origin, nudges, boxesAt, {
+      lines: AREA_LINES,
+      valid: at =>
+        Math.hypot(at[0] - origin[0], at[1] - origin[1]) <= reach ||
+        (overArea.length > 0 && area.has(at)),
+      penalty: (at, boxes) =>
+        (penalty?.(at, boxes) ?? 0) +
+        outside(boxes) +
+        new Set(boxes.flatMap(b => layout.linesThrough(b, ['river']))).size,
+    });
     if (!found) continue;
-    found.size = size;
-    found.ls = ls;
-    found.score ??= 0;
+    Object.assign(found, { ...t, text, width, sag, score: found.score ?? 0 });
+    // the largest name clear of other text wins, even across a river or two (a forest has rivers)
+    if (found.clean && found.score <= REGION_FAIR) {
+      pick = found;
+      break;
+    }
     if (!pick || found.score < pick.score) pick = found;
-    if (!found.score) break;
   }
   if (!pick) return layout.omit(region.name, 'region');
-  const { size, ls, at, boxes } = pick;
+  const { size, ls, at, boxes, caps, text, width, sag } = pick;
   layout.count(!!pick.clean, region.name);
   boxes.forEach(b => layout.reserve(b, true));
-  layout.note(region.name, 'region', boxes, { at, rotation: region.rotation || 0 });
-  const rotate = region.rotation ? ` transform="rotate(${region.rotation} ${at[0]} ${at[1]})"` : '';
-  return `<text x="${f2(at[0])}" y="${f2(at[1])}" text-anchor="middle" dominant-baseline="middle"${rotate} ${textAttrs(size, { fill: theme.relief, halo: theme.reliefHalo, italic: true, ls })}>${esc(region.name)}</text>`;
+  layout.note(region.name, 'region', boxes, { at, rotation: angle, tier: type.tier });
+  const style = {
+    fill: theme.relief,
+    halo: theme.reliefHalo,
+    italic: !caps,
+    ls,
+    haloWidth: caps ? 0.3 : 0.28,
+  };
+  if (sag) {
+    const id = `region${defs.length}`;
+    const line = arcLine(at, width, angle, sag, 1.3).map(p => [p[0] * 10, p[1] * 10]);
+    defs.push(`<path id="${id}" d="${smoothPathD(line)}"/>`);
+    return `<g transform="scale(0.1)"><text ${textAttrs(size, { ...style, k: 10 })}><textPath href="#${id}" startOffset="50%" text-anchor="middle"><tspan dy="${f2(size * 3.4)}">${esc(text)}</tspan></textPath></text></g>`;
+  }
+  const rotate = angle ? ` transform="rotate(${angle} ${f2(at[0])} ${f2(at[1])})"` : '';
+  return `<text x="${f2(at[0])}" y="${f2(at[1])}" text-anchor="middle" dominant-baseline="middle"${rotate} ${textAttrs(size, style)}>${esc(text)}</text>`;
 }
 
 // ---- nation names -----------------------------------------------------------------------------------

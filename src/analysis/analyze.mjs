@@ -133,6 +133,7 @@ export async function analyze(
   if (reuse('world')) {
     say('  world.json already exists (use --redo world to regenerate); re-checking it.');
     const { world } = autofix(project.world());
+    if (digest.mapFocus) world.meta.mapFocus = digest.mapFocus;
     world.meta.coverage = schemaCoverage(digest, world);
     return saveResult(project, world, validateWorld(world));
   }
@@ -154,6 +155,8 @@ export async function analyze(
   for (let attempt = 0; ; attempt++) {
     const fixed = autofix(world);
     world = fixed.world;
+    // what kind of map the story needs is the digest's call, not the geometry stage's
+    if (digest.mapFocus) world.meta.mapFocus = digest.mapFocus;
     fixed.notes.forEach(note => say(`  autofix: ${note}`));
     const report = validateWorld(world);
     say(

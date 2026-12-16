@@ -16,6 +16,7 @@ import {
   LANDMARK_KINDS,
   ROUTE_KINDS,
   SEA_FEATURE_KINDS,
+  SETTINGS,
   isHex,
   frameOf,
   normalize,
@@ -25,6 +26,7 @@ import { validateTerrain } from '../terrain/plan.mjs';
 import { offMapButDrawn } from './coverage.mjs';
 
 const VOLCANO_ON_PLACE = 0.6; // a volcano closer than this to a named place hides its symbol
+const RIVER_ROUTE_NEAR = 2.5; // a river-route point this close to a drawn river is on it
 
 /** Point-in-land / lake / distance-to-coast predicates for a world (unroughened polygons). */
 export function makeLandTest(world) {
@@ -135,6 +137,18 @@ export function validateWorld(world) {
         );
       else if (pn > 2) warn(`${pn.toFixed(1)}% of the land is unclaimed.`);
     }
+  }
+
+  // a nation is a territory someone rules: a people, a single hall or a monster's lair is a place.
+  // On a journey or regional map (meta.mapFocus, from the digest) a "nation" with one town or none
+  // is almost always one of those, promoted to fill the land; a political map keeps its city-states
+  const political = !['journey', 'regional'].includes(w.meta?.mapFocus);
+  for (const n of political ? [] : w.nations) {
+    const held = w.cities.filter(c => c.nation === n.id).length;
+    if (held < 2 && n.status !== 'disputed')
+      error(
+        `nation "${n.name ?? n.id}" holds ${held} settlement(s): a people, a lord's hall or a lair is a place (a city, a landmark) or a region label, not a state. Keep a nation only when the story gives it land it rules (a border, a frontier, towns); otherwise remove it and name its land with a region.`,
+      );
   }
 
   // cities
@@ -268,14 +282,32 @@ export function validateWorld(world) {
     }
     if (r.kind && !ROUTE_KINDS.includes(r.kind))
       warn(`route "${r.name ?? i}": unknown kind "${r.kind}". Use: ${ROUTE_KINDS.join(', ')}.`);
+    if (r.kind === 'river') {
+      // a voyage on a river or a lake: its points lie on water, on a drawn river or in a lake
+      const onWater = p =>
+        !T.inLand(p) ||
+        w.lakes.some(
+          l => ((p[0] - l.x) / (l.rx ?? 1)) ** 2 + ((p[1] - l.y) / (l.ry ?? 0.6)) ** 2 <= 1.2,
+        ) ||
+        w.rivers.some(rv => rv.path?.length > 1 && distToPolyline(p, rv.path) <= RIVER_ROUTE_NEAR);
+      const share = r.path.filter(onWater).length / r.path.length;
+      if (share < 0.6)
+        warn(
+          `river route "${r.name ?? i}": only ${(share * 100) | 0}% of its points are on a river or a lake; draw it along the river it follows.`,
+        );
+      continue;
+    }
     const onLand = r.path.filter(p => T.inLand(p)).length / r.path.length;
     if (r.kind === 'sea' && onLand > 0.5)
       warn(`sea route "${r.name ?? i}": ${(onLand * 100) | 0}% of its points are on land.`);
     if (r.kind !== 'sea' && onLand < 0.6)
       warn(
-        `route "${r.name ?? i}": only ${(onLand * 100) | 0}% of its points are on land; use kind "sea" for sea lanes.`,
+        `route "${r.name ?? i}": only ${(onLand * 100) | 0}% of its points are on land; use kind "sea" for sea lanes and "river" for voyages on a river or a lake.`,
       );
   }
+
+  // where the story puts a place is a hard constraint, like who borders whom
+  for (const m of placeSettings(w)) error(m);
 
   // sea features: areas (reef, shoal) and lines (current, trench), all in the sea
   for (const [i, s] of w.seaFeatures.entries()) {
@@ -299,6 +331,8 @@ export function validateWorld(world) {
     if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
   }
 
+  for (const m of regionOverlaps(w)) error(m);
+
   for (const e of offMapButDrawn(w))
     warn(
       `"${e.name}" is listed in meta.offMap (left off the map on purpose) but the map names it: remove it from offMap, or from the map.`,
@@ -314,7 +348,7 @@ export function validateWorld(world) {
   const emptiness = emptyLand(w, T, F);
   if (emptiness.largest && emptiness.largest.radius > EMPTY_RADIUS * 1.4)
     warn(
-      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add towns, landmarks, a region or forest name, or a route there if the story allows (mark inventions as proposals).`,
+      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add what the story puts there (a town, a landmark, a route), marking inventions as proposals; never a region name only to fill space. Wild land the story leaves unnamed may stay empty.`,
     );
 
   // Shape problems never block a build (they are judgement calls), but they are reported so the
@@ -387,6 +421,29 @@ export function duplicateNames(world) {
   return [...groups.values()].filter(g => g.kinds.length > 1).map(g => [g.name, g.kinds]);
 }
 
+/**
+ * Two region names for much the same land: a region whose point lies inside another's area (rx, ry)
+ * while being more than a quarter of its size. A small region inside a large one (a realm inside a
+ * forest) is fine. Regions without rx and ry are not compared.
+ * @returns {string[]} one message per pair
+ */
+export function regionOverlaps(w) {
+  const sized = (w.regions ?? []).filter(r => r.rx > 0 && r.ry > 0);
+  const inside = (r, p) => ((p.x - r.x) / r.rx) ** 2 + ((p.y - r.y) / r.ry) ** 2 <= 1;
+  const out = [];
+  for (let i = 0; i < sized.length; i++)
+    for (let j = i + 1; j < sized.length; j++) {
+      const [a, b] = [sized[i], sized[j]];
+      if (!inside(a, b) && !inside(b, a)) continue;
+      const ratio = Math.min(a.rx * a.ry, b.rx * b.ry) / Math.max(a.rx * a.ry, b.rx * b.ry);
+      if (ratio > 0.25)
+        out.push(
+          `regions "${a.name}" and "${b.name}" name much the same land (one centre lies in the other's area, and it is more than a quarter of its size): keep one name for it, or make one a small part of the other (rx, ry a quarter of its area or less) and move it to that part.`,
+        );
+    }
+  return out;
+}
+
 /** A point of land further than this from every named feature counts as "empty" (map units). */
 const EMPTY_RADIUS = 9;
 
@@ -422,4 +479,89 @@ export function emptyLand(w, T, F) {
         largest = { at: [Math.round(x), Math.round(y)], radius: nearest };
     }
   return { percent: land ? (100 * empty) / land : 0, largest };
+}
+
+const FOREST_TYPES = ['temperate_forest', 'boreal_forest', 'tropical_forest'];
+const WHERE = {
+  valley: 'in a valley',
+  lake: 'on a lake',
+  lakeshore: 'on a lake shore',
+  river: 'on a river',
+  coast: 'on the coast',
+  mountain: 'on a mountain',
+  forest: 'in a forest',
+  plain: 'on open land',
+  marsh: 'in a marsh',
+};
+
+/**
+ * The places whose `setting` (where the story says they stand) the map contradicts: a town "in a
+ * valley" on an open plain, a town "on the lake" on dry land, a lone mountain's halls far from any
+ * mountain. Each message says what to change.
+ * @returns {string[]}
+ */
+export function placeSettings(world) {
+  const w = normalize(world);
+  const T = makeLandTest(w);
+  const out = [];
+  const valleys = (w.terrain?.features ?? []).filter(
+    f => f.type === 'valley' && f.path?.length >= 2,
+  );
+  const peaks = w.hills.filter(h => h.peak);
+  const lakeDist = p =>
+    Math.min(
+      Infinity,
+      ...w.lakes.map(l => {
+        const k = Math.hypot((p[0] - l.x) / (l.rx || 1), (p[1] - l.y) / (l.ry || 1));
+        return Math.max(0, k - 1) * Math.min(l.rx || 1, l.ry || 1);
+      }),
+    );
+  const riverDist = p =>
+    Math.min(
+      Infinity,
+      ...w.rivers.filter(r => r.name && r.path?.length > 1).map(r => distToPolyline(p, r.path)),
+    );
+  const mountainDist = p =>
+    Math.min(
+      Infinity,
+      ...w.mountains
+        .filter(m => m.path?.length > 1)
+        .map(m => distToPolyline(p, m.path) - (m.width ?? 2) / 2),
+      ...peaks.map(h => Math.hypot(p[0] - h.x, p[1] - h.y) - (h.rx ?? 2.5)),
+    );
+  const biomeAt = p =>
+    [...w.biomes].reverse().find(b => b.polygon?.length > 2 && pointInPoly(p, b.polygon))?.type;
+  const checks = {
+    valley: p =>
+      valleys.some(f => distToPolyline(p, f.path) <= (f.width ?? 4) / 2 + 0.5) ||
+      'add a terrain "valley" feature whose path runs through it',
+    lake: p => lakeDist(p) <= 0.3 || 'put it inside the lake (on the water)',
+    lakeshore: p => lakeDist(p) <= 1.5 || 'put it on the lake shore, within 1.5 units of the water',
+    river: p => riverDist(p) <= 1.5 || 'put it on the river bank, or route the river past it (via)',
+    coast: p => T.coastDist(p) <= 1.5 || 'put it on the coast',
+    mountain: p =>
+      mountainDist(p) <= 1.5 ||
+      'put it on the mountain (a range or a peak feature) or move the mountain to it',
+    forest: p =>
+      !w.biomes.length ||
+      FOREST_TYPES.includes(biomeAt(p)) ||
+      'put it inside a forest (a forest region, or a biome feature of forest around it)',
+    marsh: p =>
+      !w.biomes.length ||
+      biomeAt(p) === 'wetland' ||
+      'put it in a wetland (a biome feature of wetland)',
+    plain: p => mountainDist(p) > 1.5 || 'move it off the mountains, onto open land',
+  };
+  for (const place of [...w.cities, ...w.landmarks]) {
+    const s = place.setting;
+    if (!s || !Number.isFinite(place.x) || !Number.isFinite(place.y)) continue;
+    if (!SETTINGS.includes(s)) {
+      out.push(`"${place.name}": unknown setting "${s}". Use: ${SETTINGS.join(', ')}.`);
+      continue;
+    }
+    const ok = checks[s]([place.x, place.y]);
+    if (ok !== true)
+      out.push(`the story puts "${place.name}" ${WHERE[s]}, the map does not: ${ok}.`);
+  }
+  return out;
 }

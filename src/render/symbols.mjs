@@ -182,6 +182,21 @@ export function mountainGlyphs(world) {
     });
   }
   for (const hill of w.hills) {
+    // a lone peak (a "Lonely Mountain", a volcano standing alone): one great mountain and nothing round it
+    if (hill.peak) {
+      glyphs.push({
+        kind: 'peak',
+        lone: true, // kept even where a stream rises on its flank
+        x: hill.x,
+        y: hill.y + 0.4,
+        // a low one (a hill a village sits under) is a worn knoll, a high one a great mountain
+        worn: (hill.height ?? 1) < 0.6,
+        h: Math.min(4, 0.8 + (hill.height ?? 1) * 2.2),
+        snow: !!hill.snow,
+        seed: random(),
+      });
+      continue;
+    }
     // a named hill is a landmark of the story (a lookout, a tooth of rock): one worn peak marks it
     if (hill.name)
       glyphs.push({
@@ -223,7 +238,7 @@ export function mountainGlyphs(world) {
     ].some(p => water.near(p, 0.22));
   };
   return fitIslands(
-    glyphs.filter(g => g.kind === 'volcano' || (footOnLand(g, onLand) && !onWater(g))),
+    glyphs.filter(g => g.kind === 'volcano' || g.lone || (footOnLand(g, onLand) && !onWater(g))),
     w,
     { size: g => g.h, set: (g, v) => (g.h = v), share: 0.42, min: 0.35 },
   );

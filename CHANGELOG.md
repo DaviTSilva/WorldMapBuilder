@@ -4,6 +4,32 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-16
+
+Corrections and improvements found by testing published novels: maps that follow what the story says (map focus, place settings, lone peaks, valleys, long lakes), region names sized to their area, PDF input, and rivers on maps cut out of a continent.
+
+### Added
+- PDF stories: `wmb new`, `add`, `build` and the Studio read `.pdf` files (and folders pick them up). The text layer is read with pdf.js; lines are rebuilt from glyph positions, running heads and page numbers dropped, wrapped lines joined into paragraphs, hyphenated words rejoined (keeping clitics such as `disse-lhe`) and chapter headings marked for the excerpt. Scanned and password-protected PDFs fail with advice. See [ADR 0007](docs/adr/0007-pdf-input-with-pdfjs.md).
+- Map focus: the digest says whether the story needs a political, a journey or a regional map (`meta.mapFocus`). On a journey or regional map, a "nation" with one town or none is a validation error (a people, a hall or a lair is a place or a region label), and the design and world prompts draw realms without a stated frontier as region labels, with no borders.
+- Place settings: the digest records where the story puts each place (`setting`: valley, lake, lakeshore, river, coast, mountain, forest, plain, marsh) and its shape. Cities and landmarks carry it; `check` reports, as an error the repair loop acts on, a town "in a valley" on open land, a town "on the lake" on dry ground, and so on.
+- Terrain features `peak` (one mountain standing alone: a lone volcano, a "Lonely Mountain"; drawn as one great peak with its name) and `valley` (a floor sunk between two walls of high ground). Lake features take `rx` and `ry`, so a long lake runs the way the story says (it was a random ellipse). Names are checked too: a range named lone or solitary, a lone peak with a range close by, and a lake named long that is not are plan errors.
+- Settled land is farmed: forest round every town becomes fields, unless the story sets the town in the forest (or a marsh, a mountain, a lake).
+- Region names that say desolation, heath or fields imply badlands, heath or farmland (generator and QA).
+- Autofix moves landmarks heaped on a town (or on each other) just far enough out for the town's name, before route ends are joined to them, and runs a road that stops in open land on to the named river ahead of it (a ford, a ferry); the QA accepts a route that ends on a river.
+- Labels: a town built on a lake may be named over its own water; a lone peak is named before the landmarks on its slopes and they go round its glyph; a name set above or below a place at the map's edge slides to stay on the map.
+- Route kind `river`: a voyage by boat, raft or barrel on a river or across a lake. Autofix lays each leg whose two ends are on one river along that river's drawn course; `check` warns when under 60 % of a river route is on a river or a lake. Drawn as fine dark dashes over the river, labelled in blue, with its own legend row (six languages).
+- Region names are set as large as the area they name. A region may carry `rx` and `ry` (the half-width and half-height of its land); without them the area is the terrain feature of the same name (a valley, a peak, a lake), the stretch of the biome the name names ("... Forest"), or, last, the land between the other names' points. A large area is named in wide spaced capitals on a gentle arc (up to 1.9 units tall; 1.5 on a political map, under the nations' names), a medium one in spaced capitals, a small one in a plain italic name. The name stays over its own area, and route names are placed after area names.
+- `check` errors when two regions name much the same land (one centre inside the other's area, more than a quarter of its size); a small region inside a large one is fine.
+
+### Fixed
+- Names on the map start with a capital ("vau" is written "Vau"); a name and the same name with a leading article ("O Ermo", "Ermo") are written once; land that runs off two sides of the frame (a continent cut by the map) is no longer named across the whole map as if it were an island.
+- The design and world prompts no longer ask for region names to fill blank land: wild land the story leaves unnamed stays unnamed. Invented region names crowded journey maps.
+- Maps cut out of a continent (land past every edge, no sea in the frame): a river whose mouth lies past the frame runs off the map there, a river with no sea within reach leaves at the cheapest edge, and unnamed streams drain off the frame too. Before, every such river was dropped with "no way to the sea".
+
+### Changed
+- New runtime dependency `pdfjs-dist` 5.4 (loaded only when a PDF is read); Node ≥ 20.16 is now required. `doctor` checks both.
+- Documentation: every map and Studio screenshot was redone with 0.3.1. The README now opens with what the tool does and lists the versions; `docs/EVOLUTION.md` is the release notes, with the maps each version made. The `ember-reach-terrain` example was re-analysed with 0.3.1 (7 composition QA issues instead of 23).
+
 ## [0.3.0] — 2026-12-15
 
 ### Added

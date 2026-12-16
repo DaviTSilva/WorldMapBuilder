@@ -1,6 +1,6 @@
 {
   "name": "worldmapbuilder",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Turn any story into a political, geographic and narrative world map: LLM analysis -> structural sketch -> AI-painted art (ComfyUI) -> labelled SVG.",
   "type": "module",
   "bin": {
@@ -19,11 +19,12 @@
     "quality": "node scripts/quality-gate.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.16"
   },
   "license": "MIT",
   "dependencies": {
-    "@resvg/resvg-js": "^2.6.2"
+    "@resvg/resvg-js": "^2.6.2",
+    "pdfjs-dist": "~5.4.624"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

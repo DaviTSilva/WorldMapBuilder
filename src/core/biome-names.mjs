@@ -33,6 +33,18 @@ export const NAME_BIOMES = [
       /\b(marsh|swamp|fen|bog|pantano|brejo|pantanal|varzea|marais|sumpf|palude|mangroves?|mangue)\b/,
     biomes: ['wetland', 'tropical_forest'],
   },
+  {
+    words: /\b(desolation|desolacao|desolacion|wastes?|wasteland|badlands|devastacao)\b/,
+    biomes: ['badlands', 'semi_arid', 'desert', 'highland', 'tundra'],
+  },
+  {
+    words: /\b(heath|moors?|moorland|charnecas?|brejais|landes?|heide|brughiera)\b/,
+    biomes: ['grassland', 'highland', 'tundra', 'semi_arid', 'badlands'],
+  },
+  {
+    words: /\b(fields|meadows?|prados?|campos|campinas|pastures?|pastos|champs|wiesen|prati)\b/,
+    biomes: ['farmland', 'grassland', 'savanna', 'mediterranean'],
+  },
   { words: /\b(tundra)\b/, biomes: ['tundra', 'ice', 'boreal_forest'] },
   { words: /\b(ice|glaciers?|gelo|geleiras?|hielo|glaciar)\b/, biomes: ['ice', 'tundra'] },
 ];

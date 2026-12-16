@@ -1,7 +1,7 @@
 // Rivers of a terrain plan (T4): routed over the heightmap, then given meanders and deltas.
 //
 //   route    cheapest path on the grid from the source to the sea (or to `mouth`, or to the river it
-//            flows `into`); climbing costs a lot and low ground is cheap, so rivers go round ranges
+//            flows `into`, or off the map where the land runs past the frame); climbing costs a lot and low ground is cheap, so rivers go round ranges
 //            and settle in valleys and plains
 //   meander  the routed line is smoothed and swings sideways with a wavelength and an amplitude that
 //            vary along it, larger on flat lowland; it is pulled back wherever a swing would leave land
@@ -213,6 +213,33 @@ function wander(pts, seed, onLand, anchors = []) {
   });
 }
 
+/** Whether cell i lies on the frame's edge. */
+const onEdge = (field, i) => {
+  const x = i % field.w,
+    y = (i / field.w) | 0;
+  return x === 0 || y === 0 || x === field.w - 1 || y === field.h - 1;
+};
+
+/** p carried to the frame edge nearest to it (p itself when it is outside: clamped onto the edge). */
+export function toFrame(field, [x, y]) {
+  const W = field.w * field.cell,
+    H = field.h * field.cell;
+  if (x < 0 || y < 0 || x > W || y > H)
+    return [Math.min(W, Math.max(0, x)), Math.min(H, Math.max(0, y))];
+  const d = [x, W - x, y, H - y];
+  const k = d.indexOf(Math.min(...d));
+  return [k === 0 ? 0 : k === 1 ? W : x, k === 2 ? 0 : k === 3 ? H : y];
+}
+
+/** A mouth on or past the frame edge, over land: the river leaves the map there. */
+const offMap = (field, p) => {
+  const W = field.w * field.cell,
+    H = field.h * field.cell,
+    m = field.cell;
+  const out = p[0] < m || p[1] < m || p[0] > W - m || p[1] > H - m;
+  return out && field.land[cellOf(field, toFrame(field, p))] > 0;
+};
+
 /** Index of the field cell under p. */
 export const cellOf = (field, [x, y]) =>
   Math.min(field.h - 1, Math.max(0, Math.floor(y / field.cell))) * field.w +
@@ -259,12 +286,19 @@ function byParent(rivers) {
   return out;
 }
 
+/** Whether p lies inside a lake feature's ellipse scaled by k (size, or rx/ry when the plan gives them). */
+export function inLakeFeature(f, p, k = 1) {
+  const rx = (Number.isFinite(f.rx) ? f.rx : (f.size ?? 1.5)) * k,
+    ry = (Number.isFinite(f.ry) ? f.ry : (f.size ?? 1.5)) * k;
+  return ((p[0] - f.at[0]) / rx) ** 2 + ((p[1] - f.at[1]) / ry) ** 2 <= 1;
+}
+
 /** The lake feature a plan river ends in: named by `into`, or holding its `mouth`. */
 export function lakeOf(plan, r) {
   const lakes = (plan.features ?? []).filter(f => f.type === 'lake' && f.at);
   if (r.into) return lakes.find(f => f.name && f.name === r.into) ?? null;
   if (!r.mouth) return null;
-  return lakes.find(f => dist(f.at, r.mouth) <= (f.size ?? 1.5) * 1.2) ?? null;
+  return lakes.find(f => inLakeFeature(f, r.mouth, 1.2)) ?? null;
 }
 
 /**
@@ -291,8 +325,13 @@ export function routeRivers(field, plan, { lobes = true } = {}) {
     } else if (lake) {
       // a river that ends in a lake (`into` names it, or `mouth` is inside it) ends there and
       // nowhere else: an endorheic river never reaches the sea
-      isTarget = i => dist(field.point(i), lake.at) <= (lake.size ?? 1.5) * 0.6;
+      isTarget = i => inLakeFeature(lake, field.point(i), 0.6);
       r = { ...r, lake: lake.at };
+    } else if (r.mouth && offMap(field, r.mouth)) {
+      // a mouth past the frame over land (a map cut out of a continent): the river runs off the map
+      // there and reaches its sea (or its lake) beyond it
+      const exit = toFrame(field, r.mouth);
+      isTarget = i => field.land[i] > 0 && onEdge(field, i) && dist(field.point(i), exit) <= 4;
     } else if (r.mouth) {
       // the mouth the plan asks for may sit a little inland or offshore of the generated coast:
       // aim at the coastal sea nearest to it
@@ -323,12 +362,18 @@ export function routeRivers(field, plan, { lobes = true } = {}) {
       continue;
     }
     if (!path && (r.mouth || parent)) path = route(field, start, i => field.land[i] <= 0);
+    // no sea within reach (the land runs past the frame): the river leaves the map at the edge
+    // that is cheapest to reach
+    if (!path && !parent) path = route(field, start, i => field.land[i] > 0 && onEdge(field, i));
     if (path && head.length) path = [...head, ...path.slice(1)];
     if (!path) {
       warnings.push(`river "${r.name}": no way to the sea from [${r.source}].`);
       continue;
     }
     const entry = { ...r, path, parent: parent?.name ?? null };
+    const last = cellOf(field, path.at(-1));
+    if (!parent && !r.lake && field.land[last] > 0 && onEdge(field, last))
+      entry.exit = toFrame(field, path.at(-1));
     if (deltas[r.name] && !parent) {
       if (lobes) growLobe(field, entry, deltas[r.name]);
       else deltaToSea(field, entry, deltas[r.name]); // a kept coast already has its delta's land
@@ -412,6 +457,7 @@ export function finishRivers(field, routed, { seed, onLand }) {
       if (r.parent && done[r.parent])
         return [...line.slice(0, -1), nearestPointOn(done[r.parent], line.at(-1))];
       if (r.lake) return [...line.slice(0, -1), r.lake];
+      if (r.exit) return [...line.slice(0, -1), r.exit];
       return reachSea(line, onLand);
     };
     let path;
