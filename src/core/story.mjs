@@ -1,7 +1,9 @@
-// Reads a story / lore file into plain text: .md .txt .html .docx (dependency-free; PDF is rejected with advice).
+// Reads a story / lore file into plain text: .md .txt .html .docx (dependency-free) and .pdf (text layer,
+// through pdf.js: see pdf.mjs).
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { readPdf } from './pdf.mjs';
 
 function unzipEntry(buf, wanted) {
   // Minimal ZIP reader: find the End Of Central Directory record, walk the central directory to the wanted entry.
@@ -41,7 +43,11 @@ const decode = s =>
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
     .replace(/&amp;/g, '&');
 
-export function readStory(path) {
+/**
+ * @param {string} path
+ * @returns {Promise<string>}
+ */
+export async function readStory(path) {
   const ext = extname(path).toLowerCase();
   if (ext === '.docx') {
     const xml = unzipEntry(readFileSync(path), 'word/document.xml').toString('utf8');
@@ -53,10 +59,7 @@ export function readStory(path) {
         .replace(/<[^>]+>/g, ''),
     );
   }
-  if (ext === '.pdf')
-    throw new Error(
-      'PDF is not supported directly. Export it to .txt/.md/.docx (or copy the text) and try again.',
-    );
+  if (ext === '.pdf') return readPdf(readFileSync(path));
   const raw = readFileSync(path, 'utf8').replace(/^\uFEFF/, ''); // drop a UTF-8 byte-order mark
   if (ext === '.html' || ext === '.htm')
     return decode(
@@ -69,7 +72,7 @@ export function readStory(path) {
 }
 
 /** Extensions read when a folder is given as a story source. */
-export const STORY_EXTENSIONS = ['.md', '.markdown', '.txt', '.html', '.htm', '.docx'];
+export const STORY_EXTENSIONS = ['.md', '.markdown', '.txt', '.html', '.htm', '.docx', '.pdf'];
 
 /**
  * Expands story sources into a sorted list of files: files are kept as given, folders contribute every

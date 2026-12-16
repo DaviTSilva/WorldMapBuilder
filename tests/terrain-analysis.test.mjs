@@ -108,7 +108,7 @@ test('analysis: the model writes a terrain plan and the code draws the land from
   try {
     const project = Project.create('t-terrain-analyze');
     project.update({ aspect: '16:9' });
-    project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
+    await project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
     project.cfg.llm = { provider: 'openai', baseUrl: mock.url, model: 'mock' };
     process.env.OPENAI_API_KEY = 'test';
     const { world, report } = await analyze(project, { say: s => log.push(s) });

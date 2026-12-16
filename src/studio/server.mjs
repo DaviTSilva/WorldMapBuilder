@@ -134,7 +134,7 @@ export function createStudioServer() {
         const append = req.headers['x-append'] === '1' && Project.exists(name);
         const p = Project.create(name);
         // The upload is written under its own (sanitised) file name, in a private temporary folder: the
-        // extension decides how .docx/.html are converted and the name labels the source in the story.
+        // extension decides how .docx/.html/.pdf are converted and the name labels the source in the story.
         const safeName = basename(fname)
           .replace(/[^\p{L}\p{N} ._-]/gu, '_')
           .replace(/^\.+/, '');
@@ -142,7 +142,7 @@ export function createStudioServer() {
         try {
           const file = resolve(tmpDir, safeName || 'story.md');
           writeFileSync(file, body);
-          p.importStory(file, { append });
+          await p.importStory(file, { append });
         } finally {
           rmSync(tmpDir, { recursive: true, force: true });
         }

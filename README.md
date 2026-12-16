@@ -3,7 +3,7 @@
 **Drop in a story. Get a map.**
 
 [![CI](https://github.com/DaviTSilva/WorldMapBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/DaviTSilva/WorldMapBuilder/actions/workflows/ci.yml)
-![Node ≥20](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![Node ≥20.16](https://img.shields.io/badge/node-%E2%89%A520.16-339933)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 WorldMapBuilder reads any text that describes a world (a game bible, a novel chapter, RPG notes) and turns it into a finished fantasy map. A language model works out the politics and the physical geography. The tool then paints the land with a local Stable Diffusion model and draws borders, cities, rivers, labels, a legend and a compass on top as an editable, layered **SVG**.
@@ -152,6 +152,7 @@ The **[User guide](docs/USER_GUIDE.md)** walks through a full run with screensho
 ```bash
 node wmb.mjs build my-world.md --style dark-fantasy        # everything in one command
 node wmb.mjs new my-world bible.md plot.md lore/ --aspect 16:9   # many files or folders
+node wmb.mjs new my-book my-novel.pdf --aspect 3:2              # .md .txt .docx .html .pdf
 node wmb.mjs add my-world new-chapter.md                   # later: analysis is redone
 node wmb.mjs import-base my-world approved.png              # optional: coast from an image you like
 node wmb.mjs analyze my-world                              # story → terrain plan + world.json (validated)
@@ -183,14 +184,14 @@ flowchart LR
 ```
 
 - **A file-based pipeline.** Every stage reads and writes files in `projects/<name>/`. Finished stages are reused, so you can rerun, edit or replace any one stage without paying for the others again, LLM calls included.
-- **A small footprint.** It is plain Node ESM with **one runtime dependency** (`@resvg/resvg-js` for SVG→PNG). The HTTP server, PNG encoder, relief generator, geometry and label layout are about 5,000 lines of readable code.
+- **A small footprint.** It is plain Node ESM with **two runtime dependencies**: `@resvg/resvg-js` for SVG→PNG and `pdfjs-dist` to read PDF stories. The HTTP server, PNG encoder, relief generator, geometry and label layout are about 5,000 lines of readable code.
 - **Interchangeable providers.** Anthropic (with prompt caching), OpenAI-compatible APIs, Ollama, Claude Code and a manual paste-by-hand mode all sit behind one `ask()` function.
 - **Operations are part of the product.** The installer, `doctor`, HDD detection and a ComfyUI that is started on demand and kept warm (which cut the first-variant time from 220 s to 40 s) come from real failures documented in [SETUP.md](docs/SETUP.md#troubleshooting).
 
 Read more:
 
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**: the stages, source layout, performance work, and how to extend it.
-- **[Architecture Decision Records](docs/adr/README.md)**: why `world.json` is the single source of truth, why the analysis is staged with the validator in the loop, how the painter is conditioned, why Node has a single dependency, the provider abstraction, and why ComfyUI is managed locally.
+- **[Architecture Decision Records](docs/adr/README.md)**: why `world.json` is the single source of truth, why the analysis is staged with the validator in the loop, how the painter is conditioned, why Node has so few dependencies (and why PDF is the exception), the provider abstraction, and why ComfyUI is managed locally.
 - **[docs/WORLD_FORMAT.md](docs/WORLD_FORMAT.md)**: the `world.json` contract.
 
 ## Quality
@@ -200,7 +201,7 @@ npm run check     # eslint + prettier --check + node --test
 npm run eval      # metrics table for the bundled examples
 ```
 
-- **149 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
+- **156 offline tests** cover geometry, the validator and autofix, and the full analysis loop against a **mock LLM server** whose answer is deliberately broken. The test checks that autofix, repair and resume all happen as designed, with no new model calls on resume. Other tests cover rendering, label quality thresholds, i18n and Studio path traversal.
 - **Golden-output snapshots** (SHA-256) of the sketch, guide, heightfield and overlay catch any unintended change in rendering. `UPDATE_SNAPSHOTS=1` refreshes them and writes a diff for review.
 - **CI** runs lint, format and tests on Ubuntu and Windows with Node 20 and 22, and posts the eval table to the job summary.
 

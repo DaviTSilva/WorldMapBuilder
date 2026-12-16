@@ -63,14 +63,14 @@ test('legend follows the map language and can be overridden per map', () => {
   assert.match(composeMap(world).svg, /KEY</);
 });
 
-test('readStory converts html to text', () => {
+test('readStory converts html to text', async () => {
   const html = resolve(process.env.WMB_PROJECTS, 'story.html');
   writeFileSync(html, '<html><style>p{}</style><body><h1>Title</h1><p>A &amp; B</p></body></html>');
-  const text = readStory(html);
+  const text = await readStory(html);
   assert.match(text, /Title/);
   assert.match(text, /A & B/);
   assert.doesNotMatch(text, /p\{\}/);
-  assert.match(readStory(resolve(EXAMPLE_DIR, 'story.md')), /Hallund/);
+  assert.match(await readStory(resolve(EXAMPLE_DIR, 'story.md')), /Hallund/);
 });
 
 test('the frame is a graduated border inside the label margin', () => {
