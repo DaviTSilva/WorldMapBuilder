@@ -331,6 +331,8 @@ export function validateWorld(world) {
     if (onLand > 0.4) warn(`sea feature ${label}: ${(onLand * 100) | 0}% of it is on land.`);
   }
 
+  for (const m of regionOverlaps(w)) error(m);
+
   for (const e of offMapButDrawn(w))
     warn(
       `"${e.name}" is listed in meta.offMap (left off the map on purpose) but the map names it: remove it from offMap, or from the map.`,
@@ -346,7 +348,7 @@ export function validateWorld(world) {
   const emptiness = emptyLand(w, T, F);
   if (emptiness.largest && emptiness.largest.radius > EMPTY_RADIUS * 1.4)
     warn(
-      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add towns, landmarks, a region or forest name, or a route there if the story allows (mark inventions as proposals).`,
+      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add what the story puts there (a town, a landmark, a route), marking inventions as proposals; never a region name only to fill space. Wild land the story leaves unnamed may stay empty.`,
     );
 
   // Shape problems never block a build (they are judgement calls), but they are reported so the
@@ -417,6 +419,29 @@ export function duplicateNames(world) {
   add(w.routes, 'route');
   add(w.seaFeatures, 'sea feature');
   return [...groups.values()].filter(g => g.kinds.length > 1).map(g => [g.name, g.kinds]);
+}
+
+/**
+ * Two region names for much the same land: a region whose point lies inside another's area (rx, ry)
+ * while being more than a quarter of its size. A small region inside a large one (a realm inside a
+ * forest) is fine. Regions without rx and ry are not compared.
+ * @returns {string[]} one message per pair
+ */
+export function regionOverlaps(w) {
+  const sized = (w.regions ?? []).filter(r => r.rx > 0 && r.ry > 0);
+  const inside = (r, p) => ((p.x - r.x) / r.rx) ** 2 + ((p.y - r.y) / r.ry) ** 2 <= 1;
+  const out = [];
+  for (let i = 0; i < sized.length; i++)
+    for (let j = i + 1; j < sized.length; j++) {
+      const [a, b] = [sized[i], sized[j]];
+      if (!inside(a, b) && !inside(b, a)) continue;
+      const ratio = Math.min(a.rx * a.ry, b.rx * b.ry) / Math.max(a.rx * a.ry, b.rx * b.ry);
+      if (ratio > 0.25)
+        out.push(
+          `regions "${a.name}" and "${b.name}" name much the same land (one centre lies in the other's area, and it is more than a quarter of its size): keep one name for it, or make one a small part of the other (rx, ry a quarter of its area or less) and move it to that part.`,
+        );
+    }
+  return out;
 }
 
 /** A point of land further than this from every named feature counts as "empty" (map units). */

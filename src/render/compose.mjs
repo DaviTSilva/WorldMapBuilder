@@ -31,6 +31,7 @@ import { placeFurniture } from './furniture.mjs';
 import { mapSymbolsLayer, riversSvg, lakeShape } from './symbols.mjs';
 import { compositionQA, impliedBiomes, biomeAt } from './qa.mjs';
 import { readImageGrid } from '../analysis/base-image.mjs';
+import { regionAreas, polygonArea } from './areas.mjs';
 import {
   LabelLayout,
   placeCity,
@@ -55,7 +56,7 @@ import {
  *   stats.forced counts labels that could not find a collision-free position
  */
 export function composeMap(world, { artHref, theme: themeOverride, styleId, symbols = true } = {}) {
-  const w = normalize(world);
+  const w = capitalized(normalize(world));
   const frame = frameOf(w);
   const { W, H } = frame;
   const theme = { ...resolveStyle(w, styleId).theme, ...(themeOverride || {}) };
@@ -161,6 +162,8 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
         kind: 'hill',
         fill: theme.relief,
         halo: theme.reliefHalo,
+        // as tall as the peak: a great lone mountain is named like a range
+        size: Math.min(1.15, 0.75 + 0.35 * (h.height ?? 1)),
       }),
     );
   const landmarks = w.landmarks.map(l => placeLandmark(layout, l));
@@ -204,8 +207,6 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
   const shoalNames = new Set(w.seaFeatures.filter(s => !s.path).map(s => nameKey(s.name)));
   for (const s of w.seas)
     if (!shoalNames.has(nameKey(s.name))) geography.push(seaLabel(layout, s, theme, landTest));
-  for (const r of w.routes)
-    if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   for (const s of w.seaFeatures) {
     if (!s.name) continue;
     if (s.path) {
@@ -255,14 +256,31 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
         .length * 6
     );
   };
-  for (const r of w.regions)
+  // each region's name as large as its area, the largest first
+  const areas = regionAreas(w.regions, p => landTest.inLand(p), W, H, {
+    features: w.terrain?.features ?? [],
+    biomeOf: w.biomes.length ? p => biomeAt(w, p) : null,
+    impliedBiomes,
+  });
+  const byArea = w.regions.map((r, i) => [r, areas[i]]).sort((a, b) => b[1].area - a[1].area);
+  // under the nations' names on a political map
+  const maxSize = nations.length ? 1.5 : 1.9;
+  for (const [r, area] of byArea)
     geography.push(
-      regionLabel(layout, r, theme, { penalty: (_, boxes) => offBiome(r.name, boxes) }),
+      regionLabel(layout, r, theme, {
+        penalty: (_, boxes) => offBiome(r.name, boxes),
+        area,
+        defs,
+        maxSize,
+      }),
     );
   // a named island no nation covers (an uninhabited island, a map without states) is named like a
   // region, unless a region, sea or place already carries that name
   for (const land of w.land) {
     if (!land.name || land.polygon?.length < 3) continue;
+    // land running off two sides of the frame is a continent cut by the map, not an island: the
+    // map does not name it across everything (its regions name its parts)
+    if (edgesTouched(land.polygon, W, H) >= 2) continue;
     const at = interiorPoint(land.polygon);
     if (w.nations.some(n => n.polygon?.length >= 3 && pointInPoly(at, n.polygon))) continue;
     if (firstTime(land.name)) {
@@ -277,10 +295,17 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
           ])
           .filter(p => !pointInPoly(p, land.polygon)).length * 6;
       geography.push(
-        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, { penalty: offIsland }),
+        regionLabel(layout, { name: land.name, x: at[0], y: at[1] }, theme, {
+          penalty: offIsland,
+          area: polygonArea(land.polygon, W, H),
+          defs,
+        }),
       );
     }
   }
+  // route names last: a road's name can go anywhere along it, an area's name only over its area
+  for (const r of w.routes)
+    if (r.path?.length >= 2 && firstTime(r.name)) geography.push(routeLabel(onPath, r, theme));
   // with the vector layer the volcano is an illustrated cone with a glowing crater: no second marker
   if (!symbols) for (const v of w.volcanoes) geography.push(volcanoSymbol(v.x, v.y));
   for (const p of w.passes) {
@@ -404,13 +429,50 @@ function furnitureHoles(furniture, W, H) {
   return `<mask id="furnitureholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>`;
 }
 
-/** Names compared for de-duplication: case, accents and surrounding spaces do not count. */
+/**
+ * Names compared for de-duplication: case, accents, surrounding spaces and a leading article do not
+ * count ("O Ermo" and "Ermo" are one name).
+ */
 const nameKey = name =>
   String(name ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(ARTICLE, '');
+const ARTICLE = /^(the|o|a|os|as|el|la|los|las|le|les|l'|il|lo|gli|der|die|das)\s+/;
+
+/** How many sides of the frame a polygon reaches (within half a unit). */
+function edgesTouched(polygon, W, H) {
+  const b = bounds(polygon);
+  return [b.x0 <= 0.5, b.y0 <= 0.5, b.x1 >= W - 0.5, b.y1 >= H - 0.5].filter(Boolean).length;
+}
+
+/**
+ * The world with every name starting with a capital, as names on a map do ("vau" is written
+ * "Vau"); the world itself is not changed.
+ */
+function capitalized(w) {
+  const cap = name =>
+    typeof name === 'string' && name ? name[0].toLocaleUpperCase() + name.slice(1) : name;
+  const out = { ...w };
+  for (const key of [
+    'cities',
+    'landmarks',
+    'routes',
+    'rivers',
+    'mountains',
+    'lakes',
+    'regions',
+    'seas',
+    'passes',
+    'hills',
+    'seaFeatures',
+    'land',
+  ])
+    out[key] = (w[key] ?? []).map(x => (x?.name ? { ...x, name: cap(x.name) } : x));
+  return out;
+}
 
 /** @returns {string} the map SVG (see composeMap). */
 export const composeSvg = (world, options) => composeMap(world, options).svg;
