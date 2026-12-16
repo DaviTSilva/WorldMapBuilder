@@ -34,6 +34,7 @@ const LEGEND = {
     cave: 'Cave',
     port: 'Port',
     other: 'Landmark',
+    proposal: 'Proposed, not in the story',
   },
   pt: {
     legend: 'Legenda',
@@ -68,6 +69,7 @@ const LEGEND = {
     cave: 'Caverna',
     port: 'Porto',
     other: 'Ponto notável',
+    proposal: 'Proposto, não está na história',
   },
   es: {
     legend: 'Leyenda',
@@ -102,6 +104,7 @@ const LEGEND = {
     cave: 'Cueva',
     port: 'Puerto',
     other: 'Lugar notable',
+    proposal: 'Propuesto, no está en la historia',
   },
   fr: {
     legend: 'Légende',
@@ -136,6 +139,7 @@ const LEGEND = {
     cave: 'Grotte',
     port: 'Port',
     other: 'Lieu notable',
+    proposal: 'Proposé, absent du récit',
   },
   de: {
     legend: 'Legende',
@@ -170,6 +174,7 @@ const LEGEND = {
     cave: 'Höhle',
     port: 'Hafen',
     other: 'Sehenswürdigkeit',
+    proposal: 'Vorschlag, nicht in der Geschichte',
   },
   it: {
     legend: 'Legenda',
@@ -198,6 +203,7 @@ const LEGEND = {
     cave: 'Grotta',
     port: 'Porto',
     other: 'Luogo notevole',
+    proposal: 'Proposto, non è nella storia',
   },
 };
 

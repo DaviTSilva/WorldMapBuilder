@@ -52,6 +52,9 @@ test('landmarks and routes are checked, and empty land is measured', () => {
 
   const bare = exampleWorld();
   bare.cities = bare.regions = bare.landmarks = bare.routes = [];
+  // only a co-created map is asked to fill its blank land; by default the story decides
+  assert.ok(!validateWorld(bare).warnings.some(w => /large empty area/.test(w)));
+  bare.meta.creativity = 'cocreate';
   assert.ok(validateWorld(bare).warnings.some(w => /large empty area/.test(w)));
 });
 
@@ -92,7 +95,7 @@ test('analysis runs digest -> design -> world and repairs a broken answer (mock 
     await project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
     project.cfg.llm = { provider: 'openai', baseUrl: mock.url, model: 'mock' };
     process.env.OPENAI_API_KEY = 'test';
-    const { report } = await analyze(project, { say: () => {} });
+    const { report } = await analyze(project, { creativity: 'cocreate', say: () => {} });
     assert.deepEqual(mock.calls.slice(0, 3), ['digest', 'design', 'world']);
     assert.ok(mock.calls.includes('repair'), 'the repair loop ran');
     assert.deepEqual(report.errors, []);
@@ -102,14 +105,14 @@ test('analysis runs digest -> design -> world and repairs a broken answer (mock 
 
     // re-running reuses every finished stage: no new model calls
     const before = mock.calls.length;
-    await analyze(project, { say: () => {} });
+    await analyze(project, { creativity: 'cocreate', say: () => {} });
     assert.equal(mock.calls.length, before);
 
     // adding a document makes the story newer than the digest: every stage is redone, like make
     const extra = resolve(process.env.WMB_PROJECTS, 'appendix.md');
     writeFileSync(extra, '# Appendix\n\nA lighthouse stands on Ilha Sal.');
     await project.importStory(extra, { append: true });
-    await analyze(project, { say: () => {} });
+    await analyze(project, { creativity: 'cocreate', say: () => {} });
     assert.deepEqual(mock.calls.slice(before, before + 3), ['digest', 'design', 'world']);
   } finally {
     mock.close();
