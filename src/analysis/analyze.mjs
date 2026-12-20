@@ -21,6 +21,7 @@ import { complete, extractJson, ManualStep, detectProvider } from './llm.mjs';
 import { validateWorld, formatReport } from './validate.mjs';
 import { autofix } from './autofix.mjs';
 import { schemaCoverage } from './coverage.mjs';
+import { checkInvented } from './invented.mjs';
 import { terrainText, validateTerrain } from '../terrain/plan.mjs';
 import { generateTerrain } from '../terrain/generate.mjs';
 import { geoExcerpt, EXCERPT } from './extract.mjs';
@@ -49,6 +50,33 @@ const template = name => readFileSync(resolve(PROMPTS_DIR, name), 'utf8');
 const fill = (text, vars) => text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
 
 /**
+ * What the model may name. 'story' (the default): only what the story names; the land itself
+ * (coast, relief, rivers, climate) is still shaped where the story is silent. 'cocreate': the model
+ * may also add towns, landmarks and routes the geography justifies, each marked as a proposal and
+ * drawn on the map with an asterisk.
+ */
+export const CREATIVITY = ['story', 'cocreate'];
+const PLACES_RULES = {
+  story: {
+    SETTLEMENTS:
+      'every city, town and settlement the story names, and no other: this map shows only what the story names, so do not invent a town to fill land.',
+    FILL: 'Land the story says nothing about stays unnamed, however large: do not add towns, landmarks or routes the story does not name (the user has not asked for co-creation).',
+    CHECK_INVENTED:
+      'Check that every named city, landmark, region and route is named in the story; remove any that is not.',
+    WORLD_PLACES:
+      'Name only what the design (and so the story) names: no invented cities, landmarks, regions or routes. A validator rejects names that are not in the story.',
+  },
+  cocreate: {
+    SETTLEMENTS:
+      'every named city from the story plus the extra ones the geography needs (aim for 4-7 per major nation; none need be invented where nobody lives). Mark each invented one *(proposal)*.',
+    FILL: 'The user asked for co-creation: on a political or regional map, fill large blank interiors with what the story and the geography justify (a secondary town, a landmark, a route) and mark each *(proposal)*.',
+    CHECK_INVENTED: 'Mark everything you invented that the story did not state with *(proposal)*.',
+    WORLD_PLACES:
+      'The user asked for co-creation: on a political or regional map, leave no large blank interior (every point of land within about 9 units of a named feature: city, landmark, river, range, route; a validator reports the emptiest spot). Give every city, landmark and route you invented "proposal": true.',
+  },
+};
+
+/**
  * @param {import('../core/project.mjs').Project} project
  * @param {object} [options]
  * @param {'digest'|'design'|'world'|'all'|null} [options.redo] first stage to regenerate
@@ -65,16 +93,23 @@ export async function analyze(
     maxRepairs = 3,
     terrain = true,
     fullStory = false,
+    creativity,
     say = console.log,
   } = {},
 ) {
   const aspectKey = aspect || project.state().aspect || '16:9';
   if (!ASPECTS[aspectKey])
     throw new Error(`Unknown aspect "${aspectKey}". Use: ${Object.keys(ASPECTS).join(', ')}`);
-  project.update({ aspect: aspectKey });
+  const previousMode = project.state().creativity || 'story';
+  const mode = creativity || previousMode;
+  if (!CREATIVITY.includes(mode))
+    throw new Error(`Unknown creativity "${mode}". Use: ${CREATIVITY.join(', ')}`);
+  project.update({ aspect: aspectKey, creativity: mode });
+  const placesRules = PLACES_RULES[mode];
   const frame = frameOf({ meta: { aspect: aspectKey } });
 
   let story = project.story();
+  const wholeStory = story;
   let candidates = '';
   if (story.length > EXCERPT.threshold && !fullStory) {
     ({ story, candidates } = excerptStory(project, story, say));
@@ -84,7 +119,18 @@ export async function analyze(
   }
   const styles = styleIds().join(' | ');
   const ask = makeAsker(project, story, say);
-  const firstRedo = !redo ? Infinity : redo === 'all' ? 0 : STAGES.indexOf(redo);
+  let firstRedo = !redo ? Infinity : redo === 'all' ? 0 : STAGES.indexOf(redo);
+  // what the model may name changed: the design and the world are redone
+  if (mode !== previousMode && existsSync(project.file(OUTPUT_FILE.design))) {
+    say(
+      `  places: ${mode === 'story' ? 'only what the story names' : 'co-creation'} (was ${previousMode}): redoing design`,
+    );
+    firstRedo = Math.min(firstRedo, STAGES.indexOf('design'));
+  }
+  const storyCheck = world => {
+    world.meta.creativity = mode;
+    return checkInvented(world, wholeStory, { digest, creativity: mode });
+  };
   const mtime = file => (existsSync(project.file(file)) ? statSync(project.file(file)).mtimeMs : 0);
   const reuse = stage => {
     const output = mtime(OUTPUT_FILE[stage]);
@@ -123,6 +169,7 @@ export async function analyze(
         H: frame.H,
         DOC_LANG: docLang || language,
         DIGEST: JSON.stringify(digest, null, 1),
+        ...placesRules,
       }),
     );
     writeFileSync(project.file(OUTPUT_FILE.design), design.trim() + '\n');
@@ -134,8 +181,11 @@ export async function analyze(
     say('  world.json already exists (use --redo world to regenerate); re-checking it.');
     const { world } = autofix(project.world());
     if (digest.mapFocus) world.meta.mapFocus = digest.mapFocus;
+    world.meta.creativity = mode;
     world.meta.coverage = schemaCoverage(digest, world);
-    return saveResult(project, world, validateWorld(world));
+    const report = validateWorld(world);
+    report.errors.push(...storyCheck(world));
+    return saveResult(project, world, report);
   }
   const worldPrompt = fill(template('world.md'), {
     H: frame.H,
@@ -145,6 +195,7 @@ export async function analyze(
     EXAMPLE: JSON.stringify(fewShotExample()),
     TERRAIN: terrain ? fill(template('terrain.md'), { PLAN: terrainText() }) : '',
     DESIGN: design,
+    ...placesRules,
   });
   let world = drawTerrain(finalize(extractJson(await ask('world', worldPrompt)), aspectKey), say);
   // places the user decided to leave off the map survive a new world
@@ -157,8 +208,10 @@ export async function analyze(
     world = fixed.world;
     // what kind of map the story needs is the digest's call, not the geometry stage's
     if (digest.mapFocus) world.meta.mapFocus = digest.mapFocus;
+    world.meta.creativity = mode;
     fixed.notes.forEach(note => say(`  autofix: ${note}`));
     const report = validateWorld(world);
+    report.errors.push(...storyCheck(world));
     say(
       `  validation #${attempt}: ${report.errors.length} error(s), ${report.warnings.length} warning(s)`,
     );

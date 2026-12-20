@@ -150,6 +150,7 @@ export function createStudioServer() {
           p.update({
             aspect: req.headers['x-aspect'] || '16:9',
             style: req.headers['x-style'] || undefined,
+            creativity: req.headers['x-creativity'] === 'cocreate' ? 'cocreate' : 'story',
           });
         return send(res, 200, projectInfo(p.name));
       }

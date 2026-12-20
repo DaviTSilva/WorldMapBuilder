@@ -336,6 +336,14 @@ function legendRows(world, { t, hasBorders, symbols = false }) {
           ],
         }).replace(' clip-path="url(#landclip)"', ''),
     ]);
+  if (
+    ['cities', 'landmarks', 'routes', 'regions'].some(k => world[k].some(x => x.proposal === true))
+  )
+    rows.push([
+      t('proposal'),
+      (x, y) =>
+        `<text x="${f2(x)}" y="${f2(+y + 0.45)}" text-anchor="middle" font-family="${SERIF}" font-size="1.3" font-weight="700" fill="#1E1E1E">*</text>`,
+    ]);
   if (world.volcanoes.length)
     rows.push([
       t('volcano'),

@@ -7,18 +7,22 @@ import { loadConfig } from './core/config.mjs';
 import { loadStyles } from './paint/styles.mjs';
 import { buildMap, selftest, printReport, applyLlmFlags, artOptions } from './pipeline.mjs';
 
+/** --cocreate lets the model add places the story does not name; --story-only goes back to the default. */
+export const creativityFlag = o =>
+  o.cocreate ? 'cocreate' : o['story-only'] ? 'story' : undefined;
+
 const HELP = `
 WorldMapBuilder — turn a story into a political, geographic and narrative map.
 
-  wmb build <story...> [--name n] [--style id] [--seeds 3] [--draft] [--aspect 16:9]
+  wmb build <story...> [--name n] [--style id] [--seeds 3] [--draft] [--aspect 16:9] [--cocreate]
         Whole pipeline: analyse -> sketch -> paint -> refine -> final SVG/PNG.
         <story...> is one or more files (.md .txt .docx .html .pdf) or folders of them.
   wmb studio [--port 8787]          Browser UI (drop a story file, watch it build)
 
 Step by step (each step is re-runnable, projects live in ./projects/<name>):
-  wmb new <name> <story...> [--aspect 16:9]      (or --story <file>, repeatable)
+  wmb new <name> <story...> [--aspect 16:9] [--cocreate]   (or --story <file>, repeatable)
   wmb add <name> <story...>         add more documents to a project's story
-  wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m]
+  wmb analyze <name> [--redo digest|design|world|all] [--provider anthropic|openai|ollama|claude-cli|manual] [--model m] [--cocreate|--story-only]
                                     [--no-terrain]  the model draws the land itself instead of a terrain plan
                                     [--full-story]  send a long story whole instead of its geographic excerpt
   wmb check <name>                  validate world.json (geometry + consistency)
@@ -126,7 +130,7 @@ const COMMANDS = {
     const sources = [...[o.story ?? []].flat(), ...storyArgs].map(p => resolve(p));
     if (!name || !sources.length) throw new Error('Usage: wmb new <name> <story-file|folder>...');
     const project = Project.create(name);
-    project.update({ aspect: o.aspect || '16:9' });
+    project.update({ aspect: o.aspect || '16:9', creativity: o.cocreate ? 'cocreate' : 'story' });
     const chars = await project.importStory(sources);
     say(
       `Project "${project.name}" created from ${project.sources().length} document(s), ${chars} characters.\n` +
@@ -158,6 +162,7 @@ const COMMANDS = {
         aspect: o.aspect,
         terrain: !o['no-terrain'],
         fullStory: !!o['full-story'],
+        creativity: creativityFlag(o),
         say,
       });
       printReport(report);
@@ -176,7 +181,21 @@ const COMMANDS = {
 
   async check([name]) {
     const { validateWorld } = await import('./analysis/validate.mjs');
-    const report = validateWorld(openProject(name).world());
+    const { checkInvented } = await import('./analysis/invented.mjs');
+    const project = openProject(name);
+    const world = project.world();
+    const report = validateWorld(world);
+    // a map analysed from a story shows only what the story names, unless it was co-created
+    if (world.meta.creativity === 'story') {
+      const story = (() => {
+        try {
+          return project.story();
+        } catch {
+          return '';
+        }
+      })();
+      if (story) report.errors.push(...checkInvented(structuredClone(world), story));
+    }
     printReport(report);
     process.exitCode = report.errors.length ? 1 : 0;
   },
