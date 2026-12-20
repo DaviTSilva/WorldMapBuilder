@@ -353,9 +353,14 @@ export function validateWorld(world) {
     );
 
   const emptiness = emptyLand(w, T, F);
-  if (emptiness.largest && emptiness.largest.radius > EMPTY_RADIUS * 1.4)
+  // only a co-created map is asked to fill its blank land: by default the story decides what is named
+  if (
+    w.meta.creativity === 'cocreate' &&
+    emptiness.largest &&
+    emptiness.largest.radius > EMPTY_RADIUS * 1.4
+  )
     warn(
-      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add what the story puts there (a town, a landmark, a route), marking inventions as proposals; never a region name only to fill space. Wild land the story leaves unnamed may stay empty.`,
+      `large empty area around (${emptiness.largest.at.join(',')}): nothing named within ${emptiness.largest.radius.toFixed(0)} units. Add what the story and the geography justify (a town, a landmark, a route) with "proposal": true; never a region name only to fill space. Wild land may stay empty.`,
     );
 
   // Shape problems never block a build (they are judgement calls), but they are reported so the

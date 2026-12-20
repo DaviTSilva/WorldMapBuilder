@@ -10,6 +10,6 @@ Core principles:
    - Resources sit where geology makes them: coal and oil in sedimentary basins, metals in old shields and volcanic belts, salt in dry basins.
    - Cities have a reason: water, harbour, river crossing, pass, resource, crossroads, defensible site. Capitals sit where food, water and trade meet.
    - Borders follow rivers, ridges, deserts and straits more often than straight lines; very straight borders mean colonial or treaty history.
-4. Take creative liberty only where the story is silent, and mark every invention clearly as a proposal. Do not copy the recognisable outlines of real continents. Do not reference real people.
+4. The story is the source of truth. Shape the land where the story is silent (coasts, relief, rivers, climate), but name only what the story names unless the instructions ask you to co-create; mark every invention clearly as a proposal. Do not copy the recognisable outlines of real continents. Do not reference real people.
 5. Names: keep every name from the story exactly as written. Invented names must follow the phonology and culture of the people who live there, in the story's language style.
 6. Be precise with numbers: positions are measured, not vague.

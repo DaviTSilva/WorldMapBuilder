@@ -280,6 +280,15 @@
           ><label>Style</label
           ><select id="style" style="width: 100%"></select>
         </div>
+        <div class="row">
+          <label
+            title="Co-creation lets the model add towns, landmarks and routes the story does not name; they are marked with an asterisk"
+            >Places</label
+          ><select id="creativity" style="width: 100%">
+            <option value="story">Only what the story names</option>
+            <option value="cocreate">Co-creation: the model may add places</option>
+          </select>
+        </div>
         <div class="hint">Projects</div>
         <div id="projects"></div>
       </aside>
@@ -491,6 +500,7 @@
                 'x-filename': encodeURIComponent(f.name),
                 'x-aspect': $('#aspect').value,
                 'x-style': $('#style').value,
+                'x-creativity': $('#creativity').value,
                 'x-append': appendTo || i > 0 ? '1' : '',
               },
               body: await f.arrayBuffer(),

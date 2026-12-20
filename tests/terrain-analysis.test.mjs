@@ -111,7 +111,10 @@ test('analysis: the model writes a terrain plan and the code draws the land from
     await project.importStory(resolve(EXAMPLE_DIR, 'story.md'));
     project.cfg.llm = { provider: 'openai', baseUrl: mock.url, model: 'mock' };
     process.env.OPENAI_API_KEY = 'test';
-    const { world, report } = await analyze(project, { say: s => log.push(s) });
+    const { world, report } = await analyze(project, {
+      creativity: 'cocreate',
+      say: s => log.push(s),
+    });
     const worldPrompt = mock.prompts[mock.calls.indexOf('world')];
     assert.ok(worldPrompt.includes('TERRAIN PLAN') && worldPrompt.includes('reef_belt'));
     assert.ok(
@@ -125,7 +128,12 @@ test('analysis: the model writes a terrain plan and the code draws the land from
     assert.ok(world.meta.coverage && Number.isFinite(world.meta.coverage.places));
 
     // --no-terrain: the old prompt, the model draws the land
-    await analyze(project, { redo: 'world', terrain: false, say: () => {} });
+    await analyze(project, {
+      redo: 'world',
+      terrain: false,
+      creativity: 'cocreate',
+      say: () => {},
+    });
     const lastWorld = mock.prompts[mock.calls.lastIndexOf('world')];
     assert.ok(!lastWorld.includes('TERRAIN PLAN'));
   } finally {

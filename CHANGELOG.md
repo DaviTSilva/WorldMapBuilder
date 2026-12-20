@@ -8,6 +8,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - **An island of the story stays an island.** A named terrain mass that the generator fuses with another land (a delta or a wide spine reaching across the strait) is a validation error the repair round fixes, unless an `isthmus` joins them on purpose. Lobes of one land (unnamed masses, or masses with the same name) may fuse.
 - **Land shown whole stays inside the map.** Land that runs off the frame is an error unless its mass sets `"beyondFrame": true` (a map cut out of a larger continent). The terrain prompt asks for 3 units of sea to the frame and between islands.
 - **Currents never cross land.** A sea feature that runs mostly over land is an error naming its terrain feature, and the map masks currents, reefs, shoals and trenches to the sea.
+### Changed
+- **The story is the source of truth for names.** By default a map names only what the story names: the design and world prompts no longer ask for 4-7 towns per nation or for filled interiors, and `analyze` (and `check`) report every city, landmark, region, route, river, range, lake or sea the story does not name as an error the repair round removes. The land itself is still shaped where the story is silent. The "large empty area" warning is only given to co-created maps.
+
+### Added
+- **Co-creation** (`--cocreate` on `new`, `build` and `analyze`; "Places" in the Studio): the model may add towns, landmarks and routes the geography justifies. They are marked `proposal: true`, drawn with an asterisk, and the legend explains it (six languages). Switching mode redoes the design.
 
 ## [0.3.1] — 2026-12-16
 
