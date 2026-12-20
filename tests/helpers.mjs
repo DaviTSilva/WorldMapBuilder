@@ -21,6 +21,7 @@ export const PLAN = {
       ],
       width: [14, 18, 12],
       rough: 0.5,
+      beyondFrame: true,
     },
     { id: 'isle', spine: [[12, 40]], width: 8 },
   ],

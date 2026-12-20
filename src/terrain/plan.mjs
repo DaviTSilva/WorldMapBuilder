@@ -58,7 +58,7 @@ export function terrainText() {
     )
     .join('\n');
   return `"terrain": {
-  "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5 } ],
+  "masses":   [ { "id": "kebab-id", "name": "string", "spine": [[x,y],...], "width": 12 | [w per spine point], "rough": 0.5, "beyondFrame": true? } ],
   "ranges":   [ { "name": "string", "spine": [[x,y],...], "height": 0.9, "width": 3, "kind": "range|volcanic|old|escarpment", "face": "s", "snow": true, "rock": "dark", "mist": false, "straight": false } ],
   "rivers":   [ { "name": "string", "source": [x,y], "via": [[x,y],...]?, "mouth": [x,y]?, "into": "parent river or lake name"?, "major": true } ],
   "features": [ { "type": "<type>", "name": "string?", ... } ],
@@ -114,6 +114,8 @@ export function validateTerrain(world) {
       errors.push(
         `${label}.width has ${m.width.length} values for ${m.spine.length} spine points.`,
       );
+    if (m.beyondFrame !== undefined && typeof m.beyondFrame !== 'boolean')
+      errors.push(`${label}.beyondFrame: true (the land goes on past the map) or false.`);
     if (m.rough !== undefined && !(m.rough >= 0 && m.rough <= 1))
       errors.push(`${label}.rough: between 0 (smooth) and 1 (very broken).`);
   });

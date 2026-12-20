@@ -328,10 +328,10 @@ export function composeMap(world, { artHref, theme: themeOverride, styleId, symb
 <filter id="shadow" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="0.05" stdDeviation="0.12" flood-color="${theme.seaShadow}" flood-opacity="0.75"/></filter>
 ${HATCH_PATTERNS.join('\n')}
 ${seaFeatures ? SEA_PATTERNS.join('\n') + '\n' : ''}${defs.join('\n')}
-${furnitureHoles(layout.stats.furniture, W, H)}
+${furnitureHoles(layout.stats.furniture, W, H, landClipInner(buildLand(w)))}
 </defs>
 <g id="art">${art}</g>
-${seaFeatures ? `<g id="sea-features" mask="url(#furnitureholes)">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
+${seaFeatures ? `<g id="sea-features" mask="url(#seaholes)">${seaFeatures}</g>\n` : ''}${symbols ? mapSymbolsLayer(w, buildLand(w), landClipInner(buildLand(w))) : ''}${lakeHoles(w)}<g id="territories" clip-path="url(#landclip)"${w.lakes.length ? ' mask="url(#lakeholes)"' : ''}>${territories}</g>
 <g id="borders" clip-path="url(#landclip)">${borders}</g>
 <g id="routes" mask="url(#furnitureholes)">${routes}</g>
 ${labelLayers(w, { geography, landmarks, nations, cities }, symbols)}
@@ -418,15 +418,20 @@ function labelLayers(w, { geography, landmarks, nations, cities }, symbols) {
   );
 }
 
-/** Routes and currents stop at the legend, title and compass instead of running through their text. */
-function furnitureHoles(furniture, W, H) {
+/**
+ * Routes and currents stop at the legend, title and compass instead of running through their text;
+ * sea features (currents, reefs, shoals, trenches) also stop at the coast: never drawn over land.
+ */
+function furnitureHoles(furniture, W, H, land) {
   const holes = furniture
     .map(
       ({ box: b }) =>
         `<rect x="${f2(b.x0)}" y="${f2(b.y0)}" width="${f2(b.x1 - b.x0)}" height="${f2(b.y1 - b.y0)}" fill="#000"/>`,
     )
     .join('');
-  return `<mask id="furnitureholes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>`;
+  const mask = (id, extra = '') =>
+    `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}${extra}</mask>`;
+  return mask('furnitureholes') + mask('seaholes', `<g fill="#000">${land}</g>`);
 }
 
 /**

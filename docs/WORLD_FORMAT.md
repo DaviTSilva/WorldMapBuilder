@@ -37,6 +37,8 @@ Minimal valid example: [`examples/vesper/world.json`](../examples/vesper/world.j
 
 Instead of drawing outlines, a world can describe its land and let the code draw it. Landmasses are spines with a width, ranges are spines with a height, rivers are named by their source, and everything else is a typed feature: `isthmus bay peninsula archipelago lake peak valley delta reef_belt shoal current trench biome`. A feature type outside this list is a validation error, so nothing the story names is dropped without a word. The full format, the generator and the status of each part are in [design/terrain-first.md](design/terrain-first.md).
 
+The validator checks the land the code draws against the plan: a named mass that fuses with another land (an island joined to the mainland by a delta or a wide spine) is an error unless an `isthmus` joins them on purpose; land that runs off the frame is an error unless its mass sets `"beyondFrame": true` (the story's land goes on past the map); and a sea feature that runs mostly over land is an error (the map never draws currents, reefs, shoals or trenches over land).
+
 `"coast": "keep"` draws relief, rivers, streams, climate and sea features on the world's existing `land[]` (an imported or approved coast) instead of drawing a new coast: masses are then optional, and landforms that would change the coast (`isthmus bay peninsula archipelago`) are ignored with a warning.
 
 ## Coast from an image (`wmb import-base`)
